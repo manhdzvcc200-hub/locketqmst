@@ -1,0 +1,135 @@
+/* The caption is a small editing handle; the canvas renders the finished text. */
+:root[data-luma-theme] body[data-page="camera"] .viewfinder>.compose-area{
+  display:flex;align-items:center;gap:7px;position:absolute;z-index:7;
+  left:50%;bottom:12px;transform:translateX(-50%);width:min(82%,280px);max-width:82%;
+  height:36px;min-height:36px;margin:0;padding:0 14px;
+  border:1px solid #ffffff26;border-radius:999px;background:#0000008c;color:#fff;
+  box-shadow:0 2px 10px #00000014;
+}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder>.compose-area:before{
+  content:"";width:15px;height:15px;flex:0 0 15px;background:currentColor;opacity:.8;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6V4h16v2M12 4v16m-4 0h8'/%3E%3C/svg%3E") center/contain no-repeat;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6V4h16v2M12 4v16m-4 0h8'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio .viewfinder>.compose-area input{
+  flex:1;width:100%;min-width:0;height:34px;min-height:34px;margin:0;padding:0;
+  border:0;border-radius:0;background:transparent;color:#fff;box-shadow:none;
+  font-size:13px;font-weight:500;line-height:1.4;text-align:left;
+}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio .viewfinder>.compose-area input::placeholder{color:#f8f6f2;opacity:.8}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder>.compose-area:focus-within{border-color:#ffffff40;box-shadow:0 2px 10px #00000014}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio .viewfinder>.compose-area input:focus{outline:none;box-shadow:none}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder>.compose-area #caption-count{display:none}
+:root[data-luma-theme] body[data-page="camera"]:not([data-has-photo="true"]) .viewfinder>.compose-area{display:none}
+:root[data-luma-theme] body[data-page="camera"][data-has-caption="true"]:not([data-caption-editing="true"]) .viewfinder>.compose-area{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+:root[data-luma-theme] body[data-page="camera"][data-has-caption="true"]:not([data-caption-editing="true"]) .viewfinder>.compose-area:before{opacity:0}
+:root[data-luma-theme] body[data-page="camera"][data-has-caption="true"]:not([data-caption-editing="true"]) .camera-studio .viewfinder>.compose-area input{color:transparent}
+
+/* Phone layout shares the Gold/Diamond tokens and existing feature controls. */
+@media (max-width:800px){
+  :root[data-luma-theme] body{--mobile-nav-space:calc(88px + env(safe-area-inset-bottom))}
+  html{scroll-padding-top:calc(72px + env(safe-area-inset-top));scroll-padding-bottom:var(--mobile-nav-space,100px)}
+  :root[data-luma-theme] body .app-shell{max-width:600px}
+  :root[data-luma-theme] body .main-area>.topbar{
+    position:sticky;top:0;z-index:15;height:56px;min-height:56px;
+    margin:0 0 16px;padding:env(safe-area-inset-top) 0 0;
+    background:var(--bg-main);border-bottom:1px solid var(--border-subtle);
+  }
+  :root[data-luma-theme] body .topbar-brand{min-width:0;gap:8px;font-size:18px;white-space:nowrap}
+  :root[data-luma-theme] body .topbar-brand>.topbar-logo{width:32px;height:32px;flex:0 0 32px}
+  :root[data-luma-theme] body .topbar-actions{flex-shrink:0;gap:2px}
+  :root[data-luma-theme] body .topbar-actions .icon-button{width:44px;min-width:44px;height:44px;border-radius:14px}
+  :root[data-luma-theme] body .page .page-heading{align-items:center;gap:12px;margin-bottom:16px}
+  :root[data-luma-theme] body .page .page-heading h1{font-size:24px;line-height:1.25;letter-spacing:-.7px}
+  :root[data-luma-theme] body .page .page-heading .eyebrow{display:none}
+  :root[data-luma-theme] body :is(#page-friends,#page-chat,#page-settings,#page-notifications) .page-heading .page-intro{display:none}
+  :root[data-luma-theme] body .page-heading :is(.round-button,.icon-button){width:44px;height:44px;min-width:44px;min-height:44px}
+
+  /* Keep typed text readable without iOS automatically zooming the viewport. */
+  :root[data-luma-theme] body :is(input,textarea,select),
+  :root[data-luma-theme] body :is(.modal,.camera-studio,.social-friend-tools,.social-local-filter,.social-chat-layout,.membership-card) :is(input,textarea,select),
+  :root[data-luma-theme] body .social-new-chat select{font-size:16px}
+  :root[data-luma-theme] body input::placeholder{color:var(--text-secondary);opacity:1}
+
+  :root[data-luma-theme] body .sidebar{padding:6px 8px calc(6px + env(safe-area-inset-bottom));border-radius:22px 22px 0 0}
+  :root[data-luma-theme] body .navigation>.nav-item{min-height:56px;gap:4px;font-size:11px;line-height:1.2}
+  :root[data-luma-theme] body .camera-nav-mark{width:52px;height:52px;margin-top:-12px}
+  :root[data-luma-theme] body .navigation>.camera-nav.active{background:transparent}
+  :root[data-luma-theme] body:not([data-page="camera"]) .main-area{padding-bottom:var(--mobile-nav-space)}
+  :root[data-luma-theme] body[data-page="camera"] .app-shell{padding-bottom:var(--mobile-nav-space)}
+  :root[data-luma-theme] body .toast{bottom:var(--mobile-nav-space)}
+
+  :root[data-luma-theme] body .friend-stories{padding:12px 10px 10px;gap:12px;border-radius:18px}
+  :root[data-luma-theme] body .friend-story{flex:0 0 56px;gap:7px;height:76px;min-height:76px;max-height:76px;font-size:11px}
+  :root[data-luma-theme] body .story-avatar{width:52px;height:52px;padding:2px}
+  :root[data-luma-theme] body #feed-summary{margin:12px 0;font-size:12px}
+  :root[data-luma-theme] body .feed-grid{gap:16px}
+
+  :root[data-luma-theme] body .social-friend-tools{margin-bottom:18px;border-radius:18px}
+  :root[data-luma-theme] body .social-connect-heading{padding:16px 16px 10px}
+  :root[data-luma-theme] body .social-tabs{margin:0 12px;max-width:calc(100% - 24px)}
+  :root[data-luma-theme] body .social-tabs button{font-size:12px;padding:8px 11px}
+  :root[data-luma-theme] body .social-friend-panel{padding:14px 16px;min-height:0}
+  :root[data-luma-theme] body .social-help{margin-bottom:0;line-height:1.5}
+  :root[data-luma-theme] body .social-local-filter{margin:10px 0 14px}
+  :root[data-luma-theme] body .friends-list-heading{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+
+  /* Menu stays within the phone's safe area, with all destinations visible. */
+  :root[data-luma-theme] body #more-dialog{
+    position:fixed;inset:auto 0 0;width:100%;max-width:600px;
+    max-height:calc(100dvh - 16px - env(safe-area-inset-top));margin:0 auto;
+    padding:24px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius:26px 26px 0 0;overflow-y:auto;overscroll-behavior:contain;
+  }
+  :root[data-luma-theme] body #more-dialog:before{content:"";position:absolute;top:9px;left:calc(50% - 18px);width:36px;height:4px;border-radius:99px;background:var(--text-secondary);opacity:.5}
+  :root[data-luma-theme] body #more-dialog .modal-close-row{align-items:center;gap:12px;margin-bottom:12px}
+  :root[data-luma-theme] body #more-dialog h2{font-size:21px;line-height:1.25;letter-spacing:-.5px;margin:0}
+  :root[data-luma-theme] body #more-dialog .icon-button{width:44px;min-width:44px;height:44px}
+  :root[data-luma-theme] body #more-dialog .more-options{gap:6px}
+  :root[data-luma-theme] body #more-dialog .more-options :is(button,a){min-height:60px;padding:10px 12px;gap:12px;border-radius:14px}
+  :root[data-luma-theme] body #more-dialog .more-options .icon{flex:0 0 22px;width:22px;height:22px;color:var(--gold-text)}
+  :root[data-luma-theme] body #more-dialog .more-options strong{font-size:14px}
+  :root[data-luma-theme] body #more-dialog .more-options small{font-size:12px;line-height:1.4}
+  :root[data-luma-theme] body :is(.modal,.creative-sheet,.social-activity-dialog,.social-reaction-dialog,.account-post-dialog,.account-edit-dialog){scroll-padding-block:16px;overscroll-behavior:contain}
+}
+
+@media (max-width:480px){
+  /* One readable directory row replaces two narrow, tall cards. */
+  :root[data-luma-theme] body #friends-content{grid-template-columns:minmax(0,1fr);gap:0;border-radius:18px;overflow:hidden}
+  :root[data-luma-theme] body #friends-content .friend-card{flex-direction:row;align-items:center;gap:12px;min-height:72px;padding:12px 16px;border:0;border-bottom:1px solid var(--border-subtle);border-radius:0;background:var(--bg-surface)}
+  :root[data-luma-theme] body #friends-content .friend-card:last-child{border-bottom:0}
+  :root[data-luma-theme] body #friends-content .friend-card>.avatar{width:42px;height:42px;flex:0 0 42px}
+  :root[data-luma-theme] body #friends-content .friend-card>span:nth-child(2){flex:1;min-width:0}
+  :root[data-luma-theme] body #friends-content .friend-card strong{font-size:14px;line-height:1.4}
+  :root[data-luma-theme] body #friends-content .friend-card small{font-size:12px;margin-top:3px}
+  :root[data-luma-theme] body #friends-content .friend-card:after{content:"";width:7px;height:7px;margin-left:auto;border-top:1.5px solid var(--text-secondary);border-right:1.5px solid var(--text-secondary);transform:rotate(45deg);flex:0 0 7px}
+  :root[data-luma-theme] body .account-profile-main{padding:16px;gap:12px}
+  :root[data-luma-theme] body .account-avatar.large{width:60px;height:60px}
+  :root[data-luma-theme] body .account-profile-heading{min-width:110px}
+  :root[data-luma-theme] body .account-profile-stats{gap:6px;padding:0 16px 16px}
+  :root[data-luma-theme] body .account-profile-stat{padding:12px 4px}
+  :root[data-luma-theme] body .account-settings{padding:16px;grid-template-columns:40px minmax(0,1fr);gap:6px 10px}
+  :root[data-luma-theme] body .account-settings>.button.secondary{grid-column:1/-1;grid-row:auto;justify-self:start;margin-top:6px;min-height:44px;font-size:12px;padding:10px 12px}
+  :root[data-luma-theme] body .account-settings>.text-button{min-height:44px}
+  :root[data-luma-theme] body .gold-preference{padding-top:14px;margin-top:12px}
+  :root[data-luma-theme] body .settings-choices:has(.settings-theme-choice){gap:6px}
+  :root[data-luma-theme] body .settings-theme-choice small{display:none}
+  :root[data-luma-theme] body .settings-theme-choice strong{font-size:12px;padding-bottom:12px}
+}
+
+@media (max-width:359px){
+  :root[data-luma-theme] body .topbar-brand{font-size:16px;gap:6px;letter-spacing:-.6px}
+  :root[data-luma-theme] body .topbar-brand>.topbar-logo{width:29px;height:29px;flex-basis:29px}
+  :root[data-luma-theme] body .topbar-actions{gap:0}
+  :root[data-luma-theme] body .social-tabs button{padding-inline:10px;font-size:11px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-controls{padding-inline:0}
+}
+
+@media (max-width:800px) and (max-height:500px) and (orientation:landscape){
+  :root[data-luma-theme] body .main-area>.topbar{height:48px;min-height:48px;margin-bottom:8px}
+  :root[data-luma-theme] body .sidebar{padding-top:4px;padding-bottom:calc(4px + env(safe-area-inset-bottom))}
+  :root[data-luma-theme] body .navigation>.nav-item{min-height:48px}
+  :root[data-luma-theme] body #more-dialog{padding-top:20px}
+  :root[data-luma-theme] body #more-dialog .more-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+  :root[data-luma-theme] body #more-dialog .more-options small{display:none}
+}

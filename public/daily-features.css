@@ -1,0 +1,86 @@
+.daily-camera-tools,.daily-panel{box-sizing:border-box;color:var(--text-primary,#f8f6f2);background:var(--bg-surface,#161411);border:1px solid var(--border-subtle,#363027);border-radius:18px;margin:14px 0;overflow-wrap:anywhere}.daily-panel{padding:18px}.daily-panel h3{margin:0 0 10px;font-size:15px;line-height:1.4}.daily-tools :is(button,input,select),.daily-panel :is(button,input,select){font:inherit;box-sizing:border-box}.daily-field{display:grid;gap:7px;margin:12px 0;font-size:12px;font-weight:550;min-width:0}.daily-field>input,.daily-field>select{width:100%;min-height:44px;border:1px solid var(--border-subtle,#363027);border-radius:10px;background:var(--bg-elevated,#1e1b16);color:var(--text-primary,#f8f6f2);padding:10px 12px;font-size:14px}.daily-field>select[multiple]{min-height:104px}.daily-field option{padding:8px}.daily-field>input[type=file]{padding:10px;line-height:1.5}.daily-checkbox{display:flex;align-items:center;gap:10px;font-weight:400;line-height:1.5}.daily-checkbox>span{flex:1}.daily-checkbox>input{order:-1;width:20px;height:20px;min-height:20px;accent-color:var(--gold-accent,#facc15)}.daily-button{min-height:44px;padding:10px 14px;background:var(--bg-elevated,#1e1b16);color:var(--text-primary,#f8f6f2);border:1px solid var(--border-subtle,#363027);border-radius:10px;font-size:12px;font-weight:600;cursor:pointer;margin:4px 6px 4px 0;line-height:1.5}.daily-primary{background:var(--gold-gradient,linear-gradient(130deg,#f5d565,#eab308));color:#27200e;border-color:var(--border-gold,#6b5722)}.daily-button:disabled{opacity:.55;cursor:default}.daily-tools :is(button,input,select,a):focus-visible,.daily-panel :is(button,input,select,a):focus-visible{outline:2px solid var(--gold-accent,#facc15);outline-offset:3px}.daily-note{font-size:12px;color:var(--text-secondary,#b3aa9c);line-height:1.7;margin:8px 0}.daily-status{font-size:12px;line-height:1.7;color:var(--gold-text,#facc15);margin:10px 0 0}.daily-status:empty{display:none}.daily-status.error{color:var(--error,#ffaaa3)}.daily-widget-preview{border-left:2px solid var(--gold-accent,#facc15);padding:8px 12px;font-size:12px;line-height:1.7;white-space:pre-wrap;color:var(--text-secondary,#b3aa9c)}.daily-jobs{display:grid;gap:10px;margin-top:12px}.daily-job{padding:12px;background:var(--bg-elevated,#1e1b16);border-radius:12px;display:grid;gap:6px;font-size:12px}.daily-job small{color:var(--text-secondary,#b3aa9c)}.daily-playing{display:block;font-size:12px;font-weight:550;color:var(--gold-accent,#facc15);background:color-mix(in srgb,var(--gold-accent,#facc15) 8%,transparent);border-radius:9px;padding:10px 12px;line-height:1.5;text-decoration:none;min-height:44px;box-sizing:border-box}.daily-countdown{font-size:15px;font-weight:650;line-height:1.7;margin:0 0 12px}.daily-shield{padding:20px}.daily-shield .daily-button{width:100%;margin-right:0}.daily-shield .daily-note{font-size:11px}.daily-mobile-shield{display:none}.daily-camera-tools[hidden],.daily-tools [hidden],.daily-panel[hidden],.daily-tools[hidden],.daily-button[hidden]{display:none!important}.daily-tools,.daily-panel,.daily-tools *,.daily-panel *{scrollbar-width:none}.daily-tools::-webkit-scrollbar,.daily-panel::-webkit-scrollbar,.daily-tools ::-webkit-scrollbar,.daily-panel ::-webkit-scrollbar{display:none}
+@media(max-width:800px){.daily-mobile-shield{display:block;width:100%;margin:0 0 16px}.daily-panel{padding:16px}.daily-field>input,.daily-field>select{font-size:16px}.daily-camera-tools,.daily-panel{border-radius:15px}}
+@media(prefers-reduced-motion:reduce){.daily-tools *,.daily-panel *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* A single camera row keeps scheduling and caption controls in the existing grid. */
+:root[data-luma-theme] body[data-page=camera] .camera-studio > .daily-camera-tools {
+  order: 5;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  margin: 10px 0 0;
+  background: var(--premium-surface, var(--bg-surface));
+  box-shadow: var(--premium-rim);
+  container-type: inline-size;
+}
+.daily-tools + .daily-tools { border-top: 1px solid var(--border-subtle); }
+.daily-tools > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+.daily-tools > summary::-webkit-details-marker { display: none; }
+.daily-tools > summary::before {
+  content: '';
+  flex: 0 0 18px;
+  height: 18px;
+  background: var(--gold-text);
+  mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='m10 4 2.5 6.5L19 13l-6.5 2.5L10 22l-2.5-6.5L1 13l6.5-2.5Z M19 2v6m-3-3h6'/%3E%3C/svg%3E");
+}
+.daily-tools + .daily-tools > summary::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
+}
+.daily-tools > summary::after {
+  content: '';
+  margin-inline-start: auto;
+  width: 7px;
+  height: 7px;
+  border: solid var(--text-secondary);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.daily-tools[open] > summary::after { transform: rotate(225deg); }
+.daily-tools > summary:focus-visible { outline: 2px solid var(--gold-text); outline-offset: -3px; border-radius: 12px; }
+.daily-tools-body { padding: 0 12px 12px; }
+.daily-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+:root[data-luma-theme] body .daily-tools .daily-button { font-size: 13px; font-weight: 600; }
+:root[data-luma-theme] body .daily-actions .daily-button { margin: 0; padding: 8px 3px; }
+:root[data-luma-theme] body .daily-actions .daily-button[aria-expanded=true] {
+  border-color: var(--gold-text);
+  background: var(--gold-wash);
+  color: var(--gold-text);
+  box-shadow: inset 0 -2px currentColor;
+}
+.daily-tools .daily-field:first-child { margin-top: 0; }
+.daily-widget-pane { margin-top: 12px; }
+.daily-widget-pane .daily-button { margin: 0; }
+:root[data-luma-theme] .daily-widget-pane .daily-field > :is(input, select) {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 400;
+}
+@container (min-width: 430px) {
+  .daily-widget-pane { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+  .daily-widget-pane .daily-field, .daily-widget-pane .daily-status { margin: 0; }
+  .daily-widget-pane .daily-status { grid-column: 1 / -1; }
+  #daily-music .daily-button { justify-self: start; }
+}
+.daily-widget-preview { margin: 10px 0 0; overflow-wrap: anywhere; }
+:root[data-luma-theme] body .daily-tools .daily-clear {
+  margin: 0;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--gold-text);
+  border-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-luma-motion=reduce]) .daily-tools > summary::after { transition: transform 150ms ease-out; }
+  :root:not([data-luma-motion=reduce]) .daily-actions .daily-button { transition: transform 120ms ease-out; }
+  :root:not([data-luma-motion=reduce]) .daily-actions .daily-button:active { transform: scale(.97); }
+}
+:root[data-luma-theme] .daily-tools button.daily-primary{color:#27200e}

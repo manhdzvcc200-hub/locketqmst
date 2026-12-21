@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="vi" data-luma-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D0A07">
+  <meta name="description" content="LocketQMST — góc nhỏ để giữ và chia sẻ khoảnh khắc với bạn bè trên Locket.">
+  <title>LocketQMST — Chia sẻ khoảnh khắc</title>
+  <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon" sizes="32x32">
+  <link rel="icon" href="/icon.png?v=2" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180">
+  <link rel="modulepreload" href="/app.js">
+  <link rel="modulepreload" href="/account.js">
+  <link rel="modulepreload" href="/social.js">
+  <link rel="modulepreload" href="/studio.js">
+  <link rel="modulepreload" href="/caption-library.js">
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/social.css">
+  <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/components-polish.css">
+  <link rel="stylesheet" href="/account.css">
+  <link rel="stylesheet" href="/caption-studio.css">
+  <link rel="stylesheet" href="/photobooth.css">
+  <link rel="stylesheet" href="/reference.css">
+  <link rel="stylesheet" href="/gold-badges.css">
+  <link rel="stylesheet" href="/frame-favorites.css">
+  <link rel="stylesheet" href="/components/StreakView.css">
+  <link rel="stylesheet" href="/membership.css">
+  <link rel="stylesheet" href="/daily-features.css">
+  <link rel="stylesheet" href="/bento.css">
+  <link rel="stylesheet" href="/bento-pages.css">
+  <link rel="stylesheet" href="/camera-layout.css">
+  <link rel="stylesheet" href="/capture-light.css">
+  <link rel="stylesheet" href="/video-studio.css">
+  <link rel="stylesheet" href="/mobile.css">
+  <link rel="stylesheet" href="/photobooth-workspace.css">
+  <link rel="stylesheet" href="/capture-welcome.css">
+  <link rel="stylesheet" href="/luxury.css">
+  <link rel="stylesheet" href="/vip.css">
+  <link rel="stylesheet" href="/activity.css">
+  <link rel="stylesheet" href="/scrollbars.css">
+  <link rel="manifest" href="/manifest.webmanifest?v=2">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M8 5 6.5 8H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5L16 5Z"/><circle cx="12" cy="14" r="4"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M21 21v-2a6 6 0 0 0-4-5.65"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5"/><path d="m21 16-6-6-11 11"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M5.7 7a7 7 0 0 1 12.1-2L20 8M4 16l2.2 3A7 7 0 0 0 18.3 17"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 13A8.5 8.5 0 0 1 11 3.1 8.5 8.5 0 1 0 20.9 13Z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="m12 3 2.8 6.2L21 12l-6.2 2.8L12 21l-2.8-6.2L3 12l6.2-2.8ZM20 2v4m-2-2h4"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H4V3h5m6 4 5 5-5 5m-7-5h12"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v11h5v-7h4v7h5V10"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+    <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3Z"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-instagram" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 6V4h16v2M12 4v16m-4 0h8"/></symbol>
+    <symbol id="i-frame" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M7 9V7h2m6 0h2v2m0 6v2h-2m-6 0H7v-2"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 3v14h14M3 7h14v14"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c1 5-5 6-5 11a5 5 0 0 0 10 0c0-2-1-4-3-6 0 3-2 4-2 4 1-4 1-6 0-9Z"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 2c1 6-5 7-3 12 1-3 3-4 4-5 4 3 6 6 5 9a7 7 0 0 1-13-3c0-4 3-7 4-9 0 3 1 4 2 4 2-3 2-5 1-8Z"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">Đến nội dung</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#feed" aria-label="LocketQMST, trang chủ"><span class="brand-mark"><img src="/brand-logo-192.png" alt=""></span><span>LocketQMST</span></a>
+      <button class="sidebar-user" data-page="profile" hidden>
+        <span class="avatar self-avatar"></span>
+        <span class="sidebar-identity"><strong class="self-name"></strong><span id="sidebar-tier"></span><span id="sidebar-stats"></span></span>
+      </button>
+      <button class="sidebar-create button primary" data-page="camera"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Đăng khoảnh khắc</span></button>
+      <nav class="navigation" aria-label="Điều hướng chính">
+        <button class="nav-item primary-nav" data-page="feed"><svg class="icon"><use href="#i-home"/></svg><span>Trang chủ</span></button>
+        <button class="nav-item primary-nav" data-page="friends"><svg class="icon"><use href="#i-users"/></svg><span>Bạn bè</span><span class="nav-count" data-friends-count hidden></span></button>
+        <button class="nav-item secondary-nav" data-page="streak"><svg class="icon"><use href="#i-flame"/></svg><span>Chuỗi (Streak)</span><span class="streak-nav-badge" data-streak-badge hidden></span></button>
+        <button class="nav-item primary-nav camera-nav" data-page="camera" aria-label="Camera"><span class="camera-nav-mark"><svg class="icon"><use href="#i-camera"/></svg></span><span class="camera-nav-label">Camera</span></button>
+        <button class="nav-item primary-nav" data-page="notifications"><svg class="icon"><use href="#i-bell"/></svg><span>Thông báo</span><span class="nav-unread" data-notifications-count hidden></span></button>
+        <button class="nav-item secondary-nav" data-page="chat"><svg class="icon"><use href="#i-chat"/></svg><span>Tin nhắn</span><span class="nav-count" data-messages-count hidden></span></button>
+        <button class="nav-item primary-nav" data-page="profile"><svg class="icon"><use href="#i-heart"/></svg><span class="profile-label">Locket của bạn</span></button>
+        <button class="nav-item secondary-nav" data-page="settings"><svg class="icon"><use href="#i-settings"/></svg><span>Cài đặt</span></button>
+        <a class="nav-item secondary-nav" href="https://qmstore.vercel.app"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg><span>Tăng Tương Tác MXH</span></a>
+      </nav>
+      <div class="sidebar-bottom"><button class="sidebar-theme" type="button" data-theme-toggle aria-label="Chuyển giao diện"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg><span class="theme-current">Giao diện</span></button><button id="sidebar-logout" class="icon-button" aria-label="Đăng xuất" hidden><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg></button><div class="sidebar-edition" id="sidebar-edition"><span id="sidebar-edition-icon" aria-hidden="true">♡</span><span id="sidebar-edition-label">Locket của bạn</span></div></div>
+    </aside>
+
+    <main id="main" class="main-area">
+      <header class="topbar"><a class="topbar-brand" href="#feed"><span class="brand-mark topbar-logo"><img class="brand-logo" src="/brand-logo-192.png" alt=""></span>LocketQMST</a><div class="topbar-path"><span id="breadcrumb">KHOẢNH KHẮC</span></div><div class="topbar-actions"><button class="connection-chip" data-open-login><span class="connection-dot"></span><span id="connection-label">Đăng nhập</span></button><button id="theme-toggle" class="icon-button" data-theme-toggle type="button" aria-label="Chuyển sang giao diện tối" title="Chuyển sang giao diện tối"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button><button class="icon-button" data-page="notifications" aria-label="Thông báo"><svg class="icon"><use href="#i-bell"/></svg></button><button id="more-navigation" class="icon-button" aria-label="Mở công cụ và cài đặt" aria-haspopup="dialog" aria-controls="more-dialog"><svg class="icon"><use href="#i-more"/></svg></button></div></header>
+
+      <section id="page-camera" class="page" aria-labelledby="camera-heading" hidden>
+        <div class="page-heading"><div><p class="eyebrow">CHIA SẺ ĐIỀU THẬT NHẤT</p><h1 id="camera-heading">Ghi lại khoảnh khắc</h1><p class="page-intro">Một tấm ảnh. Một lời nhắn. Gần nhau thêm một chút.</p></div><div class="heading-doodle" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M15 33c-9-17 13-29 18-13C43 1 66 21 47 37L30 51Z"/><path d="m6 9 5 5M49 4l-2 8M59 43l-8-2"/></svg></div></div>
+        <div class="camera-studio">
+          <header class="capture-header"><button class="icon-button" data-page="feed" aria-label="Về trang chủ"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button><a href="#camera" class="capture-brand">Locket<span>QMST</span><i aria-hidden="true"></i></a><div class="capture-header-actions"><button class="icon-button capture-theme-toggle" type="button" data-theme-toggle aria-label="Chuyển sang giao diện tối" title="Chuyển sang giao diện tối"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button><button class="icon-button" data-open-login aria-label="Tài khoản Locket"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg></button></div></header>
+          <div class="capture-welcome-heading"><h2>Ghi lại <span>khoảnh khắc<svg class="capture-title-rays" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="m6 13 4-9m4 15 10-6m-7 14 10 1"/></svg><svg class="capture-title-underline" viewBox="0 0 240 18" fill="none" aria-hidden="true"><path d="M4 13C69 1 163 0 235 9M126 15l34-6"/></svg></span></h2></div>
+          <div class="studio-toolbar"><div class="mode-switch" role="group" aria-label="Chế độ chụp"><button type="button" data-mode="photo" class="selected" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>Ảnh</button><button type="button" data-mode="booth" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Photobooth</button></div></div>
+          <section id="booth-layout-options" class="booth-layout-options booth-workspace-toolbar" aria-label="Thiết lập Photobooth" hidden>
+            <div class="booth-workspace-settings">
+              <button id="choose-booth-frame" class="booth-frame-picker" type="button" aria-haspopup="dialog" aria-controls="decoration-dialog"><svg class="icon" aria-hidden="true"><use href="#i-frame"/></svg><span id="booth-frame-access">Chọn khung Photobooth</span><small id="booth-frame-status">Chọn mẫu để bắt đầu</small><svg class="icon booth-frame-arrow" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+              <details class="booth-secondary-settings"><summary><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Tùy chỉnh bố cục</summary><div class="booth-secondary-grid">
+                <button id="booth-duplicate" type="button" class="booth-action" disabled><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg><span>Nhân bản 1 ảnh cho tất cả</span></button>
+                <label for="booth-layout-select"><span>Bố cục</span><select id="booth-layout-select"><option value="grid">Lưới 2 × 2</option><option value="strip">Dải 4 ô</option></select></label>
+                <button id="booth-sticker" class="booth-action" type="button" data-editor-tab="stickers" aria-haspopup="dialog" aria-controls="decoration-dialog"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14c2 4 6 4 8 0M9 9v1m6-1v1"/></svg>Nhãn dán</button>
+              </div></details>
+            </div>
+            <details class="booth-extra-tools"><summary><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg>Đèn, camera và lời nhắn</summary><div id="booth-quick-tools"></div></details>
+            <div class="booth-layout-switch" role="group" aria-label="Bố cục photobooth"><button type="button" data-booth-layout="grid" aria-pressed="true">Lưới 2 × 2</button><button type="button" data-booth-layout="strip" aria-pressed="false">Dải ảnh</button></div>
+          </section>
+          <div class="viewfinder" id="viewfinder"><button class="camera-exit icon-button" data-page="feed" aria-label="Đóng camera"><svg class="icon"><use href="#i-close"/></svg></button>
+            <video id="camera-video" autoplay playsinline muted hidden aria-label="Hình ảnh camera trực tiếp"></video>
+            <canvas id="camera-preview-canvas" hidden aria-hidden="true"></canvas>
+            <canvas id="photo-canvas" hidden aria-label="Ảnh đã chụp hoặc chọn"></canvas>
+            <div class="viewfinder-empty" id="viewfinder-empty">
+              <div class="capture-glass-scene">
+                <span class="capture-glass-back" aria-hidden="true"></span>
+                <svg class="capture-orbit capture-orbit-back" viewBox="0 0 640 360" fill="none" aria-hidden="true"><defs><linearGradient id="capture-orbit-gold" x1="15" y1="290" x2="620" y2="100" gradientUnits="userSpaceOnUse"><stop stop-color="#FEF08A"/><stop offset=".32" stop-color="#FACC15"/><stop offset=".6" stop-color="#A16207" stop-opacity=".12"/><stop offset="1" stop-color="#FDE047"/></linearGradient></defs><ellipse cx="320" cy="225" rx="307" ry="74" transform="rotate(-12 320 225)"/></svg>
+                <span class="capture-floating-photo capture-floating-photo-left" aria-hidden="true"><svg class="icon"><use href="#i-image"/></svg></span>
+                <span class="capture-floating-photo capture-floating-photo-right" aria-hidden="true"><svg class="icon"><use href="#i-image"/></svg></span>
+                <svg class="capture-star capture-star-left" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0c2 11 5 14 16 16-11 2-14 5-16 16C14 21 11 18 0 16 11 14 14 11 16 0Z"/></svg>
+                <svg class="capture-star capture-star-right" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 0c2 11 5 14 16 16-11 2-14 5-16 16C14 21 11 18 0 16 11 14 14 11 16 0Z"/></svg>
+                <div class="capture-glass-card">
+                  <svg class="capture-booth-art" width="180" height="110" viewBox="0 0 180 110" fill="none" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="booth-foil" x1="0" y1="0" x2=".85" y2="1"><stop stop-color="#fffbe1"/><stop offset=".44" stop-color="#ffd765"/><stop offset=".75" stop-color="#d28d2e"/><stop offset="1" stop-color="#ffe78b"/></linearGradient>
+                      <linearGradient id="booth-sky" x1="0" x2="0" y2="1"><stop stop-color="#775e85"/><stop offset=".58" stop-color="#f39768"/><stop offset="1" stop-color="#ffdc88"/></linearGradient>
+                      <g id="booth-print">
+                        <rect width="70" height="81" rx="7" fill="url(#booth-foil)" stroke="#fff2bd" stroke-width="1.6"/>
+                        <rect x="5" y="5" width="60" height="58" rx="4" fill="#231610"/>
+                        <path d="M9 71h52" stroke="#7c420a" stroke-opacity=".65" stroke-width="4" stroke-dasharray="4 4"/>
+                      </g>
+                      <path id="booth-spark" d="M0-10Q1-1 9 0Q1 1 0 10Q-1 1-9 0Q-1-1 0-10" fill="#ffe382"/>
+                    </defs>
+                    <use href="#booth-spark" x="21" y="60"/><use href="#booth-spark" transform="translate(154 20) scale(.8)"/>
+                    <g transform="translate(30 24) rotate(-15)">
+                      <use href="#booth-print"/>
+                      <rect x="7" y="7" width="56" height="54" rx="3" fill="url(#booth-sky)"/>
+                      <circle cx="25" cy="30" r="9" fill="#fff3bc"/>
+                      <path d="M7 41 19 36 33 42 52 30 63 40V58H7Z" fill="#935353"/>
+                      <path d="M7 42Q22 52 39 45T63 42V58Q63 61 60 61H10Q7 61 7 58Z" fill="#3c2733"/>
+                    </g>
+                    <g transform="translate(83 11) rotate(12)">
+                      <use href="#booth-print"/>
+                      <path d="M35 52C27 44 15 37 15 27C15 15 29 13 35 22C41 13 55 15 55 27C55 37 43 44 35 52Z" fill="url(#booth-foil)" stroke="#fff0a2"/>
+                      <path d="M20 28Q20 22 26 21" stroke="white" stroke-width="3" stroke-linecap="round"/>
+                    </g>
+                    <use href="#booth-spark" transform="translate(151 83) scale(1.15)"/>
+                    <path d="M19 38 9 33M25 30l-5-10M157 42l12-6" stroke="#ffda66" stroke-width="3" stroke-linecap="round"/>
+                  </svg>
+                  <div class="capture-gold-camera" aria-hidden="true"><span class="capture-camera-disc"></span><span class="capture-camera-body"><span class="capture-camera-flash"></span><span class="capture-camera-lens"></span></span><svg class="capture-camera-rays" viewBox="0 0 32 32" fill="none"><path d="m6 15 5-11m5 20 12-7"/></svg></div>
+                  <h2>Chụp đi <span>ngại gì má</span></h2>
+                  <button id="start-camera" class="button primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>Bật camera</button>
+                  <button id="choose-image-empty" class="text-button" type="button">Chọn ảnh từ máy <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+                </div>
+                <svg class="capture-orbit capture-orbit-front" viewBox="0 0 640 360" fill="none" aria-hidden="true"><ellipse cx="320" cy="225" rx="307" ry="74" transform="rotate(-12 320 225)"/></svg>
+              </div>
+              <div id="capture-import-feedback" class="capture-import-feedback" hidden><p id="capture-import-count" role="status" aria-live="polite"></p><button id="clear-capture-import" type="button">Xoá ảnh đã chọn</button></div>
+              <p class="capture-privacy"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span>Ảnh ở lại trên máy bạn cho đến khi bạn chọn gửi.</span></p>
+            </div>
+            <div class="viewfinder-corner top-left"></div><div class="viewfinder-corner top-right"></div><div class="viewfinder-corner bottom-left"></div><div class="viewfinder-corner bottom-right"></div>
+            <span class="booth-guide" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span class="viewfinder-label" id="viewfinder-label">LOCKETQMST</span><span id="capture-countdown" class="capture-countdown" role="timer" hidden><svg class="capture-countdown-ring" viewBox="0 0 64 64" aria-hidden="true"><circle class="capture-countdown-track" cx="32" cy="32" r="29"/><circle class="capture-countdown-progress" cx="32" cy="32" r="29" pathLength="100"/></svg><strong class="capture-countdown-value"></strong></span><span class="capture-shot-label" hidden></span><span class="capture-ring-border" aria-hidden="true"></span><span class="capture-screen-flash" aria-hidden="true"></span>
+            <button id="retake" class="retake-button" hidden><svg class="icon"><use href="#i-rotate"/></svg>Chọn lại</button>
+            <div class="compose-area"><label class="sr-only" for="caption">Lời nhắn cho khoảnh khắc</label><input id="caption" maxlength="140" placeholder="Thêm lời nhắn..." autocomplete="off" enterkeyhint="done"><span id="caption-count">0/140</span></div>
+            <button id="cancel-booth-capture" class="booth-cancel-button" type="button" hidden>Huỷ chụp PTB</button>
+          </div>
+          <div class="camera-controls"><button id="choose-image" class="round-button" aria-label="Chọn ảnh từ thư viện"><svg class="icon"><use href="#i-image"/></svg></button><div class="shutter-wrap"><button id="shutter" class="shutter" aria-label="Bật camera để chụp ảnh"><span></span></button><span id="shutter-label">CHỤP VÀ CHIA SẺ</span></div><div class="camera-controls-actions"><button id="capture-light-toggle" class="round-button capture-light-toggle" type="button" aria-pressed="false" aria-label="Bật đèn màn hình" title="Bật đèn màn hình"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2"/></svg><span class="booth-light-off">Bật đèn hỗ trợ</span><span class="booth-light-on">Tắt đèn hỗ trợ</span></button><button id="switch-camera" class="round-button" disabled aria-label="Đổi camera"><svg class="icon"><use href="#i-rotate"/></svg><span class="booth-switch-label">Đổi camera</span></button></div></div>
+          <div class="booth-capture-actions" role="group" aria-label="Chụp Photobooth" hidden>
+            <div class="booth-slot-tools" role="group" aria-label="Ảnh đã chọn" hidden>
+              <span id="booth-selected-number"></span>
+              <button type="button" class="booth-action" id="booth-selected-upload">Thay ảnh</button>
+              <button type="button" class="booth-action" id="booth-selected-retake">Chụp lại ô</button>
+              <button type="button" class="booth-action" id="booth-move-before" aria-label="Đưa ảnh lên trước">←</button>
+              <button type="button" class="booth-action" id="booth-move-after" aria-label="Đưa ảnh xuống sau">→</button>
+            </div>
+            <button id="booth-auto" class="booth-action booth-action-primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Chụp chuỗi tự động</span><small id="booth-auto-hint">Camera sẽ đếm ngược cho từng ảnh</small></button>
+            <details class="booth-more-actions"><summary>Chụp từng ô hoặc tải ảnh lên</summary><div class="booth-more-actions-content">
+              <button id="booth-manual" class="booth-action" type="button"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>Chụp từng ô</span></button>
+              <button id="booth-reset" class="booth-action" type="button"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span>Bắt đầu lại</span></button>
+              <button id="booth-upload" class="booth-action" type="button"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>Tải ảnh lên</span></button>
+            </div></details>
+          </div>
+              <details class="booth-timer-settings"><summary><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Chỉnh thời gian chụp</summary><div class="booth-timer-options" hidden><label for="booth-delay">Đếm ngược<select id="booth-delay"><option value="3">3 giây</option><option value="5">5 giây</option><option value="10">10 giây</option></select></label><label for="booth-interval">Giữa mỗi ảnh<select id="booth-interval"><option value="2">2 giây</option><option value="3" selected>3 giây</option><option value="5">5 giây</option><option value="10">10 giây</option></select></label></div></details>
+          <section id="booth-review" class="booth-review booth-side-panel" aria-labelledby="booth-review-heading" hidden>
+            <header class="booth-review-header"><div><span class="booth-section-label">KHOẢNH KHẮC CỦA BẠN</span><h2 id="booth-review-heading">Dải ảnh của bạn</h2><p>Chụp từng tấm hoặc tải ảnh vào mỗi ô.</p></div><span id="booth-workspace-count" class="booth-workspace-count" aria-live="polite">0 / 4</span></header>
+            <div id="booth-cells" class="booth-cells" role="list" aria-label="Các khung photobooth"></div>
+            <p class="booth-slot-hint">Chọn một ô để thay ảnh hoặc chụp lại.</p>
+          </section>
+          <details class="booth-look-details"><summary><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg>Bộ lọc và hiệu ứng</summary><section class="booth-look-controls" aria-labelledby="booth-look-heading" hidden>
+            <div class="booth-look-heading"><h3 id="booth-look-heading"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg>Bộ lọc</h3><span>Màu ảnh theo cách của bạn</span></div>
+            <div class="booth-preset-list" role="group" aria-label="Bộ lọc Photobooth">
+              <button class="booth-preset" type="button" data-booth-preset="none" aria-pressed="true"><span class="booth-preset-swatch" aria-hidden="true"></span><span>Bình thường</span></button>
+              <button class="booth-preset" type="button" data-booth-preset="retro" aria-pressed="false"><span class="booth-preset-swatch" aria-hidden="true"></span><span>Mono Retro</span></button>
+              <button class="booth-preset" type="button" data-booth-preset="mono" aria-pressed="false"><span class="booth-preset-swatch" aria-hidden="true"></span><span>Đen trắng</span></button>
+              <button class="booth-preset" type="button" data-booth-preset="soft" aria-pressed="false"><span class="booth-preset-swatch" aria-hidden="true"></span><span>Mềm mại</span></button>
+              <button class="booth-preset" type="button" data-booth-preset="dazz-classic" aria-pressed="false"><span class="booth-preset-swatch" aria-hidden="true"></span><span>Dazz Classic</span></button>
+              <button class="booth-preset" type="button" data-booth-preset="dazz-instant" aria-pressed="false"><span class="booth-preset-swatch" aria-hidden="true"></span><span>Dazz Instant</span></button>
+            </div>
+            <div class="booth-effect-row"><h3>Hiệu ứng</h3><div class="booth-effect-list" role="group" aria-label="Hiệu ứng Photobooth"><button type="button" data-booth-effect="timestamp" aria-pressed="false">Ngày giờ</button><button type="button" data-booth-effect="leak" aria-pressed="false">Light Leak</button><button type="button" data-booth-effect="vignette" aria-pressed="false">Viền tối</button><button type="button" data-booth-effect="grain" aria-pressed="false">Hạt phim</button><button type="button" data-booth-effect="chromatic" aria-pressed="false">Lệch màu</button></div></div>
+          </section></details>
+
+          <div class="filter-row" hidden role="group" aria-label="Bộ lọc ảnh"><span class="filter-label"><svg class="icon"><use href="#i-sparkle"/></svg>Bộ lọc</span>
+            <button class="filter-chip selected" data-filter="none" aria-pressed="true"><span class="swatch original"></span>Tự nhiên</button>
+            <button class="filter-chip" data-filter="warm" aria-pressed="false"><span class="swatch warm"></span>Nắng ấm</button>
+            <button class="filter-chip" data-filter="film" aria-pressed="false"><span class="swatch film"></span>Máy phim</button>
+            <button class="filter-chip" data-filter="cool" aria-pressed="false"><span class="swatch cool"></span>Sớm mai</button>
+            <button class="filter-chip" data-filter="mono" aria-pressed="false"><span class="swatch mono"></span>Đen trắng</button>
+            <button class="filter-chip" data-filter="vintage" aria-pressed="false"><span class="swatch vintage"></span>Hoài niệm</button>
+            <button class="filter-chip" data-filter="fade" aria-pressed="false"><span class="swatch fade"></span>Mơ màng</button>
+            <button class="filter-chip" data-filter="vivid" aria-pressed="false"><span class="swatch vivid"></span>Rực rỡ</button>
+          </div>
+          <div class="creative-tools" role="group" aria-label="Chỉnh ảnh theo cách của bạn">
+            <button id="open-decoration" class="creative-tool" data-editor-tab="decorate" aria-haspopup="dialog" aria-controls="decoration-dialog" aria-expanded="false"><span class="creative-tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-type"/></svg></span><span>Caption</span><small id="tool-caption-value">Viết lên ảnh</small></button>
+            <button class="creative-tool" data-editor-tab="frames" aria-haspopup="dialog" aria-controls="decoration-dialog" aria-expanded="false"><span class="creative-tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-frame"/></svg></span><span>Khung</span><small id="tool-frame-value">Chọn khung xinh</small></button>
+            <button class="creative-tool" data-editor-tab="color" aria-haspopup="dialog" aria-controls="decoration-dialog" aria-expanded="false"><span class="creative-tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg></span><span>Màu</span><small id="tool-color-value">Tự nhiên</small></button>
+            <button class="creative-tool" data-editor-tab="crop" aria-haspopup="dialog" aria-controls="decoration-dialog" aria-expanded="false"><span class="creative-tool-icon"><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg></span><span>Cắt</span><small>Căn lại ảnh</small></button>
+          </div>
+
+          <div class="publish-row"><button id="recipients-button" class="recipient-button" type="button"><svg class="icon"><use href="#i-users"/></svg><span id="recipient-summary">Tất cả bạn bè</span><span class="down-chevron">⌄</span></button><div class="publish-actions"><button id="download-photo" class="round-button" aria-label="Lưu ảnh về máy" disabled><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Lưu ảnh</span></button><button id="publish-photo" class="button primary" disabled>Đăng ngay<svg class="icon"><use href="#i-arrow"/></svg></button></div></div>
+          <div id="booth-options" class="booth-options" aria-hidden="true" hidden><div class="booth-options-content">
+          <section id="booth-theme-library" class="booth-theme-library" aria-labelledby="booth-theme-heading" hidden>
+            <header class="booth-theme-heading"><h3 id="booth-theme-heading">Khung Photobooth</h3><p>Chọn mẫu nhiều ô từ thư viện Photobooth.</p></header>
+            <div id="booth-theme-grid" class="booth-theme-grid" role="group" aria-label="Thiết kế photobooth" hidden></div>
+            <p id="booth-theme-selected" class="booth-theme-selected" role="status"></p>
+            <label class="booth-label-field" for="booth-label" hidden>Dòng chữ trên khung<input id="booth-label" maxlength="80" placeholder="Ví dụ: Hẹn nhau ở những ngày vui" autocomplete="off"></label>
+            <button id="import-booth-photos" class="booth-import-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg>Chọn 4 ảnh để ghép</button>
+            <div class="booth-import-feedback" aria-live="polite"><p id="booth-import-status" role="status">Chọn ảnh một lượt hoặc lần lượt; app sẽ ghép khi đủ số ảnh của mẫu.</p><button id="clear-booth-import" type="button" hidden>Xoá ảnh đã chọn</button></div>
+          </section>
+          </div></div>
+          <div id="publish-progress" class="publish-progress" hidden>
+            <div class="publish-progress-copy"><span id="publish-progress-label">Đang chuẩn bị ảnh</span><span id="publish-progress-value">0%</span></div>
+            <div id="publish-progress-meter" class="publish-progress-meter" role="progressbar" aria-label="Tiến trình đăng ảnh" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Đang chuẩn bị ảnh 0%"><span></span></div>
+            <span id="publish-progress-announcement" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+          </div>
+          <p id="studio-message" class="inline-message" role="status"></p>
+        </div>
+        <div class="studio-footer"><svg class="icon"><use href="#i-lock"/></svg><span>Ảnh ở lại trên máy bạn cho đến khi bạn chọn gửi.</span><span class="footer-flower" aria-hidden="true">✳</span></div>
+      </section>
+
+      <section id="page-feed" class="page" aria-labelledby="feed-heading" hidden><div class="page-heading"><div><p class="eyebrow">KẾT NỐI VỚI BẠN BÈ</p><h1 id="feed-heading">Trang chủ</h1><p class="page-intro">Những khoảnh khắc từ Locket của bạn.</p></div><button class="round-button" id="refresh-feed" aria-label="Tải lại khoảnh khắc"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-stories" class="friend-stories" aria-label="Bạn bè Locket"></div><details class="feed-options"><summary><svg class="icon"><use href="#i-grid"/></svg>Thư viện &amp; bộ lọc<svg class="icon"><use href="#i-chevron"/></svg></summary><div class="feed-tools panel-tools"><label>Thư viện<select id="feed-scope"><option value="latest">Dòng thời gian</option><option value="history">Lịch sử</option></select></label><label>Người đăng<select id="feed-person"><option value="">Tất cả</option></select></label><label class="grow">Tìm lời nhắn<input id="feed-search" type="search" placeholder="Trong các ảnh đã tải…"></label><button id="export-moments" class="button secondary" type="button">Xuất dữ liệu đã tải</button></div></details><p id="feed-summary" class="data-warning" role="status"></p><div id="feed-content" class="feed-grid"></div><div class="feed-pagination"><button id="load-more" class="button secondary load-more" hidden>Tải thêm ảnh cũ</button><p id="feed-load-status" class="feed-load-status" role="status"></p><div id="feed-sentinel" aria-hidden="true"></div></div></section>
+
+      <section id="page-friends" class="page" aria-labelledby="friends-heading" hidden><div id="friends-directory"><button id="mobile-logout" class="text-button mobile-logout" hidden><svg class="icon"><use href="#i-logout"/></svg>Đăng xuất khỏi LocketQMST</button><div class="page-heading"><div><p class="eyebrow">VÒNG TRÒN CỦA BẠN</p><h1 id="friends-heading">Bạn bè</h1><p class="page-intro">Tìm bạn, nhận lời mời và kết nối.</p></div><button class="round-button" id="refresh-friends" aria-label="Tải lại bạn bè"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-tools"></div><h2 class="friends-list-heading">Danh sách bạn bè</h2><div id="friends-content" class="friends-grid"></div></div><div id="friend-profile-root" hidden></div></section>
+      <section id="page-streak" class="page" aria-label="Chuỗi Locket" hidden><div id="streak-root"></div></section>
+      <section id="page-chat" class="page" aria-labelledby="chat-heading" hidden><div class="page-heading"><div><p class="eyebrow">TRÒ CHUYỆN RIÊNG</p><h1 id="chat-heading">Tin nhắn</h1><p class="page-intro">Tin nhắn từ tài khoản Locket của bạn.</p></div><button id="refresh-chat" class="round-button" aria-label="Tải lại tin nhắn"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="chat-root"></div></section>
+      <section id="page-rollcall" class="page" aria-labelledby="rollcall-heading" hidden><div class="page-heading"><div><p class="eyebrow">KHOẢNH KHẮC MỖI TUẦN</p><h1 id="rollcall-heading">Rollcall</h1><p class="page-intro">Xem Rollcall của tuần bạn chọn.</p></div></div><div id="rollcall-root"></div></section>
+      <section id="page-settings" class="page" aria-labelledby="settings-heading" hidden><div class="page-heading"><div><p class="eyebrow">TÀI KHOẢN VÀ ỨNG DỤNG</p><h1 id="settings-heading">Cài đặt</h1><p class="page-intro">Giao diện, ứng dụng và tài khoản.</p></div></div><div id="profile-settings"></div><div id="settings-root"></div></section>
+      <section id="page-notifications" class="page" aria-labelledby="notifications-heading" hidden><div class="page-heading"><div><h1 id="notifications-heading">Thông báo</h1><p class="page-intro">Lời mời, tương tác và cập nhật từ Locket.</p></div><button class="icon-button" data-page="settings" aria-label="Cài đặt thông báo"><svg class="icon"><use href="#i-settings"/></svg></button></div><div id="notifications-root"></div></section>
+      <section id="page-profile" class="page" aria-label="Trang cá nhân" hidden><div id="account-profile-root"></div></section>
+    </main>
+
+    <aside class="right-rail" aria-label="Tài khoản và bạn bè">
+      <section class="connection-card member-card" id="account-card">
+        <p class="member-label" id="member-label">Locket của bạn</p>
+        <span class="avatar self-avatar member-avatar">?</span>
+        <strong class="self-name member-name">Góc nhỏ của bạn</strong>
+        <span class="self-subtitle member-username">Kết nối với Locket</span>
+        <h2 id="account-card-title">Chào bạn.</h2><p id="account-card-text">Kết nối để chia sẻ khoảnh khắc.</p>
+        <button class="member-streak" data-page="streak"><svg class="icon" aria-hidden="true"><use href="#i-flame"/></svg><span id="member-streak-count">0 ngày chuỗi</span></button>
+        <div class="member-footer" id="member-footer">Chưa kết nối Locket</div>
+        <button class="button primary" id="rail-login" data-open-login>Kết nối tài khoản<svg class="icon"><use href="#i-arrow"/></svg></button>
+        <button id="logout" class="text-button" hidden><svg class="icon"><use href="#i-logout"/></svg>Đăng xuất</button>
+      </section>
+      <section class="rail-friends"><div class="section-heading"><h2>Bạn bè của bạn <span id="friend-count">—</span></h2><button class="icon-button" data-page="friends" aria-label="Xem tất cả bạn bè"><svg class="icon"><use href="#i-arrow"/></svg></button></div><div id="rail-friends-list"><div class="rail-empty"><p>Kết nối Locket để gặp lại bạn bè.</p></div></div><button class="text-button rail-view-all" data-page="friends">Xem tất cả <svg class="icon"><use href="#i-arrow"/></svg></button></section>
+      <section class="rail-suggest"><h2>Gợi ý caption</h2>
+        <button>Một ngày thật chill 🍀</button><button>Mood hôm nay ✨</button><button>Hôm nay thế nào? 💬</button>
+      </section>
+      <details class="rail-tools"><summary>Công cụ sáng tạo</summary><div class="rail-shortcuts"><button class="rail-shortcut" data-page="rollcall"><svg class="icon"><use href="#i-heart"/></svg>Rollcall cùng bạn bè</button></div></details>
+    </aside>
+  </div>
+
+  <input type="file" id="image-input" accept="image/*" hidden>
+  <input type="file" id="booth-slot-input" accept="image/*" hidden>
+
+  <dialog id="decoration-dialog" class="creative-sheet" aria-labelledby="decoration-title">
+    <div class="sheet-grabber" aria-hidden="true"></div>
+    <header class="creative-sheet-header"><div class="sheet-preview-wrap"><canvas id="decoration-preview" width="192" height="192" aria-label="Xem trước ảnh đang chỉnh" hidden></canvas><svg class="icon sheet-preview-empty" aria-hidden="true"><use href="#i-image"/></svg></div><div class="sheet-heading"><p id="decoration-title">Caption của bạn</p><span id="decoration-summary">Chọn trước, chụp sau cũng được.</span></div><button id="close-decoration" class="icon-button" aria-label="Đóng chỉnh ảnh"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+    <div class="sheet-editor-scroll"><div id="studio-editor"></div><section id="booth-picker-panel" hidden><div class="booth-picker-heading"><h3>Khung Photobooth</h3><button id="clear-booth-frame" type="button">Không khung</button></div><div id="booth-frame-picker"></div></section></div>
+    <footer class="creative-sheet-footer"><button id="reset-decoration" class="sheet-reset">Đặt lại</button><button id="done-decoration" class="button primary">Xong<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></footer>
+  </dialog>
+  <dialog id="login-dialog" class="modal"><form id="login-form"><button type="button" class="modal-close icon-button" data-close-dialog aria-label="Đóng đăng nhập"><svg class="icon"><use href="#i-close"/></svg></button><span class="modal-brand brand-mark"><img src="/brand-logo-192.png" alt=""></span><p class="eyebrow">CHÀO MỪNG BẠN TRỞ LẠI</p><h2>LocketQMST</h2><p class="modal-intro">Đăng nhập để chia sẻ khoảnh khắc cùng bạn bè.</p><p id="login-availability" class="login-availability" role="status" hidden></p><button type="button" id="retry-login-connection" class="button secondary wide" hidden>Thử kết nối lại</button><label for="login-email">Email hoặc số điện thoại Locket</label><input id="login-email" type="text" autocomplete="username" required placeholder="Email hoặc +84…" maxlength="320" aria-describedby="login-identifier-hint"><p id="login-identifier-hint" class="login-identifier-hint">Số Việt Nam dùng dạng 0xxxxxxxxx hoặc +84xxxxxxxxx. Dùng mật khẩu của tài khoản Locket.</p><label for="login-password">Mật khẩu</label><div class="password-field"><input id="login-password" type="password" autocomplete="current-password" required placeholder="Mật khẩu tài khoản"><button type="button" id="toggle-password" aria-label="Hiện mật khẩu">Hiện</button></div><p id="login-error" class="form-error" role="alert"></p><button type="submit" id="submit-login" class="button primary wide">Đăng nhập<svg class="icon"><use href="#i-arrow"/></svg></button><p class="login-note"><svg class="icon"><use href="#i-lock"/></svg>LocketQMST giữ phiên đăng nhập an toàn và không lưu mật khẩu.</p><p class="modal-footnote">Dữ liệu được lấy từ tài khoản Locket gốc. LocketQMST là ứng dụng độc lập.</p></form></dialog>
+
+  <dialog id="recording-review-dialog" class="modal recording-review recording-review-modal" aria-labelledby="recording-review-heading">
+    <div class="modal-close-row"><div><p class="eyebrow">KHOẢNH KHẮC VỪA QUAY</p><h2 id="recording-review-heading" tabindex="-1">Xem lại video</h2></div><button class="icon-button" data-close-dialog aria-label="Đóng xem lại video"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <p class="modal-intro">Chọn đoạn tối đa 10 giây và chuẩn bị video trước khi đăng.</p>
+    <div id="video-studio-root"></div>
+    <label for="recorded-video-caption">Lời nhắn</label><input id="recorded-video-caption" maxlength="140" placeholder="Thêm lời nhắn…" autocomplete="off">
+    <div class="video-publish recorded-video-publish-actions"><button id="recorded-video-recipients" type="button" class="button secondary"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg><span id="recorded-video-recipient-summary">Chọn người nhận</span></button><button id="publish-recorded-video" type="button" class="button primary" disabled>Đăng video<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+    <p id="recorded-video-limit" class="modal-intro" role="status"></p><p id="recorded-video-status" class="inline-message" role="status" aria-live="polite"></p>
+  </dialog>
+
+  <dialog id="recipients-dialog" class="modal recipients-modal"><div class="modal-close-row"><div><p class="eyebrow">CHIA SẺ VỚI</p><h2>Chọn người nhận</h2></div><button class="icon-button" data-close-dialog aria-label="Đóng chọn người nhận"><svg class="icon"><use href="#i-close"/></svg></button></div><p class="modal-intro" id="recipient-count" role="status"></p><div class="recipient-actions"><button id="select-all-friends" type="button" class="text-button">Bỏ chọn tất cả</button><button id="publish-selected" type="button" class="button primary" disabled>Đăng ngay<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div><div id="recipient-list"></div><button class="button primary wide" id="confirm-recipients">Xong<svg class="icon"><use href="#i-check"/></svg></button></dialog>
+  <dialog id="more-dialog" class="modal more-modal" aria-labelledby="more-heading"><div class="modal-close-row"><h2 id="more-heading">Khám phá thêm</h2><button class="icon-button" data-close-dialog aria-label="Đóng menu"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="more-options"><button data-page="streak"><svg class="icon"><use href="#i-flame"/></svg><span><strong>Chuỗi (Streak)</strong><small>Theo dõi chuỗi khoảnh khắc mỗi ngày</small></span></button><button data-page="chat"><svg class="icon"><use href="#i-chat"/></svg><span><strong>Tin nhắn</strong><small>Trò chuyện với bạn bè Locket</small></span></button><button data-page="rollcall"><svg class="icon"><use href="#i-heart"/></svg><span><strong>Rollcall</strong><small>Khoảnh khắc chung mỗi tuần</small></span></button><button data-page="settings"><svg class="icon"><use href="#i-settings"/></svg><span><strong>Cài đặt</strong><small>Giao diện và tài khoản</small></span></button><a href="/download.html"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span><strong>Tải ứng dụng</strong><small>Android APK và iOS IPA</small></span></a><a href="https://www.instagram.com/qmdzaii26/" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-instagram"/></svg><span><strong>Instagram của mình</strong><small>@qmdzaii26</small></span></a><a href="https://qmstore.vercel.app"><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg><span><strong>Tăng Tương Tác MXH</strong><small>qmstore.vercel.app</small></span></a></div></dialog>
+  <div id="toast" class="toast" role="status" hidden><svg class="icon"><use href="#i-check"/></svg><span></span></div>
+</body>
+</html>

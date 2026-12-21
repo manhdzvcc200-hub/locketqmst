@@ -1,0 +1,25 @@
+/* A countdown stays readable without dimming the camera preview. */
+:root[data-luma-theme] body[data-page="camera"] :is(#camera-video,#camera-preview-canvas){filter:var(--capture-preview-filter,) brightness(1.05)!important}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder[data-capture-counting="true"]:before{background:none;backdrop-filter:none;filter:none}
+:root[data-luma-theme] body[data-page="camera"] .capture-countdown{position:absolute;z-index:8;top:12px;left:50%;bottom:auto;right:auto;display:grid;place-items:center;width:66px;height:66px;transform:translateX(-50%);padding:0;border:0;border-radius:50%;background:transparent;backdrop-filter:none;filter:none;pointer-events:none;text-shadow:none}
+.capture-countdown-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible;fill:none;stroke-width:1.8}
+.capture-countdown-track{stroke:#fff5}
+.capture-countdown-progress{stroke:#ffe9a8;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0}
+.capture-countdown-value{position:relative;font-size:37px;font-weight:650;line-height:1;color:#fffaf0;letter-spacing:-1px;text-shadow:0 4px 16px #000000d9}
+.capture-shot-label{position:absolute;z-index:8;bottom:14px;left:50%;transform:translateX(-50%);margin:0;padding:3px 10px;color:#fff8e8;font-size:12px;font-weight:650;line-height:1.5;letter-spacing:.2px;text-shadow:0 1px 5px #000c;pointer-events:none}
+.capture-ring-border,.capture-screen-flash{position:absolute;inset:0;z-index:7;pointer-events:none;border-radius:inherit;opacity:0}
+.capture-ring-border{border:7px solid #fff9ed;box-shadow:inset 0 0 13px #ffe5ad70,0 0 7px #ffe5ad30}
+.capture-screen-flash{z-index:9;background:#fff9ed}
+.viewfinder[data-capture-light="true"]:has(#camera-video:not([hidden])) .capture-ring-border{opacity:.84}
+.viewfinder[data-capture-flash="true"] .capture-screen-flash{opacity:.8}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls-actions>.round-button{width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:10px;background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-primary)}
+:root[data-luma-theme] body[data-page="camera"] .capture-light-toggle[aria-pressed="true"]{color:var(--gold-text);border-color:var(--border-gold);background:var(--gold-wash)}
+:root[data-luma-theme] body[data-page="camera"] .capture-light-toggle .icon{width:20px;height:20px;stroke-width:1.5}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls{position:relative;display:grid;grid-template-columns:minmax(44px,1fr) 58px minmax(96px,1fr);align-items:center;gap:8px;min-height:66px;padding:8px 0 0}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls>.round-button{justify-self:start}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls .shutter-wrap{position:static;left:auto;transform:none;justify-self:center}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls-actions{justify-self:end}
+@media(max-width:374px){:root[data-luma-theme] body[data-page="camera"] .camera-controls-actions{gap:4px}}
+@media(max-height:500px){:root[data-luma-theme] body[data-page="camera"] .capture-countdown{width:54px;height:54px;top:8px}.capture-countdown-value{font-size:30px}.capture-shot-label{bottom:9px}}
+@media(prefers-reduced-motion:reduce){.capture-countdown-progress,.capture-ring-border,.capture-screen-flash{transition:none;animation:none}}

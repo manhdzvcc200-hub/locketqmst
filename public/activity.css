@@ -1,0 +1,268 @@
+/* Compact profile, activity and conversations share the shell's glass and theme. */
+:root[data-luma-theme] :is(#account-profile-root,#friend-profile-root,#notifications-root,#chat-root) {
+  --activity-glass: var(--glass,var(--bg-surface));
+  --activity-edge: var(--glass-line,var(--border-gold));
+  --activity-ink: var(--gold-text);
+  --activity-fill: color-mix(in srgb,var(--gold-accent) 10%,var(--bg-surface));
+  min-width:0;
+}
+:root[data-luma-theme] :is(#account-profile-root,#friend-profile-root) .account-profile-card,
+:root[data-luma-theme] #notifications-root :is(.account-activity-card,.account-notification) {
+  border:1px solid var(--activity-edge); border-radius:18px; box-shadow:var(--glass-shadow);
+  background:linear-gradient(115deg,var(--gold-wash),transparent 62%),var(--activity-glass);
+}
+:root[data-luma-theme] :is(#account-profile-root,#friend-profile-root) .account-profile-main {
+  gap:18px; padding:20px; text-align:left; align-items:center;
+}
+:root[data-luma-theme] :is(#account-profile-root,#friend-profile-root) .account-profile-main .account-avatar.large {
+  width:88px; height:88px; padding:3px; margin:0; color:var(--gold-text); line-height:1;
+  border:2px solid var(--gold-accent); box-shadow:0 0 20px color-mix(in srgb,var(--gold-accent) 22%,transparent);
+}
+.account-profile-main .account-avatar.large img { border-radius:50%; }
+:root[data-luma-theme] #account-profile-root .account-profile-identity,
+:root[data-luma-theme] #friend-profile-root .account-profile-identity { display:flex; gap:5px 10px; align-items:center; flex-wrap:wrap; }
+:root[data-luma-theme] .account-profile-main .account-profile-identity h2 { font-size:22px; margin:0; line-height:1.3; }
+:root[data-luma-theme] .account-profile-main .account-username { margin:0; font-size:13px; }
+:root[data-luma-theme] .account-profile-main .account-member-label { margin:0; padding:3px 8px; }
+:root[data-luma-theme] .account-profile-main .account-profile-stats {
+  display:flex; align-items:center; gap:6px 14px; flex-wrap:wrap; padding:0; margin:10px 0 0; border:0;
+}
+:root[data-luma-theme] .account-profile-main .account-profile-stat {
+  display:flex; align-items:center; gap:5px; padding:0; border:0; background:none; border-radius:0; white-space:nowrap;
+}
+:root[data-luma-theme] .account-profile-main .account-profile-stat strong { font-size:13px; font-weight:650; letter-spacing:normal; }
+:root[data-luma-theme] .account-profile-main .account-profile-stat span { color:var(--text-secondary); font-size:12px; }
+.account-profile-main .account-icon,.account-gallery-toolbar .account-icon { width:16px; height:16px; color:var(--gold-text); }
+.account-profile-actions { display:flex; flex-direction:column; align-items:flex-end; gap:7px; }
+:root[data-luma-theme] body[data-page] #account-profile-root .account-profile-actions .account-button,
+:root[data-luma-theme] #notifications-root .account-button:not(.primary) {
+  color:var(--text-primary); background:var(--bg-pill); border:1px solid var(--border-subtle); border-radius:12px;
+  box-shadow:none; font-size:12px; min-height:40px; line-height:1.3; padding:8px 13px; gap:7px;
+}
+:root[data-luma-theme] body[data-page] #account-profile-root .account-profile-actions .account-profile-visits {
+  color:var(--activity-ink); background:var(--activity-fill); border-color:var(--activity-edge); border-radius:999px;
+}
+:root[data-luma-theme] :is(#account-profile-root,#friend-profile-root) .account-post-section {
+  padding:0; margin:18px 0 0; background:none; border:0; box-shadow:none; border-radius:0;
+}
+.account-gallery-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+:root[data-luma-theme] .account-gallery-toolbar .account-tabs {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:3px; padding:3px;
+  max-width:100%; overflow:auto; border:1px solid var(--border-subtle); border-radius:999px; background:var(--activity-glass);
+}
+:root[data-luma-theme] body .account-gallery-toolbar .account-tab,
+:root[data-luma-theme] body .account-gallery-toolbar .account-month-select {
+  padding:7px 14px; min-height:38px; flex:none; display:flex; align-items:center; gap:6px;
+  background:none; white-space:nowrap; color:var(--text-secondary); border-radius:999px;
+  font-size:13px; font-weight:550; border:1px solid transparent;
+}
+:root[data-luma-theme] body .account-gallery-toolbar .account-tab[aria-selected=true] {
+  background:var(--activity-fill); color:var(--activity-ink); border-color:var(--activity-edge); font-weight:650;
+}
+:root[data-luma-theme] body .account-gallery-toolbar .account-month-select {
+  appearance:auto; width:auto; font-size:13px; border-color:var(--activity-edge); border-radius:12px; background:var(--bg-surface); color:var(--text-primary);
+}
+:root[data-luma-theme] body .account-gallery-toolbar .account-tab:focus-visible,
+:root[data-luma-theme] #notifications-root .account-filter-pill:focus-visible { outline-offset:-3px; }
+:root[data-luma-theme] body .account-post-section .account-post-panel { padding-top:14px; }
+:root[data-luma-theme] #account-profile-root .account-post-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+@media(min-width:1070px){:root[data-luma-theme] #account-profile-root .account-post-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:1300px){:root[data-luma-theme] #account-profile-root .account-post-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+:root[data-luma-theme] .account-post-section .account-post {
+  position:relative; aspect-ratio:1; border:1px solid var(--activity-edge); background:var(--activity-glass); border-radius:15px;
+}
+:root[data-luma-theme] .account-post-section .account-post[data-pinned=true] {
+  border-color:var(--gold-accent); box-shadow:0 0 14px color-mix(in srgb,var(--gold-accent) 16%,transparent);
+}
+:root[data-luma-theme] .account-post-section .account-post-copy { padding:26px 10px 9px; background:linear-gradient(transparent, #0d0905da 54%); }
+:root[data-luma-theme] .account-post-section .account-post-copy p {
+  display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#fff; font-size:12px;
+}
+:root[data-luma-theme] .account-post-section .account-post-copy time { margin-top:3px; color:#efe2cd; font-size:11px; }
+:root[data-luma-theme] body .account-post .account-pin {
+  display:inline-flex; position:absolute; align-items:center; justify-content:center; gap:4px;
+  top:7px; left:7px; width:auto; min-width:34px; height:34px; padding:0 8px; border-radius:18px; z-index:3;
+  border:1px solid #ffedbd45; color:#fff9e9; background:#130d06a6; font-size:12px; font-weight:700;
+}
+.account-pin .account-icon { width:15px; height:15px; }
+:root[data-luma-theme] body .account-post .account-pin[aria-pressed=true] { background:#422c09ed; color:#ffdf83; border-color:#ffc84594; }
+@media(hover:hover) and (pointer:fine){
+  .account-post:not(:hover,:focus-within) .account-pin[aria-pressed=false]{opacity:0}
+}
+:root[data-luma-theme] body :is(.account-visits-dialog,.social-voice-note) {
+  width:min(420px,calc(100% - 24px)); max-height:80dvh; padding:20px; border-radius:22px; background:var(--bg-surface);
+  color:var(--text-primary); border:1px solid var(--border-gold);
+}
+:root[data-luma-theme] body :is(.account-visits-dialog,.social-voice-note) h2 { font-size:18px; }
+:root[data-luma-theme] body .account-visit-row {
+  display:flex; gap:10px; width:100%; min-height:50px; align-items:center; background:none; border:0; color:var(--text-primary);
+  text-align:left; font-size:13px; padding:6px 0;
+}
+.account-visit-row strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.account-visit-row small { font-size:12px; margin-left:auto; color:var(--gold-text); flex-shrink:0; }
+.account-visit-row .account-avatar { width:36px; height:36px; font-size:15px; }
+/* Activity groups are local. Only the invitation controls trigger a change. */
+:root[data-luma-theme] body #page-notifications>.page-heading,
+:root[data-luma-theme] body #page-chat>.page-heading { margin:0 0 12px; align-items:center; }
+:root[data-luma-theme] body :is(#page-notifications,#page-chat)>.page-heading h1 { font-size:20px; }
+:root[data-luma-theme] body :is(#page-notifications,#page-chat)>.page-heading .page-intro { display:none; }
+:root[data-luma-theme] #notifications-root .account-activity-toolbar { gap:8px; margin-bottom:16px; }
+:root[data-luma-theme] #notifications-root .account-notification-filters { display:flex; flex-wrap:nowrap; max-width:100%; overflow:auto; flex:1 1 340px; }
+:root[data-luma-theme] #notifications-root .account-filter-pill { flex:none; font-weight:600; font-size:13px; white-space:nowrap; padding:9px 14px; }
+.account-activity-layout { display:grid; gap:22px; grid-template-columns:minmax(0,1fr) minmax(235px,30%); }
+.account-activity-content,.account-activity-rail { min-width:0; }
+.account-activity-rail { display:grid; align-content:start; gap:14px; }
+.account-activity-rail h2 { margin:0; font-size:17px; }
+.account-activity-card { padding:16px; }
+.account-activity-card h3 { margin:0 0 10px; font-size:14px; }
+#notifications-root .account-activity-card .account-button { margin-top:10px; width:100%; }
+:root[data-luma-theme] #notifications-root .account-notifications { display:grid; gap:10px; }
+.account-activity-period { margin:14px 0 2px; color:var(--text-secondary); font-weight:550; font-size:14px; }
+.account-activity-period:first-child { margin-top:0; }
+:root[data-luma-theme] #notifications-root .account-notification { padding:12px 14px; min-height:72px; gap:12px; justify-content:space-between; flex-wrap:wrap; border-radius:16px; }
+:root[data-luma-theme] #notifications-root .account-notification.unread { border-color:var(--border-gold); }
+:root[data-luma-theme] #notifications-root .account-notification.unread:before { display:none; }
+:root[data-luma-theme] #notifications-root .account-notification-open { flex:1 1 230px; min-height:44px; }
+:root[data-luma-theme] #notifications-root .account-notification-copy>span { display:block; max-width:100%; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+:root[data-luma-theme] #notifications-root .account-notification-copy p { font-size:14px; overflow-wrap:anywhere; white-space:normal; }
+:root[data-luma-theme] #notifications-root .account-notification-copy time { display:block; margin-top:3px; font-size:12px; }
+:root[data-luma-theme] #notifications-root .account-notification-actions { margin-left:auto; }
+:root[data-luma-theme] #notifications-root .account-notification-actions .account-button { padding:8px 12px; font-size:12px; }
+.account-activity-thumb { width:46px; height:46px; object-fit:cover; border-radius:10px; }
+/* Conversations keep independent scroll areas and a fixed composer. */
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-layout {
+  height:calc(100dvh - 165px); min-height:380px; grid-template-columns:minmax(228px,35%) minmax(0,1fr);
+  background:var(--activity-glass); border:1px solid var(--activity-edge); border-radius:22px;
+  box-shadow:var(--glass-shadow);
+}
+:root[data-luma-theme] body.has-system-banner[data-page=chat] #chat-root .social-chat-layout { height:calc(100dvh - 210px); }
+:root[data-luma-theme] body[data-page=chat] #chat-root :is(.social-chat-sidebar,.social-thread-heading,.social-thread,.social-message-list,.social-composer) {
+  border-color:var(--activity-edge); background:none; color:var(--text-primary);
+}
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-sidebar {
+  background:linear-gradient(150deg,var(--gold-wash),transparent 68%);
+}
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-conversation-list { display:grid; gap:7px; padding:10px 12px; }
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-conversation {
+  min-height:68px; padding:11px 12px; gap:10px; border:1px solid var(--border-subtle); background:var(--bg-pill); min-width:0;
+}
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-conversation.selected {
+  border-color:var(--gold-accent); background:var(--activity-fill); box-shadow:inset 0 0 18px var(--gold-wash);
+}
+:root[data-luma-theme] #chat-root .social-conversation-copy strong { font-size:14px; }
+:root[data-luma-theme] #chat-root .social-conversation-copy small { margin-top:3px; }
+:root[data-luma-theme] #chat-root .social-new-chat { display:block; padding:10px 12px; }
+:root[data-luma-theme] #chat-root .social-new-chat>span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+.social-presence { position:relative; display:inline-flex; flex:none; }
+.social-online { position:absolute; width:12px; height:12px; right:0; bottom:0; border-radius:50%; border:2px solid var(--bg-surface); background:#43da79; }
+.social-chat-typing { color:var(--gold-text); font-size:12px; font-weight:650; }
+:root[data-luma-theme] body #chat-root .social-thread-heading { padding:10px 14px; gap:10px; min-height:66px; }
+:root[data-luma-theme] body #chat-root .social-thread-person h2 { font-size:16px; }
+:root[data-luma-theme] body #chat-root .social-peer-preview {
+  display:block; margin-top:1px; font-size:12px; color:var(--text-secondary); padding:0; min-height:24px; background:none; border:0;
+}
+:root[data-luma-theme] body #chat-root .social-message {
+  display:grid; grid-template-columns:32px minmax(0,auto); justify-content:start; gap:3px 8px; padding:0; margin:0 0 12px; max-width:88%;
+}
+:root[data-luma-theme] body #chat-root .social-message.mine { grid-template-columns:minmax(0,auto); justify-content:end; margin-left:auto; }
+#chat-root .social-message .social-message-sender,
+#chat-root .social-message.mine .social-message-avatar { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+:root[data-luma-theme] body #chat-root .social-message .social-message-avatar { position:relative; grid-column:1; grid-row:1; width:32px; height:32px; }
+#chat-root .social-message :is(.social-message-bubble,.social-message-reactions,time) { grid-column:2; justify-self:start; }
+#chat-root .social-message.mine :is(.social-message-bubble,.social-message-reactions,time) { grid-column:1; justify-self:end; }
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-message-bubble {
+  background:var(--bg-pill); border-color:var(--border-subtle); padding:9px 13px;
+}
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-message.mine .social-message-bubble {
+  background:var(--activity-fill); color:var(--gold-text); border:1px solid var(--border-gold);
+}
+#chat-root .social-message time { margin-top:1px; }
+#chat-root .social-reply-thumbnail { display:block; margin-top:7px; width:94px; max-width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; }
+:root[data-luma-theme] body #chat-root .social-composer { position:relative; display:flex; align-items:center; gap:2px; padding:10px 12px; }
+:root[data-luma-theme] body #chat-root .social-composer textarea { padding:11px 14px; min-height:44px; line-height:20px; }
+:root[data-luma-theme] body :is(.social-chat-tool,#chat-root .social-send-photo) {
+  width:44px; height:44px; min-height:44px; padding:0; border:0; border-radius:50%; background:none;
+  color:var(--text-secondary); display:grid; flex-shrink:0; place-items:center; font-size:19px;
+}
+:root[data-luma-theme] body :is(.social-chat-tool,#chat-root .social-send-photo) .icon { width:20px; height:20px; }
+:root[data-luma-theme] body .social-chat-tool[aria-disabled=true] { opacity:.65; }
+:root[data-luma-theme] body #chat-root #social-send-message {
+  flex:none; display:flex; justify-content:center; align-items:center; width:44px; min-width:44px; height:44px; min-height:44px; font-size:0;
+  padding:0; border-radius:50%; background:var(--gold-gradient); color:#21170a; gap:0;
+}
+:root[data-luma-theme] body #chat-root #social-send-message .icon { display:block; width:20px; height:20px; }
+.social-composer-emojis {
+  position:absolute; z-index:8; bottom:100%; right:8px; display:grid; grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:0; width:min(282px,calc(100% - 16px)); border-radius:18px; border:1px solid var(--border-gold);
+  padding:6px; background:var(--bg-elevated); box-shadow:0 10px 24px #0004;
+}
+:root[data-luma-theme] .social-composer-emojis .social-chat-tool { width:100%; }
+.social-voice-preview { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.social-voice-preview audio { width:100%; }
+.social-voice-note .social-button { margin:8px 0; }
+.social-emoji-rain { position:fixed; inset:0; overflow:hidden; z-index:100; pointer-events:none; }
+.social-emoji-rain span { position:absolute; left:var(--rain-x); top:-48px; font-size:27px; animation:emoji-rain 1.3s ease-in var(--rain-delay) both; }
+.social-emoji-rain span:nth-child(odd){font-size:21px;animation-duration:1.08s}
+@keyframes emoji-rain {
+  from { transform:translate3d(-50%,0,0) rotate(-20deg); opacity:0; }
+  20%,68% { opacity:1; }
+  to { transform:translate3d(-50%,calc(100dvh + 60px),0) rotate(50deg); opacity:0; }
+}
+@media(prefers-reduced-motion:reduce){.social-emoji-rain{display:none}}
+@media(hover:hover){
+  :root[data-luma-theme] body :is(.account-visit-row,.social-chat-tool,.social-peer-preview):hover { color:var(--gold-text); background:var(--gold-wash); }
+}
+@media(max-width:1030px){
+  .account-activity-layout { grid-template-columns:minmax(0,1fr); }
+  .account-activity-rail { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .account-activity-rail h2 { grid-column:1/-1; }
+}
+@media(max-width:900px){
+  :root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-layout,
+  :root[data-luma-theme] body.has-system-banner[data-page=chat] #chat-root .social-chat-layout { display:block; height:auto; min-height:0; }
+  :root[data-luma-theme] #chat-root .social-chat-layout.has-selection .social-chat-sidebar,
+  :root[data-luma-theme] #chat-root .social-chat-layout:not(.has-selection) .social-thread { display:none; }
+  :root[data-luma-theme] body #chat-root .social-chat-back { display:grid; place-items:center; }
+  :root[data-luma-theme] body #chat-root .social-thread { height:calc(100dvh - 202px - env(safe-area-inset-bottom)); min-height:315px; }
+  :root[data-luma-theme] body #chat-root .social-chat-sidebar { min-height:0; }
+  :root[data-luma-theme] body #chat-root .social-thread-heading { gap:5px; padding-inline:6px; }
+  :root[data-luma-theme] body #chat-root .social-chat-note { display:none; }
+  :root[data-luma-theme] body #chat-root .social-composer { padding:8px; }
+  :root[data-luma-theme] #account-profile-root .account-post-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+  :root[data-luma-theme] body .account-gallery-toolbar :is(.account-tab,.account-month-select),
+  :root[data-luma-theme] body[data-page] #account-profile-root .account-profile-actions .account-button { min-height:44px; }
+}
+@media(max-width:600px){
+  .account-activity-rail { grid-template-columns:minmax(0,1fr); }
+  :root[data-luma-theme] :is(#account-profile-root,#friend-profile-root) .account-profile-main { padding:14px; gap:13px; }
+  :root[data-luma-theme] :is(#account-profile-root,#friend-profile-root) .account-profile-main .account-avatar.large { width:68px; height:68px; }
+  :root[data-luma-theme] .account-profile-main .account-profile-stats { gap:6px 11px; }
+  .account-profile-actions { width:100%; align-items:center; flex-direction:row; flex-wrap:wrap; }
+  :root[data-luma-theme] body[data-page] #account-profile-root .account-profile-actions .account-button { flex:1 1 118px; padding:7px 9px; }
+  :root[data-luma-theme] body .account-gallery-toolbar .account-tab { font-size:12px; padding-inline:11px; }
+  :root[data-luma-theme] .account-post-section .account-post-copy { padding:22px 6px 5px; }
+  :root[data-luma-theme] .account-post-section .account-post-copy p { font-size:11px; }
+  :root[data-luma-theme] .account-post-section .account-post-copy time { display:none; }
+  :root[data-luma-theme] body .account-post .account-pin { left:4px; top:4px; }
+  #account-profile-root .account-pin span { display:none; }
+  :root[data-luma-theme] #notifications-root .account-notification { padding:10px; gap:8px; }
+  :root[data-luma-theme] #notifications-root .account-notification-open { gap:8px; }
+  :root[data-luma-theme] #notifications-root .account-notification-open .account-avatar { width:36px; height:36px; }
+  :root[data-luma-theme] #notifications-root .account-notification-copy p { font-size:13px; }
+  :root[data-luma-theme] #notifications-root .account-activity-toolbar { position:relative; }
+  :root[data-luma-theme] #notifications-root .account-notification-filters { flex-basis:0; min-width:0; }
+  :root[data-luma-theme] body #chat-root .social-composer { display:grid; grid-template-columns:44px 44px 44px 1fr 44px; gap:3px; }
+  :root[data-luma-theme] body #chat-root .social-compose-field { grid-column:1/-1; }
+  :root[data-luma-theme] body #chat-root #social-send-message { grid-column:5; }
+  :root[data-luma-theme] body #chat-root .social-thread { height:calc(100dvh - 214px - env(safe-area-inset-bottom)); }
+  :root[data-luma-theme] body #chat-root .social-message-list { padding:14px 10px; }
+  :root[data-luma-theme] body #chat-root .social-thread-person h2 { font-size:14px; }
+}
+
+:root[data-luma-theme] body #chat-root .social-message.mine>.social-message-avatar { display:none; }
+@media(max-width:370px){
+  :root[data-luma-theme] body #chat-root .social-thread-heading .social-presence { display:none; }
+}
+@media(max-width:800px) and (orientation:landscape){
+  :root[data-luma-theme] body #chat-root .social-thread { min-height:275px; }
+}

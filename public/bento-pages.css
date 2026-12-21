@@ -1,0 +1,235 @@
+/* Compact account, social and settings views on the shared Bento palette. */
+/* List surfaces use an opaque scrim so scrolling needs no backdrop sampling. */
+:root[data-luma-theme] body :is(.social-friend-tools,.account-profile-card,.account-post-section,.settings-card,.settings-utilities,.account-notification,.account-empty){background:var(--bg-list-surface);color:var(--text-primary);border:1px solid var(--border-subtle);box-shadow:none;border-radius:20px}
+:root[data-luma-theme] body :is(.social-connect-heading h2,.social-friends-heading h2,.social-person-copy strong,.social-empty h3,.account-profile-identity h2,.account-notification-copy p,.settings-card h2){color:var(--text-primary)}
+:root[data-luma-theme] body :is(.social-help,.social-person-copy small,.social-empty p,.social-notice,.account-notice,.account-username,.settings-description){color:var(--text-secondary)}
+:root[data-luma-theme] body :is(.social-notice.error,.account-notice.error,.settings-status.error){color:var(--error)}
+:root[data-luma-theme] body .social-friend-tools{margin-bottom:24px;overflow:hidden}
+:root[data-luma-theme] body .social-connect-heading{padding:20px 20px 14px;gap:0}
+:root[data-luma-theme] body .social-connect-heading>.icon{display:none}
+:root[data-luma-theme] body .social-connect-heading h2{font-size:16px;margin:0}
+:root[data-luma-theme] body .social-tabs{display:flex;width:max-content;max-width:calc(100% - 40px);margin:0 20px;padding:4px;border:1px solid var(--border-subtle);border-radius:999px;background:var(--bg-pill);gap:3px;overflow:auto}
+:root[data-luma-theme] body .social-tabs button{flex:none;min-height:44px;padding:7px 13px;border-radius:999px;color:var(--text-secondary);font-size:12px;white-space:nowrap}
+:root[data-luma-theme] body .social-tabs button[aria-selected=true]{background:var(--gold-gradient);color:#1E1B18}
+:root[data-luma-theme] body .social-friend-panel{padding:18px 20px;min-height:120px}
+:root[data-luma-theme] body .social-search-form>label{font-size:12px;color:var(--text-secondary);margin:0 0 8px}
+:root[data-luma-theme] body :is(.social-input-row input,.social-local-filter input,.social-new-chat select,.social-conversation-search input){min-height:44px;background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-primary);border-radius:12px;font:inherit;font-size:13px;box-shadow:none}
+:root[data-luma-theme] body .social-local-filter{margin:12px 0 16px}
+:root[data-luma-theme] body .social-local-filter>span{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+:root[data-luma-theme] body .social-friends-heading{margin:0;gap:8px}
+:root[data-luma-theme] body .social-friends-heading h2{font-size:16px}
+:root[data-luma-theme] body .social-friend-count{border:0;background:var(--bg-pill);color:var(--text-secondary)}
+:root[data-luma-theme] body .social-friend-panel>.social-person-row{background:transparent;border:0;border-top:1px solid var(--border-subtle);border-radius:0;box-shadow:none;padding:15px 0;margin:12px 0 0}
+:root[data-luma-theme] body .social-profile-link{display:flex;flex:1;align-items:center;gap:10px;padding:0;border:0;min-width:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+:root[data-luma-theme] body :is(.social-button,.account-button){background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-primary);border-radius:11px;font-size:12px;min-height:44px;padding:9px 13px}
+:root[data-luma-theme] body :is(.social-button.primary,.account-button.primary){background:var(--gold-gradient);border-color:var(--border-gold);color:#1E1B18;font-weight:700}
+:root[data-luma-theme] body :is(.social-button,.account-button):hover:not(:disabled){filter:brightness(1.05);border-color:var(--border-gold)}
+:root[data-luma-theme] body .social-help{font-size:12px}
+:root[data-luma-theme] body #friends-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+:root[data-luma-theme] body #friends-content .friend-card{border:1px solid var(--border-subtle);border-radius:16px;background:var(--bg-surface);box-shadow:none;padding:16px;min-width:0}
+/* A compact inbox remains two columns until the conversation needs the phone width. */
+:root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-layout{grid-template-columns:minmax(175px,35%) minmax(0,1fr);height:min(690px,calc(100dvh - 160px));min-height:490px;border:1px solid var(--border-subtle);background:var(--bg-surface);border-radius:20px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+:root[data-luma-theme] body[data-page=chat] :is(.social-chat-sidebar,.social-thread-heading,.social-composer,.social-thread){background:var(--bg-surface);border-color:var(--border-subtle);color:var(--text-primary)}
+:root[data-luma-theme] body[data-page=chat] :is(.social-chat-sidebar-heading h2,.social-thread-person h2,.social-conversation-copy strong,.social-thread>.social-empty h3){color:var(--text-primary)}
+:root[data-luma-theme] body[data-page=chat] :is(.social-new-chat>span,.social-thread-person small,.social-conversation-copy small,.social-conversation-meta time,.social-message time,.social-chat-note,.social-thread>.social-empty p,.social-composer-label){color:var(--text-secondary)}
+:root[data-luma-theme] body .social-chat-sidebar-heading{padding:20px 16px 0}
+:root[data-luma-theme] body .social-conversation-search{display:block;padding:16px 12px 0}
+:root[data-luma-theme] body .social-conversation-search input{width:100%;padding:11px 12px}
+:root[data-luma-theme] body .social-new-chat{padding:14px 12px;border-color:var(--border-subtle)}
+:root[data-luma-theme] body .social-new-chat>span{font-size:11px}
+:root[data-luma-theme] body .social-new-chat select{width:100%;background:var(--bg-elevated);border-color:var(--border-subtle);color:var(--text-primary);font-size:12px}
+:root[data-luma-theme] body .social-new-chat option{background:var(--bg-surface);color:var(--text-primary)}
+:root[data-luma-theme] body .social-conversation-list{padding:7px}
+:root[data-luma-theme] body[data-page=chat] .social-conversation{border:0;border-radius:12px;padding:12px 8px;min-height:76px;color:var(--text-primary);gap:8px}
+:root[data-luma-theme] body[data-page=chat] .social-conversation.selected{background:var(--bg-elevated);box-shadow:inset 3px 0 var(--gold-accent)}
+:root[data-luma-theme] body[data-page=chat] .social-conversation:hover:not(:disabled){background:var(--bg-pill)}
+:root[data-luma-theme] body[data-page=chat] .social-message-list{padding:20px 14px;background:var(--bg-main)}
+:root[data-luma-theme] body[data-page=chat] .social-message-bubble{background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-primary);border-radius:18px 18px 18px 5px;padding:12px 15px}
+:root[data-luma-theme] body[data-page=chat] .social-message.mine .social-message-bubble{background:var(--gold-gradient);border-color:var(--border-gold);color:#1E1B18;border-radius:18px 18px 5px 18px}
+:root[data-luma-theme] body[data-page=chat] .social-message-reply{color:inherit;border-color:var(--border-gold)}
+:root[data-luma-theme] body[data-page=chat] .social-unread{background:var(--gold-gradient);color:#1E1B18;box-shadow:none}
+:root[data-luma-theme] body .social-composer{display:flex;align-items:flex-end;gap:8px;padding:12px}
+:root[data-luma-theme] body .social-compose-field{min-width:0;flex:1}
+:root[data-luma-theme] body .social-composer-label{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+:root[data-luma-theme] body .social-composer textarea{display:block;min-height:44px;width:100%;border-radius:24px;background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle);padding:12px 14px;font-size:16px;resize:none}
+:root[data-luma-theme] body .social-send-photo{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;padding:0;border:1px solid var(--border-subtle);border-radius:50%;background:var(--bg-elevated);color:var(--text-primary);cursor:pointer}
+:root[data-luma-theme] body .social-send-photo:disabled{opacity:.45;cursor:not-allowed}
+:root[data-luma-theme] body .social-chat-note{margin:0;padding:0 12px 10px;font-size:11px}
+/* Profile: identity, three real stats and a square moment gallery. */
+:root[data-luma-theme] body .account-profile-main{padding:24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;text-align:left}
+:root[data-luma-theme] body .account-avatar.large{width:84px;height:84px;margin:0;border:2px solid var(--border-gold);background:var(--bg-elevated);color:var(--text-primary);font-size:28px}
+:root[data-luma-theme] body .account-profile-heading{flex:1;min-width:130px}
+:root[data-luma-theme] body .account-profile-identity h2{font-size:23px;letter-spacing:-.7px}
+:root[data-luma-theme] body .account-edit-button{width:auto;margin:0;font-size:12px}
+:root[data-luma-theme] body .account-member-label{display:inline-flex;align-items:center;gap:6px;color:var(--gold-text,var(--text-primary));background:var(--bg-elevated);border:1px solid var(--border-gold);border-radius:999px;padding:5px 10px;margin-top:10px;font-size:11px;font-weight:700}
+:root[data-luma-theme] body .account-profile-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0 24px 24px}
+:root[data-luma-theme] body .account-profile-stat{display:grid;gap:5px;place-items:center;min-width:0;padding:16px 6px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-elevated);text-align:center}
+:root[data-luma-theme] body .account-profile-stat strong{font-size:20px;letter-spacing:-.5px;white-space:nowrap;color:var(--text-primary)}
+:root[data-luma-theme] body .account-profile-stat span{font-size:12px;color:var(--text-secondary)}
+:root[data-luma-theme] body .account-post-section{padding:20px;margin-top:20px}
+:root[data-luma-theme] body .account-tabs{border:0}
+:root[data-luma-theme] body .account-tab{flex:none;padding:0 0 10px;min-height:36px;color:var(--text-primary);font-size:16px;justify-content:flex-start}
+:root[data-luma-theme] body .account-tab:after{display:none}
+:root[data-luma-theme] body .account-post-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+:root[data-luma-theme] body .account-post{border-radius:14px}
+:root[data-luma-theme] body .account-post-copy{padding:22px 8px 8px}
+:root[data-luma-theme] body .account-post-copy p{display:none}
+:root[data-luma-theme] body .account-post-copy time{font-size:11px}
+:root[data-luma-theme] body .account-edit-unavailable{flex-basis:100%;text-align:left;margin:0;font-size:12px}
+/* Notifications: only actual account activity, with local category filtering. */
+:root[data-luma-theme] body .account-activity-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:20px}
+:root[data-luma-theme] body .account-notification-filters{display:flex;gap:7px;flex-wrap:wrap}
+:root[data-luma-theme] body .account-filter-pill{min-height:44px;padding:8px 15px;border:1px solid var(--border-subtle);border-radius:999px;background:var(--bg-pill);color:var(--text-secondary);font:inherit;font-size:12px;cursor:pointer}
+:root[data-luma-theme] body .account-filter-pill[aria-pressed=true]{background:var(--gold-gradient);color:#1E1B18;border-color:var(--border-gold);font-weight:700}
+:root[data-luma-theme] body .account-notifications{display:grid;gap:12px;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+:root[data-luma-theme] body .account-notification{display:flex;align-items:center;gap:12px;padding:14px 16px;text-align:left}
+:root[data-luma-theme] body .account-notification.unread{border-color:var(--border-gold);background:var(--bg-elevated)}
+:root[data-luma-theme] body .account-notification.unread:before{content:'';display:block;flex-shrink:0;width:7px;height:7px;border-radius:50%;background:var(--gold-accent)}
+:root[data-luma-theme] body .account-notification-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:0;border:0;background:transparent;color:var(--text-primary);font:inherit;text-align:left;cursor:pointer}
+:root[data-luma-theme] body .account-notification-copy{min-width:0;flex:1}
+:root[data-luma-theme] body .account-notification-copy p{font-size:13px;line-height:1.5;margin:0}
+:root[data-luma-theme] body .account-notification-copy>span,:root[data-luma-theme] body .account-notification-copy time{font-size:11px;color:var(--text-secondary)}
+:root[data-luma-theme] body .account-notification-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+:root[data-luma-theme] body .account-notification-help{font-size:11px;margin-top:16px}
+/* Theme choices use the existing persisted preference and system media query. */
+:root[data-luma-theme] body .settings-panel{display:grid;gap:16px}
+:root[data-luma-theme] body .settings-card{padding:20px;margin:0}
+:root[data-luma-theme] body .settings-card h2{font-size:16px;letter-spacing:-.3px}
+:root[data-luma-theme] body .settings-description{font-size:12px}
+:root[data-luma-theme] body .settings-choices:has(.settings-theme-choice){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0;border:0}
+:root[data-luma-theme] body .settings-choices:has(.settings-theme-choice)>legend{margin-bottom:12px;color:var(--text-secondary);font-size:12px}
+:root[data-luma-theme] body .settings-theme-choice{position:relative;display:block;min-width:0;margin:0;padding:0;overflow:hidden;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-elevated);cursor:pointer}
+:root[data-luma-theme] body .settings-theme-choice:has(input:checked){border:2px solid var(--gold-accent)}
+:root[data-luma-theme] body .settings-theme-choice input{position:absolute;width:1px;height:1px;opacity:0;inset:12px auto auto 12px;pointer-events:none;margin:0}
+:root[data-luma-theme] body .settings-theme-choice:has(input:focus-visible){outline:3px solid var(--gold-accent);outline-offset:3px}
+:root[data-luma-theme] body .settings-theme-choice .settings-choice-content{display:block;padding:0;text-align:center;min-width:0}
+:root[data-luma-theme] body .settings-theme-choice strong{display:block;color:var(--text-primary);padding:10px 4px 3px;font-size:12px}
+:root[data-luma-theme] body .settings-theme-choice small{display:block;color:var(--text-secondary);padding:0 5px 10px;font-size:10px}
+:root[data-luma-theme] body .settings-theme-preview{display:grid;place-items:end center;height:105px;padding:13px 10px 0;background:#F6F3EE;overflow:hidden}
+:root[data-luma-theme] body .settings-theme-preview.dark{background:#0E0D0B}
+:root[data-luma-theme] body .settings-theme-preview.system{background:linear-gradient(90deg,#F6F3EE 50%,#0E0D0B 50%)}
+:root[data-luma-theme] body .settings-preview-window{position:relative;display:block;width:100%;height:86px;background:#FCFBF8;border:1px solid #E6E0D6;border-radius:10px 10px 0 0;padding:12px 8px}
+:root[data-luma-theme] body .dark .settings-preview-window{background:#161411;border-color:#393326}
+:root[data-luma-theme] body .system .settings-preview-window{background:linear-gradient(90deg,#FCFBF8 50%,#161411 50%)}
+:root[data-luma-theme] body .settings-preview-window i{display:block;width:15px;height:15px;background:#EAB308;border-radius:50%}
+:root[data-luma-theme] body .settings-preview-window b{display:block;height:6px;position:absolute;top:16px;left:30px;right:12px;background:#C7B995;border-radius:4px;opacity:.5}
+:root[data-luma-theme] body .settings-preview-window em{display:block;height:34px;margin-top:10px;border-radius:5px;background:#D8C485;opacity:.4}
+:root[data-luma-theme] body .settings-utilities{padding:0;overflow:hidden}
+:root[data-luma-theme] body .settings-utilities>summary{padding:18px 20px;cursor:pointer;font-size:14px;font-weight:650;min-height:44px}
+:root[data-luma-theme] body .settings-utilities>.settings-card{border:0;border-top:1px solid var(--border-subtle);border-radius:0}
+:root[data-luma-theme] body :is(.account-filter-pill,.social-send-photo,.account-notification-open):focus-visible{outline:3px solid var(--gold-accent);outline-offset:3px}
+@media(min-width:1550px){:root[data-luma-theme] body .account-post-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:600px){
+  :root[data-luma-theme] body #friends-content{gap:10px}
+  :root[data-luma-theme] body #friends-content .friend-card{padding:12px}
+  :root[data-luma-theme] body .social-tabs{max-width:calc(100% - 28px);margin:0 14px}
+  :root[data-luma-theme] body .social-tabs button{padding:7px 10px;font-size:11px}
+  :root[data-luma-theme] body .social-connect-heading{padding:17px 16px 12px}
+  :root[data-luma-theme] body .social-friend-panel{padding:16px;min-height:115px}
+  :root[data-luma-theme] body .social-friend-panel .social-button{padding:9px 10px}
+  :root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-layout{display:block;min-height:480px;height:auto}
+  :root[data-luma-theme] body[data-page=chat] .social-chat-sidebar{min-height:480px}
+  :root[data-luma-theme] body[data-page=chat] .social-thread{height:calc(100dvh - 230px);min-height:400px}
+  :root[data-luma-theme] body .account-profile-main{padding:20px;gap:13px}
+  :root[data-luma-theme] body .account-avatar.large{width:72px;height:72px}
+  :root[data-luma-theme] body .account-profile-identity h2{font-size:21px}
+  :root[data-luma-theme] body .account-profile-stats{gap:8px;padding:0 16px 16px}
+  :root[data-luma-theme] body .account-profile-stat{padding:14px 4px;border-radius:12px}
+  :root[data-luma-theme] body .account-profile-stat strong{font-size:18px}
+  :root[data-luma-theme] body .account-profile-stat span{font-size:11px}
+  :root[data-luma-theme] body .account-post-section{padding:14px}
+  :root[data-luma-theme] body .account-post-grid{gap:8px}
+  :root[data-luma-theme] body .account-notification{padding:13px;gap:8px;flex-wrap:wrap}
+  :root[data-luma-theme] body .account-notification-open{flex-basis:calc(100% - 20px)}
+  :root[data-luma-theme] body .account-notification-actions{margin-left:54px}
+  :root[data-luma-theme] body .account-notification-filters{gap:6px}
+  :root[data-luma-theme] body .account-filter-pill{padding:8px 13px}
+  :root[data-luma-theme] body .settings-card{padding:17px}
+  :root[data-luma-theme] body .settings-theme-preview{height:88px;padding:10px 8px 0}
+  :root[data-luma-theme] body .settings-preview-window{height:72px}
+  :root[data-luma-theme] body .settings-theme-choice strong{font-size:11px}
+  :root[data-luma-theme] body .settings-theme-choice small{font-size:10px}
+}
+@media(prefers-reduced-motion:reduce){:root[data-luma-theme] body :is(.account-button,.social-button,.account-post-media>img){transition:none}}
+/* Quick reactions and a reply field stay immediately below each photo. */
+:root[data-luma-theme] body[data-page=feed] .moment>.social-moment-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 14px 8px;padding:0;border:0;min-height:44px;flex-wrap:wrap}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reactions{display:inline-flex;align-items:center;gap:2px;flex-wrap:nowrap;margin:0 auto 0 0;padding:3px 4px;border:1px solid var(--border-subtle);border-radius:999px;background:var(--bg-elevated)}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reaction{display:grid;place-items:center;min-width:44px;min-height:44px;width:44px;height:44px;padding:0;border:1px solid transparent;border-radius:50%;background:transparent;color:var(--text-primary);font-size:24px;line-height:1;box-shadow:none}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reaction:hover:not(:disabled),:root[data-luma-theme] body[data-page=feed] .social-quick-reaction[aria-pressed=true]{border-color:var(--border-gold);background:var(--gold-wash,var(--bg-pill))}
+:root[data-luma-theme] body[data-page=feed] .social-moment-button:not(.social-quick-reaction){color:var(--text-secondary);border-color:var(--border-subtle);background:transparent;font-size:11px;padding:8px 10px;min-height:44px}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 14px 14px;padding:0;border:0}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-field{flex:1;min-width:0}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-input{display:block;width:100%;min-height:44px;padding:11px 14px;border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-elevated);color:var(--text-primary);font:inherit;font-size:13px;box-shadow:none}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-input::placeholder{color:var(--text-secondary)}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-send{display:grid;place-items:center;flex-shrink:0;width:44px;height:44px;min-height:44px;padding:0;border:1px solid var(--border-gold);border-radius:50%;background:var(--gold-gradient);color:#1E1B18}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-send .icon{width:19px;height:19px}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reaction-status,:root[data-luma-theme] body[data-page=feed] .social-quick-reply-status{margin:0;padding:0 14px 10px;color:var(--text-secondary);font-size:11px;line-height:1.5}
+:root[data-luma-theme] body[data-page=feed] .moment>.social-quick-reaction-status{flex:0 0 auto}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-status{flex-basis:100%}
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-status{padding:0}
+:root[data-luma-theme] body[data-page=feed] :is(.social-quick-reaction-status,.social-quick-reply-status).error{color:var(--error)}
+@media(max-width:600px){:root[data-luma-theme] body[data-page=feed] .social-quick-reply-input{font-size:16px}:root[data-luma-theme] body[data-page=feed] .social-quick-reactions{gap:0;padding:2px}}
+/* Keep the caption anchored to its photo while reactions stay in normal flow. */
+:root[data-luma-theme] body[data-page=feed] .moment{border-radius:24px}
+:root[data-luma-theme="dark"] body[data-page=feed] .moment{border-color:#2a241c;background:#14110e}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap{position:relative;isolation:isolate;width:calc(100% - 24px);margin:0 12px;overflow:hidden;border-radius:24px;background:var(--bg-elevated)}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap[role=button]{cursor:pointer;touch-action:manipulation}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap[role=button]:focus-visible{outline:3px solid var(--gold-accent);outline-offset:3px}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap>.moment-media{display:block;width:100%;height:auto;max-height:none;margin:0;aspect-ratio:1;object-fit:cover;border-radius:inherit;background:var(--bg-elevated)}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap>.moment-body:not(:empty){position:absolute;z-index:2;bottom:12px;left:12px;right:12px;margin:0;padding:0;pointer-events:none}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap .moment-caption{display:block;width:fit-content;max-width:85%;margin:0;padding:7px 12px;border:1px solid #ffffff1a;border-radius:18px;background:#0000008c;color:#fff;font-size:13px;line-height:1.5;overflow-wrap:anywhere;}
+:root[data-luma-theme] body[data-page=feed] .moment-media-wrap:has(video)>.moment-body{bottom:52px}
+/* iOS style Gold preference; the full label is a comfortable touch target. */
+:root[data-luma-theme] body .gold-preference{padding:18px 0 0;margin-top:18px}
+:root[data-luma-theme] body .gold-preference-checkbox{appearance:none!important;-webkit-appearance:none!important;position:relative!important;width:44px!important;height:26px!important;flex:0 0 44px;min-height:26px!important;border:1px solid var(--border-subtle)!important;border-radius:999px;background:var(--bg-pill);transition:background .2s ease}
+:root[data-luma-theme] body .gold-preference-checkbox:before{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--text-secondary);box-shadow:0 1px 4px #0002;transition:transform .2s ease}
+:root[data-luma-theme] body .gold-preference-checkbox:checked{background:var(--gold-gradient);border-color:var(--border-gold)!important}
+:root[data-luma-theme] body .gold-preference-checkbox:checked:before{transform:translateX(18px);background:#FCFBF8}
+:root[data-luma-theme] body .account-settings{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:5px 12px;padding:22px}
+:root[data-luma-theme] body .account-settings>h2{grid-column:1/-1;font-size:16px;margin:0 0 12px}
+:root[data-luma-theme] body .account-settings>.avatar{grid-column:1;grid-row:2/4;width:46px;height:46px}
+:root[data-luma-theme] body .account-settings>strong{grid-column:2;align-self:end;font-size:13px}
+:root[data-luma-theme] body .account-settings>p{grid-column:2;font-size:12px;line-height:1.5;margin:0;color:var(--text-secondary)}
+:root[data-luma-theme] body .account-settings>.button.secondary{grid-column:3;grid-row:2/4;align-self:center;font-size:11px;padding:9px 11px;min-height:42px}
+:root[data-luma-theme] body .account-settings>.text-button{grid-column:1/-1;justify-self:start;font-size:12px;min-height:42px;color:var(--error)}
+:root[data-luma-theme] body .account-settings>.gold-preference{grid-column:1/-1}
+:root[data-luma-theme] body .gold-preference-status:empty{display:none}
+:root[data-luma-theme] body .gold-avatar.has-gold-badge:after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2349340c' d='m3 7 5 4 4-7 4 7 5-4-2 12H5Z'/%3E%3C/svg%3E")}
+@media(max-width:500px){:root[data-luma-theme] body .account-settings{padding:18px;grid-template-columns:40px minmax(0,1fr) auto;column-gap:9px}:root[data-luma-theme] body .account-settings>.avatar{width:40px;height:40px}:root[data-luma-theme] body .account-settings>.button.secondary{padding:7px;font-size:10px}}
+/* Native helper dialogs inherit both cream and dark palettes. */
+:root[data-luma-theme] body :is(.social-activity-dialog,.social-reaction-dialog,.account-edit-dialog,.account-post-dialog){background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:22px;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));box-shadow:0 24px 80px #0004}
+:root[data-luma-theme] body :is(.social-activity-heading h2,.social-reaction-heading h2,.social-activity-section h3,.account-edit-heading h2,.account-activity-person strong,.account-activity-section h3,.account-viewer-copy p){color:var(--text-primary)}
+:root[data-luma-theme] body :is(.social-dialog-close,.account-icon-button){background:var(--bg-elevated);color:var(--text-primary);border-color:var(--border-subtle);min-width:44px;min-height:44px}
+:root[data-luma-theme] body .social-reaction-option{background:var(--bg-elevated);color:var(--text-primary);border:1px solid var(--border-subtle)}
+:root[data-luma-theme] body .social-reaction-option:hover:not(:disabled){background:var(--gold-wash,var(--bg-pill));border-color:var(--border-gold)}
+:root[data-luma-theme] body :is(.social-activity-section,.account-activity-section,.account-activity-summary,.account-editor-actions){border-color:var(--border-subtle)}
+:root[data-luma-theme] body :is(.account-editor-description,.account-editor-field label,.account-editor-help,.account-activity-person small,.account-viewer-copy time){color:var(--text-secondary)}
+:root[data-luma-theme] body .account-editor-field input{background:var(--bg-elevated);color:var(--text-primary);border-color:var(--border-subtle);font-size:16px}
+:root[data-luma-theme] body :is(.social-activity-dialog,.social-reaction-dialog,.account-edit-dialog,.account-post-dialog)::backdrop{background:#0008;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+@media(max-width:600px){:root[data-luma-theme] body[data-page=feed] .social-reaction-trigger span{display:none}:root[data-luma-theme] body[data-page=feed] .social-reaction-trigger{min-width:44px;justify-content:center}}
+
+/* Keep compact controls aligned independently of historic pill defaults. */
+:root[data-luma-theme] body .account-tabs{width:fit-content;max-width:100%;padding:4px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:14px}
+:root[data-luma-theme] body .account-tab{min-height:44px;padding:10px 14px;justify-content:center;line-height:1.3;font-size:14px;border-radius:10px}
+:root[data-luma-theme] body .social-new-chat select{appearance:none;-webkit-appearance:none;padding:12px 40px 12px 14px;background-color:var(--bg-elevated);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239C9488' stroke-width='1.6'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");background-position:right 12px center;background-repeat:no-repeat;background-size:18px;min-height:46px;line-height:1.4}
+:root[data-luma-theme] body .friend-stories{align-items:flex-start;height:auto;min-height:0;flex:0 0 auto}
+:root[data-luma-theme] body .friend-story{height:82px;min-height:82px;max-height:82px}
+@media(max-width:800px){
+  :root[data-luma-theme] body .navigation>.primary-nav{order:0;grid-row:1}
+  :root[data-luma-theme] body .navigation>[data-page="feed"]{grid-column:1}
+  :root[data-luma-theme] body .navigation>[data-page="friends"]{grid-column:2}
+  :root[data-luma-theme] body .navigation>[data-page="camera"]{grid-column:3}
+  :root[data-luma-theme] body .navigation>[data-page="notifications"]{grid-column:4}
+  :root[data-luma-theme] body .navigation>[data-page="profile"]{grid-column:5}
+}
+
+:root[data-luma-theme] body :is(.social-person-row,.social-rollcall-card){background:var(--bg-list-surface)}
+
+:root[data-luma-theme] body[data-page=feed] .social-quick-reply-message{flex-basis:100%;grid-column:1/-1;margin:0;padding:9px 12px;border-radius:12px;background:var(--gold-wash);color:var(--text-primary);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+
+/* Keep long lists on a single opaque-looking surface during scrolling. */
+:root[data-luma-theme="dark"] body[data-page=feed] .moment,
+:root[data-luma-theme="dark"] body #friends-content .friend-card,
+:root[data-luma-theme="dark"] body :is(.account-post,.account-notification,.daily-moment,.daily-job){
+  background-color:rgb(22 20 17 / 95%);
+}

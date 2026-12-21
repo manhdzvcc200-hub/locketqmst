@@ -1,0 +1,138 @@
+/* Capture controls appear once there is something to capture or edit. */
+:root[data-luma-theme] body .brand-mark img{filter:brightness(.95)}
+:root[data-luma-theme] body .sidebar-edition[data-tier="diamond"]{color:#b8e9ff;border-color:#7bbcf280;background:linear-gradient(125deg,#59c7ea14,#6664df1c);box-shadow:inset 0 0 16px #7dcff908}
+:root[data-luma-theme="dark"] body[data-page="camera"]{--camera-bg:#141210;--camera-surface:#1b1814;--camera-line:var(--border-subtle);--camera-muted:var(--text-secondary);--camera-ink:var(--text-primary);--camera-accent:var(--gold-text)}
+:root[data-luma-theme] body[data-page="camera"] .main-area{min-height:0;padding-bottom:0}
+:root[data-luma-theme] body[data-page="camera"] #page-camera{min-height:0}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio{width:100%;max-width:560px;min-height:0;height:auto;margin:0 auto;padding:12px 16px;border-radius:24px;overflow:visible;background:var(--bg-surface)}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio:before{display:none}
+:root[data-luma-theme] body[data-page="camera"] .capture-header{display:none}
+:root[data-luma-theme] body[data-page="camera"] .studio-toolbar{padding:0 0 12px;gap:8px;flex-shrink:0}
+:root[data-luma-theme] body[data-page="camera"] .mode-switch{margin:0;max-width:280px}
+:root[data-luma-theme] body[data-page="camera"] .mode-switch button{min-height:44px;padding:8px 13px}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder{flex:0 0 auto;min-width:0;width:min(100%,340px,max(220px,calc(100dvh - 270px)));max-width:340px;height:auto;min-height:0;max-height:none;aspect-ratio:1;margin:0 auto;border:1px solid var(--border-gold);border-radius:22px;background:linear-gradient(145deg,var(--bg-elevated),var(--bg-main));box-shadow:inset 0 1px 0 #ffffff04;}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder-empty{padding:16px 12px;gap:10px;background:transparent;min-height:0}
+:root[data-luma-theme] body[data-page="camera"] .camera-empty-icon{display:grid;place-items:center;width:54px;height:54px;margin:0;color:var(--gold-text)}
+:root[data-luma-theme] body[data-page="camera"] .camera-empty-icon .icon{width:42px;height:42px;stroke-width:1.2}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder-empty h2{margin:0 0 6px;font-size:23px;line-height:1.25;letter-spacing:-.6px}
+:root[data-luma-theme] body[data-page="camera"] .viewfinder-empty .button{min-height:44px;padding:9px 20px;font-size:13px;border-radius:12px;background:var(--gold-gradient);box-shadow:none}
+:root[data-luma-theme] body[data-page="camera"] #choose-image-empty{min-height:44px;margin:0;padding:8px 12px;font-size:12px;color:var(--text-secondary)}
+:root[data-luma-theme] body[data-page="camera"]:not([data-camera-active="true"]):not([data-has-photo="true"]) :is(.creative-tools,.camera-controls,.camera-recorder,.booth-layout-options,.booth-theme-library){display:none}
+:root[data-luma-theme] body[data-page="camera"] .creative-tools{width:100%;max-width:340px;margin:8px auto 0;padding:4px;gap:4px;border-radius:14px}
+:root[data-luma-theme] body[data-page="camera"] .creative-tool{min-height:50px;gap:3px;font-size:11px}
+:root[data-luma-theme] body[data-page="camera"] .creative-tool-icon{height:24px;width:32px;border:0;background:transparent}
+:root[data-luma-theme] body[data-page="camera"] .creative-tool-icon .icon{width:19px;height:19px}
+:root[data-luma-theme] body[data-page="camera"] .creative-tool small{display:none}
+:root[data-luma-theme] body[data-page="camera"] .camera-controls{padding:8px 16px 0;gap:20px}
+:root[data-luma-theme] body[data-page="camera"] .shutter{width:58px;height:58px;padding:4px}
+:root[data-luma-theme] body[data-page="camera"] .camera-recorder{padding:6px 0 0}
+:root[data-luma-theme] body[data-page="camera"] .camera-record-status{font-size:10px}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio>.publish-row{position:static;display:flex;flex-wrap:nowrap;padding:10px 0 0;gap:8px;background:transparent}
+:root[data-luma-theme] body[data-page="camera"] .recipient-button{padding:4px;font-size:11px;flex:1}
+:root[data-luma-theme] body[data-page="camera"] .publish-actions{display:flex;width:auto;gap:6px}
+:root[data-luma-theme] body[data-page="camera"] :is(#download-photo,#publish-photo){min-height:44px;min-width:44px;width:auto;border-radius:12px;font-size:12px;padding:9px 12px}
+:root[data-luma-theme] body[data-page="camera"] #download-photo>span{display:none}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio>.inline-message{padding:8px 0 0;font-size:11px;line-height:1.5;background:transparent}
+:root[data-luma-theme] body[data-page="camera"] .studio-footer{display:flex;justify-content:center;padding:8px 0;font-size:10px}
+:root[data-luma-theme] body[data-page="camera"]:is([data-camera-active="true"],[data-has-photo="true"]) .viewfinder{width:min(100%,340px,max(160px,calc(100dvh - 420px)))}
+@media(max-width:800px){
+  :root[data-luma-theme] body[data-page="camera"] .app-shell{padding:0 14px calc(86px + env(safe-area-inset-bottom))}
+  :root[data-luma-theme] body[data-page="camera"] .main-area{padding:0;min-height:0}
+  :root[data-luma-theme] body[data-page="camera"] .main-area>.topbar{display:flex;height:56px;min-height:56px;margin-bottom:8px}
+  :root[data-luma-theme] body[data-page="camera"] #page-camera{padding:0}
+  :root[data-luma-theme] body[data-page="camera"] #page-camera>.page-heading{display:none}
+  :root[data-luma-theme] body[data-page="camera"] #camera-heading{font-size:22px}
+  :root[data-luma-theme] body[data-page="camera"] #page-camera .page-intro{display:none}
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio{padding:12px 8px;border:1px solid var(--border-subtle);border-radius:20px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio{max-width:560px;display:grid;grid-template-columns:minmax(180px,1fr) 1fr;align-items:center;gap:6px 14px}
+  :root[data-luma-theme] body[data-page="camera"] .studio-toolbar{grid-column:2;padding:0}
+  :root[data-luma-theme] body[data-page="camera"] .viewfinder{grid-column:1;grid-row:1/7;width:min(100%,240px);max-width:240px}
+  :root[data-luma-theme] body[data-page="camera"] .viewfinder-empty{gap:4px;padding:8px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-empty-icon{width:36px;height:36px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-empty-icon .icon{width:30px;height:30px}
+  :root[data-luma-theme] body[data-page="camera"] .viewfinder-empty h2{font-size:19px;margin:0}
+  :root[data-luma-theme] body[data-page="camera"] :is(.creative-tools,.camera-controls,.camera-recorder,.publish-row,.inline-message){grid-column:2}
+}
+
+:root[data-luma-theme] body[data-page="camera"]:not([data-has-photo="true"]) .camera-studio>.publish-row{display:none}
+
+:root[data-luma-theme] body[data-page="camera"]:not([data-camera-active="true"]):not([data-has-photo="true"]) #studio-message:not(.error){display:none}
+@media(max-height:500px) and (orientation:landscape){
+  :root[data-luma-theme] body[data-page="camera"] .app-shell{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+  :root[data-luma-theme] body[data-page="camera"] .main-area>.topbar{height:48px;min-height:48px}
+  :root[data-luma-theme] body[data-page="camera"] #page-camera>.page-heading,
+  :root[data-luma-theme] body[data-page="camera"] .studio-footer{display:none}
+  :root[data-luma-theme] body[data-page="camera"] .viewfinder{width:min(100%,190px);max-width:190px}
+}
+
+:root[data-luma-theme] body[data-page="camera"] .booth-options{order:8;width:100%;margin-top:8px;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-elevated)}
+:root[data-luma-theme] body[data-page="camera"] .booth-options>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:10px 12px;list-style:none;color:var(--text-secondary);font-size:12px;cursor:pointer}
+:root[data-luma-theme] body[data-page="camera"] .booth-options>summary::-webkit-details-marker{display:none}
+:root[data-luma-theme] body[data-page="camera"] .booth-options>summary .icon{width:16px;height:16px;transition:transform .15s}
+:root[data-luma-theme] body[data-page="camera"] .booth-options[open]>summary .icon{transform:rotate(90deg)}
+:root[data-luma-theme] body[data-page="camera"] .booth-options-content{padding:0 10px 10px}
+:root[data-luma-theme] body[data-page="camera"] .booth-options :is(.booth-layout-options,.booth-theme-library,.booth-review){margin:0;padding:10px 0;background:transparent;color:var(--text-primary);border:0}
+:root[data-luma-theme] body[data-page="camera"] .booth-options .booth-import-button{margin-top:8px}
+:root[data-luma-theme] body[data-page="camera"] .booth-options :is(.booth-layout-switch,.booth-timer-options select){background:var(--bg-elevated);border-color:var(--border-subtle);color:var(--text-primary)}
+:root[data-luma-theme] body[data-page="camera"] .booth-options .booth-layout-switch button{background:transparent;color:var(--text-secondary)}
+:root[data-luma-theme] body[data-page="camera"] .booth-options .booth-layout-switch button[aria-pressed="true"]{background:var(--gold-gradient);color:var(--accent-ink);box-shadow:none}
+:root[data-luma-theme] body[data-page="camera"] .camera-studio>.inline-message{padding-bottom:0}
+:root[data-luma-theme] body[data-page="camera"] #page-camera [hidden]{display:none!important}
+:root[data-luma-theme] body[data-page="camera"][data-has-photo="true"] .camera-controls{display:none}
+:root[data-luma-theme] body[data-page="camera"][data-has-photo="true"] #studio-message:not(.error),
+:root[data-luma-theme] body[data-page="camera"][data-has-photo="true"] .studio-footer{display:none}
+@media(max-width:800px){
+  :root[data-luma-theme] body[data-page="camera"][data-capture-mode="booth"] .camera-recorder{display:none}
+  :root[data-luma-theme] body[data-page="camera"][data-camera-active="true"] #studio-message:not(.error),
+  :root[data-luma-theme] body[data-page="camera"][data-camera-active="true"] .studio-footer{display:none}
+  :root[data-luma-theme] body[data-page="camera"] .studio-toolbar{flex-wrap:nowrap;align-items:center}
+  :root[data-luma-theme] body[data-page="camera"] .mode-switch{flex:1;min-width:0}
+  :root[data-luma-theme] body[data-page="camera"] .studio-video-link{flex:none;min-height:44px;padding:8px;font-size:12px}
+}
+@media(max-height:500px) and (orientation:landscape){
+  :root[data-luma-theme] body[data-page="camera"][data-camera-active="true"]:not([data-has-photo="true"]) .viewfinder,
+  :root[data-luma-theme] body[data-page="camera"][data-camera-active="true"][data-capture-mode="booth"]:not([data-has-photo="true"]) .viewfinder{width:min(100%,190px)}
+  :root[data-luma-theme] body[data-page="camera"] .creative-tool{min-height:44px}
+  :root[data-luma-theme] body[data-page="camera"] .mode-switch{padding:2px}
+}
+
+/* Legacy photobooth minimums must not enlarge a compact preview. */
+:root[data-luma-theme] body[data-page="camera"] .viewfinder{min-width:0;min-inline-size:0;flex-shrink:0}
+@media(max-width:800px) and (max-height:500px) and (orientation:landscape){
+  :root[data-luma-theme] body[data-page="camera"] .app-shell.app-shell{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio{grid-template-columns:minmax(150px,190px) minmax(214px,1fr);align-items:start;gap:3px 14px;padding:8px 10px}
+  :root[data-luma-theme] body[data-page="camera"] .viewfinder,
+  :root[data-luma-theme] body[data-page="camera"]:is([data-camera-active="true"],[data-has-photo="true"]) .viewfinder,
+  :root[data-luma-theme] body[data-page="camera"][data-has-photo="true"][data-capture-mode="booth"] .viewfinder{width:min(100%,190px);height:auto;aspect-ratio:1;grid-column:1;grid-row:1/span 4;min-width:0}
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio :is(.creative-tools,.camera-controls,.camera-recorder,.publish-row,.inline-message,.booth-options){grid-column:2;margin-top:0}
+  :root[data-luma-theme] body[data-page="camera"] .studio-toolbar{width:100%;justify-content:center}
+  :root[data-luma-theme] body[data-page="camera"] .mode-switch{padding:2px;max-width:none}
+  :root[data-luma-theme] body[data-page="camera"] .mode-switch button{padding-inline:8px;font-size:12px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio .creative-tool{min-height:44px;gap:0}
+  :root[data-luma-theme] body[data-page="camera"] .studio-video-link{padding-inline:10px;font-size:12px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio>.publish-row{flex-wrap:wrap;padding-top:0}
+  :root[data-luma-theme] body[data-page="camera"] .recipient-button{min-height:36px}
+  :root[data-luma-theme] body[data-page="camera"] .booth-options{margin-top:0}
+}
+@media(max-width:560px) and (max-height:500px) and (orientation:landscape){
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio{grid-template-columns:minmax(130px,1fr) minmax(214px,1.3fr);gap:6px 10px;padding:8px}
+}
+
+/* Reserve only the visible rows around the square preview, including the phone navigation. */
+@media(max-width:800px) and (orientation:portrait){
+  :root[data-luma-theme] body[data-page="camera"]{--camera-reserved-height:280px}
+  :root[data-luma-theme] body[data-page="camera"]:is([data-camera-active="true"],[data-has-photo="true"]){--camera-reserved-height:380px}
+  :root[data-luma-theme] body[data-page="camera"][data-capture-mode="booth"]:is([data-camera-active="true"],[data-has-photo="true"]){--camera-reserved-height:430px}
+  :root[data-luma-theme] body[data-page="camera"] .viewfinder,
+  :root[data-luma-theme] body[data-page="camera"]:is([data-camera-active="true"],[data-has-photo="true"]) .viewfinder{
+    width:min(100%,340px,max(160px,calc(100dvh - var(--camera-reserved-height) - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+    height:auto;aspect-ratio:1;margin:0 auto;
+  }
+  :root[data-luma-theme] body[data-page="camera"] .studio-toolbar{padding:0 0 12px;margin:0}
+  :root[data-luma-theme] body[data-page="camera"] .mode-switch{width:100%;max-width:280px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-studio .creative-tools{margin-top:8px;padding:4px}
+  :root[data-luma-theme] body[data-page="camera"] .camera-controls{margin-top:0}
+  :root[data-luma-theme] body[data-page="camera"] .booth-options>summary{min-height:44px;padding:10px 12px}
+}
