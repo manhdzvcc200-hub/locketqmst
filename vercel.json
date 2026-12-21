@@ -1,0 +1,260 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": [
+    "sin1"
+  ],
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.mjs": {
+      "includeFiles": "{src/admin.html,public/frame-library.json,public/photobooth-library.json,public/assets/optimized/booth-*,public/assets/optimized/vote-*,public/assets/thumbnails/booth-*,public/assets/thumbnails/vote-*}",
+      "maxDuration": 120
+    }
+  },
+  "redirects": [
+    {
+      "source": "/admin-login.html",
+      "destination": "/admin",
+      "statusCode": 302
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/api/index?__luma_path=admin/page"
+    },
+    {
+      "source": "/admin/",
+      "destination": "/api/index?__luma_path=admin/page"
+    },
+    {
+      "source": "/admin.html",
+      "destination": "/api/index?__luma_path=admin/page"
+    },
+    {
+      "source": "/admin/login",
+      "destination": "/api/index?__luma_path=admin/page"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/index?__luma_path=admin/page"
+    },
+    {
+      "source": "/photobooth-library.json",
+      "destination": "/api/index?__luma_path=photobooth-library"
+    },
+    {
+      "source": "/assets/optimized/booth-:filename",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/booth-:filename"
+    },
+    {
+      "source": "/assets/thumbnails/booth-:filename",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/booth-:filename"
+    },
+    {
+      "source": "/assets/optimized/vote-419787d6.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-419787d6.webp"
+    },
+    {
+      "source": "/assets/optimized/vote-79a56233.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-79a56233.webp"
+    },
+    {
+      "source": "/assets/optimized/vote-87d0b87a.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-87d0b87a.webp"
+    },
+    {
+      "source": "/assets/optimized/vote-9fe00313.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-9fe00313.webp"
+    },
+    {
+      "source": "/assets/optimized/vote-b4dcc32f.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-b4dcc32f.webp"
+    },
+    {
+      "source": "/assets/optimized/vote-ee05ae07.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-ee05ae07.webp"
+    },
+    {
+      "source": "/assets/optimized/vote-f48910d1.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/optimized/vote-f48910d1.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-419787d6.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-419787d6.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-79a56233.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-79a56233.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-87d0b87a.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-87d0b87a.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-9fe00313.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-9fe00313.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-b4dcc32f.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-b4dcc32f.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-ee05ae07.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-ee05ae07.webp"
+    },
+    {
+      "source": "/assets/thumbnails/vote-f48910d1.webp",
+      "destination": "/api/index?__luma_path=photobooth-library/image/thumbnails/vote-f48910d1.webp"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__luma_path=:path*"
+    },
+    {
+      "source": "/friends",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/streak",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/notifications",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/messages",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/profile",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/settings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/camera",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(self), geolocation=(self)"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/((?!api|admin|sw\\.js|downloads).*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=120"
+        }
+      ]
+    },
+    {
+      "source": "/(icon\\.svg|favicon\\.ico|icon\\.png|icon-512\\.png|apple-touch-icon\\.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/LocketQMST-1.0.0.apk",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"LocketQMST-1.0.0.apk\""
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/LocketQMST-1.0.0-unsigned.ipa",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/octet-stream"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"LocketQMST-1.0.0-unsigned.ipa\""
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/assets/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(optimized|thumbnails)/(regular-[a-f0-9]{40}|vote-[a-f0-9]{8})\\.webp",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/scheduled-posts",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

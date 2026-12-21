@@ -1,0 +1,33 @@
+.env
+
+# Browser modules generated from the isolated streak sources by npm lifecycle scripts.
+/public/utils/streakCalculator.js
+/public/components/StreakView.js
+.env.*
+!.env.example
+.envrc
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*service-account*.json
+*firebase-adminsdk*.json
+.vercel/
+data/
+work/
+source-assets/
+node_modules/
+*.log
+.DS_Store
+/supabase/.temp/
+
+# Native build outputs. Keep release signing material in ignored work/.
+native/android/.gradle/
+native/android/local.properties
+native/android/**/build/
+native/ios/build/
+native/ios/dist/
+native/ios/*.xcarchive/
+native/ios/**/xcuserdata/
+native/ios/**/*.xcuserstate
