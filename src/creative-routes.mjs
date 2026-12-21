@@ -1,0 +1,166 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+
+// Deleted only when the database grants a cleanup claim. If an enqueue
+// transaction committed but its response was lost, these IDs are no longer
+// eligible and their files remain available to the scheduled publisher.
+async function removeStagedFile(store, id, uid, remove) {
+  const file = await store.claimCleanup(id);
+  if (!file || file.uid !== uid || file.id !== id) return false;
+  let deleted = false;
+  try { deleted = (await remove({ storagePath: file.storagePath })) === true; }
+  catch { /* Retry with Cron after backoff. */ }
+  await store.cleanupComplete(file.id, file.claim, deleted);
+  return deleted;
+}
+
+const uidOf = record => record.auth?.localId;
+const isPaid = tier => ['gold', 'diamond'].includes(tier);
+const identity = /^[A-Za-z0-9_-]{1,200}$/;
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true, decodeImage, fetchImpl = fetch, now = Date.now } = {}) {
+  const weatherCache = new Map();
+  return async function handle({ req, res, url, record, tier, send, sendBytes, jsonBody, fail, authenticated, adapter, loadFriends }) {
+    const path = url.pathname;
+    if (!['/api/live-music', '/api/live-weather', '/api/memories', '/api/memory-image', '/api/scheduled-posts'].includes(path) && !/^\/api\/scheduled-posts\/[^/]+\/cancel$/.test(path)) return false;
+    if (!record.auth) fail(401, 'AUTH_REQUIRED', 'Đăng nhập Locket để dùng công cụ này.');
+    await authenticated(record, async () => {});
+    const uid = uidOf(record);
+    if (path === '/api/live-music' && req.method === 'GET') {
+      if (tier !== 'diamond') fail(403, 'DIAMOND_REQUIRED', 'Tự nhận tên bài hát dành cho Diamond.');
+      const track = url.searchParams.get('track') || '';
+      const spotify = /^https:\/\/open\.spotify\.com\/(?:intl-[a-z]{2}\/)?track\/([A-Za-z0-9]{1,64})\/?$/.exec(track);
+      const youtube = /^https:\/\/(?:www\.youtube\.com\/watch\?v=|youtu\.be\/)([A-Za-z0-9_-]{6,20})$/.exec(track);
+      if (!spotify && !youtube) fail(400, 'INVALID_INPUT', 'Dán liên kết Spotify hoặc YouTube.');
+      const provider = new URL(spotify ? 'https://open.spotify.com/oembed' : 'https://www.youtube.com/oembed');
+      provider.searchParams.set('url', spotify ? 'https://open.spotify.com/track/' + spotify[1] : 'https://www.youtube.com/watch?v=' + youtube[1]);
+      provider.searchParams.set('format', 'json');
+      let title = '';
+      try {
+        const response = await fetchImpl(provider.href, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+        if (response.ok) title = (await response.json()).title?.replace(/\s+/g, ' ').trim().slice(0, 60) || '';
+      } catch { /* Allow the sender to keep the link when oEmbed is unavailable. */ }
+      await send(200, { title }); return true;
+    }
+    if (path === '/api/live-weather' && req.method === 'GET') {
+      if (tier !== 'diamond') fail(403, 'DIAMOND_REQUIRED', 'Thời tiết tự động dành cho Diamond.');
+      const latitude = url.searchParams.get('latitude'), longitude = url.searchParams.get('longitude');
+      if (latitude === null || longitude === null || !/^-?\d{1,3}(?:\.\d{1,8})?$/.test(latitude) || !/^-?\d{1,3}(?:\.\d{1,8})?$/.test(longitude)
+        || Math.abs(Number(latitude)) > 90 || Math.abs(Number(longitude)) > 180) fail(400, 'INVALID_INPUT', 'Vị trí thời tiết chưa hợp lệ.');
+      // Approximate coordinates only; no location history or reverse-geocoding log.
+      const lat = Number(latitude).toFixed(2), lon = Number(longitude).toFixed(2), key = `${lat}:${lon}`;
+      let item = weatherCache.get(key);
+      if (!item || item.until <= now()) {
+        let response, result;
+        try {
+          response = await fetchImpl(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+          if (!response.ok) throw new Error();
+          result = (await response.json()).current;
+          if (!Number.isFinite(result?.temperature_2m) || !Number.isInteger(result?.weather_code)) throw new Error();
+        } catch { fail(502, 'WEATHER_UNAVAILABLE', 'Chưa lấy được thời tiết thực tế. Hãy thử lại sau.'); }
+        const code = result.weather_code;
+        const description = code === 0 ? 'Trời quang ☀️' : code <= 3 ? 'Có mây 🌤️' : code <= 48 ? 'Sương mù 🌫️' : code <= 67 ? 'Mưa 🌧️' : code <= 77 ? 'Tuyết ❄️' : code <= 86 ? 'Mưa rào 🌦️' : 'Dông ⛈️';
+        item = { until: now() + 10 * 60_000, value: { temperature: Math.round(result.temperature_2m), weatherCode: code, description, measuredAt: result.time || null } };
+        if (weatherCache.size >= 1000) weatherCache.delete(weatherCache.keys().next().value);
+        weatherCache.set(key, item);
+      }
+      await send(200, item.value); return true;
+    }
+    if (path === '/api/memories' && req.method === 'GET') {
+      if (!isPaid(tier)) fail(403, 'GOLD_REQUIRED', 'Tải ZIP dành cho Gold hoặc Diamond còn hiệu lực.');
+      if (typeof adapter.history !== 'function') fail(501, 'UNSUPPORTED', 'Máy chủ chưa hỗ trợ tải lịch sử ảnh.');
+      const year = url.searchParams.get('year'), month = url.searchParams.get('month');
+      if (!/^20\d{2}$/.test(year || '') || (month !== null && !/^(?:0?[1-9]|1[0-2])$/.test(month))) fail(400, 'INVALID_INPUT', 'Chọn tháng hoặc năm cần tải.');
+      if (!month && tier !== 'diamond') fail(403, 'DIAMOND_REQUIRED', 'Gói Gold xuất theo tháng. Chọn Diamond để xuất cả năm.');
+      const cursor = url.searchParams.get('cursor') || undefined;
+      if (cursor?.length > 4096) fail(400, 'INVALID_INPUT', 'Mốc lịch sử chưa hợp lệ.');
+      const page = await authenticated(record, auth => adapter.history(auth, { limit: 30, cursor, userId: uid }));
+      const photos = (page.moments || []).filter(moment => moment.userId === uid && moment.imageUrl && !moment.videoUrl && identity.test(moment.id || ''));
+      const period = `${year}${month ? '-' + month.padStart(2, '0') : ''}`;
+      const moments = photos.filter(moment => {
+        const value = moment.createdAt, date = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value);
+        return Number.isFinite(date.getTime()) && new Date(date.getTime() + 7 * 3600_000).toISOString().startsWith(period);
+      }).map(moment => ({ id: moment.id, caption: String(moment.caption || '').slice(0, 1000), createdAt: moment.createdAt, imageUrl: `/api/memory-image?momentId=${encodeURIComponent(moment.id)}` }));
+      const next = typeof page.cursor === 'string' ? page.cursor : null;
+      if (page.hasMore && (!next || next === cursor)) fail(502, 'HISTORY_INCOMPLETE', 'Locket trả lại mốc cũ. Chưa thể tải đầy đủ kỷ niệm.');
+      await send(200, { moments, cursor: next, hasMore: Boolean(page.hasMore), complete: !page.hasMore && !page.warning, ...(page.warning ? { warning: String(page.warning).slice(0, 500) } : {}) }); return true;
+    }
+    if (path === '/api/memory-image' && req.method === 'GET') {
+      if (!isPaid(tier)) fail(403, 'GOLD_REQUIRED', 'Tải ZIP dành cho Gold hoặc Diamond còn hiệu lực.');
+      const id = url.searchParams.get('momentId');
+      if (!identity.test(id || '')) fail(400, 'INVALID_INPUT', 'Mã ảnh chưa hợp lệ.');
+      // Resolve the URL from the user's authenticated history; never accept a client URL.
+      const moment = typeof adapter.verifiedOwnMoment === 'function' ? await authenticated(record, auth => adapter.verifiedOwnMoment(auth, id)) : null;
+      if (!moment?.imageUrl || moment.userId !== uid) fail(404, 'NOT_FOUND', 'Không xác minh được ảnh của bạn trong lịch sử.');
+      let source;
+      try { source = new URL(moment.imageUrl); } catch { fail(400, 'INVALID_INPUT', 'Địa chỉ ảnh chưa hợp lệ.'); }
+      if (source.protocol !== 'https:' || source.username || source.password || !['firebasestorage.googleapis.com', 'storage.googleapis.com', 'cdn.locketcamera.com', 'media.locketcamera.com'].includes(source.hostname)) fail(400, 'INVALID_INPUT', 'Nguồn ảnh chưa được hỗ trợ.');
+      const upstream = await fetchImpl(source.href, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+      const type = (upstream.headers.get('content-type') || '').split(';')[0];
+      if (!upstream.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type) || Number(upstream.headers.get('content-length')) > 4 * 1024 * 1024) fail(502, 'IMAGE_UNAVAILABLE', 'Chưa tải được ảnh kỷ niệm.');
+      const chunks = []; let length = 0;
+      for await (const chunk of upstream.body) { length += chunk.byteLength; if (length > 4 * 1024 * 1024) fail(502, 'IMAGE_UNAVAILABLE', 'Ảnh kỷ niệm vượt giới hạn tải.'); chunks.push(Buffer.from(chunk)); }
+      if (!length) fail(502, 'IMAGE_UNAVAILABLE', 'Ảnh kỷ niệm trống.');
+      await sendBytes(Buffer.concat(chunks), type); return true;
+    }
+    if (path === '/api/scheduled-posts') {
+      if (req.method === 'GET') { await send(200, { available: schedulingAvailable, jobs: await scheduleStore.list(uid) }); return true; }
+      if (!isPaid(tier)) fail(403, 'GOLD_REQUIRED', 'Hẹn giờ theo nhóm dành cho Gold và Diamond.');
+      if (!schedulingAvailable) fail(503, 'SCHEDULER_NOT_CONFIGURED', 'Hẹn giờ chưa được bật trên máy chủ.');
+      const body = await jsonBody(req, 3_000_000);
+      if (!uuid.test(body.requestId || '') || !Array.isArray(body.images) || body.images.length < 1 || body.images.length > 5 || ![5, 10].includes(body.intervalMinutes)) fail(400, 'INVALID_INPUT', 'Chọn 1–5 ảnh và khoảng cách 5 hoặc 10 phút.');
+      if (tier === 'gold' && body.images.length > 3) fail(403, 'DIAMOND_REQUIRED', 'Gold xếp hàng tối đa 3 ảnh mỗi lượt.');
+      if (tier === 'gold' && body.startAt !== undefined) fail(403, 'DIAMOND_REQUIRED', 'Chọn giờ bắt đầu cần hạng Diamond.');
+      const currentTime = now();
+      const startAt = body.startAt === undefined ? currentTime + 60_000 : Date.parse(body.startAt);
+      if (!Number.isFinite(startAt) || startAt <= currentTime || startAt > currentTime + 7 * 86400_000) fail(400, 'INVALID_INPUT', 'Chọn giờ bắt đầu trong vòng 7 ngày tới.');
+      if (!Array.isArray(body.recipients) || !body.recipients.length || body.recipients.length > 1000 || body.recipients.some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) fail(400, 'INVALID_INPUT', 'Chọn bạn bè nhận ảnh.');
+      await loadFriends(record); const friends = new Set((record.friends || []).map(friend => friend.id));
+      const recipients = [...new Set(body.recipients)];
+      if (recipients.some(id => !friends.has(id))) fail(400, 'INVALID_INPUT', 'Người nhận phải là bạn bè Locket hiện tại.');
+      if (typeof adapter.uploadImageAsset !== 'function' || typeof adapter.publishImageUrl !== 'function'
+        || typeof adapter.deleteStorageAsset !== 'function') fail(501, 'UNSUPPORTED', 'Máy chủ chưa hỗ trợ lưu ảnh lịch đăng.');
+      const files = body.images.map(photo => {
+        if (typeof photo?.caption !== 'string' || [...photo.caption].length > 200) fail(400, 'INVALID_INPUT', 'Mỗi caption tối đa 200 ký tự.');
+        const bytes = decodeImage(photo.image, { maxSide: 1080 });
+        if (bytes.length >= 300_000) fail(413, 'IMAGE_TOO_LARGE', 'Mỗi ảnh xếp lịch cần dưới 300 KB.');
+        const storagePath = 'users/' + uid + '/moments/thumbnails/' + randomBytes(10).toString('hex') + '.jpg';
+        return { id: randomUUID(), storagePath, bytes, caption: photo.caption };
+      });
+      // Reserve paths before uploading so a process crash cannot orphan a file.
+      const requestId = body.requestId;
+      let result = await scheduleStore.stage(uid, record.id, { requestId, files: files.map(({ id, storagePath }) => ({ id, storagePath })) });
+      if (!result) {
+        let queued = false;
+        try {
+          const uploads = await Promise.allSettled(files.map(async ({ id, storagePath, bytes, caption }) => {
+            const asset = await authenticated(record, auth => adapter.uploadImageAsset(auth, { bytes, contentType: 'image/jpeg', objectPath: storagePath }), false);
+            if (asset?.storagePath !== storagePath) fail(502, 'UPLOAD_FAILED', 'Firebase chưa xác nhận đúng ảnh đã tải lên.');
+            return { uploadId: id, storagePath, downloadUrl: asset.downloadUrl, md5: createHash('md5').update(bytes).digest('hex'), caption };
+          }));
+          const failed = uploads.find(upload => upload.status === 'rejected');
+          if (failed) throw failed.reason;
+          result = await scheduleStore.enqueue(uid, record.id, {
+            requestId, images: uploads.map(upload => upload.value), recipients, intervalMinutes: body.intervalMinutes, startAt,
+          });
+          queued = result.jobs[0]?.id === files[0].id;
+        } finally {
+          // Duplicate request, partial upload or ambiguous database response.
+          if (!queued) await Promise.allSettled(files.map(({ id }) =>
+            removeStagedFile(scheduleStore, id, uid, asset => authenticated(record, auth => adapter.deleteStorageAsset(auth, asset)))));
+        }
+      }
+      await send(200, { batchId: result.batchId, jobs: result.jobs, available: true }); return true;
+    }
+    const cancel = /^\/api\/scheduled-posts\/([^/]+)\/cancel$/.exec(path);
+    if (cancel && req.method === 'POST') {
+      if (!uuid.test(cancel[1])) fail(400, 'INVALID_INPUT', 'Mã lịch đăng chưa hợp lệ.');
+      const cancelled = await scheduleStore.cancel(uid, cancel[1]);
+      if (!cancelled) fail(409, 'SCHEDULE_CONFLICT', 'Ảnh đã được xử lý hoặc không còn trong hàng chờ.');
+      const deleted = await removeStagedFile(scheduleStore, cancel[1], uid, asset =>
+        authenticated(record, auth => adapter.deleteStorageAsset(auth, asset))).catch(() => false);
+      await send(200, { cancelled: true, cleanupPending: !deleted }); return true;
+    }
+    fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
+  };
+}

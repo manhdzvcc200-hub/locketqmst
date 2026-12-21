@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="vi" data-luma-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D0A07">
+  <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon" sizes="32x32">
+  <link rel="icon" href="/icon.png?v=2" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180">
+  <title>Quản trị viên — LocketQMST</title>
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/scrollbars.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body class="admin-page" data-admin-view="overview">
+  <a class="admin-skip" href="#admin-main">Đến nội dung quản trị</a>
+  <aside class="admin-sidebar">
+    <a class="admin-brand" href="/" aria-label="Về LocketQMST"><span class="admin-mark"><img src="/brand-admin.webp" alt=""></span><span>LocketQMST <small>Admin</small></span></a>
+      <nav class="admin-tabs" role="tablist" aria-label="Khu vực quản trị">
+        <button id="admin-tab-overview" type="button" role="tab" data-admin-tab="overview" aria-controls="admin-panel-users admin-panel-gifts admin-panel-banner" aria-selected="true">Tổng quan</button>
+        <button id="admin-tab-users" type="button" role="tab" data-admin-tab="users" aria-controls="admin-panel-users" aria-selected="false" tabindex="-1">Quản lý thành viên</button>
+        <button id="admin-tab-gifts" type="button" role="tab" data-admin-tab="gifts" aria-controls="admin-panel-gifts" aria-selected="false" tabindex="-1">Mã Giftcode</button>
+        <button id="admin-tab-banner" type="button" role="tab" data-admin-tab="banner" aria-controls="admin-panel-banner" aria-selected="false" tabindex="-1">Thông báo hệ thống</button>
+        <button id="admin-tab-captions" type="button" role="tab" data-admin-tab="captions" aria-controls="admin-panel-captions" aria-selected="false" tabindex="-1">Caption <span id="admin-overview-captions">—</span></button>
+        <button id="admin-tab-frames" type="button" role="tab" data-admin-tab="frames" aria-controls="admin-panel-frames" aria-selected="false" tabindex="-1">Khung ảnh <span id="admin-overview-frames">—</span></button>
+      </nav>
+    <a class="admin-sidebar-back" href="/">← <span>Về trang người dùng</span> ↗</a>
+  </aside>
+  <main id="admin-main" class="admin-main" tabindex="-1">
+    <div class="admin-page-heading"><div><p class="admin-eyebrow">LOCKETQMST / ADMIN</p><h1 id="admin-heading" tabindex="-1">Quản trị viên</h1><p class="admin-lead">Bảng điều khiển quản trị, quản lý thành viên, cấp Gold / Diamond và hệ thống LocketQMST.</p></div><div class="admin-heading-actions"><button id="admin-theme" class="admin-button secondary" type="button">Sáng Kem</button><button id="admin-refresh" class="admin-button secondary" type="button" aria-label="Làm mới dữ liệu">Làm mới <span aria-hidden="true">↻</span></button></div></div>
+    <div class="admin-session-line"><span class="admin-verified">Phiên quản trị Locket</span><span id="admin-identity">Đang kiểm tra phiên…</span><span id="admin-updated"></span></div>
+    <p id="admin-status" class="admin-status" role="status" aria-live="polite" aria-atomic="true">Đang tải bảng quản trị…</p>
+    <div id="admin-load-error" class="admin-recovery" hidden><p>Chưa tải được dữ liệu. Bạn có thể thử lại bằng nút “Làm mới dữ liệu”.</p></div>
+    <section id="admin-dashboard" aria-labelledby="admin-heading">
+      <div class="admin-overview" aria-label="Thống kê cộng đồng">
+        <article><div class="stat-label"><span>Tổng thành viên</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></svg></div><strong id="stat-members">—</strong><small>Tài khoản đã tham gia LocketQMST</small></article>
+        <article class="stat-gold"><div class="stat-label"><span>Thành viên Gold</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 5 4 4-7 4 7 5-4-2 12H5ZM6 21h12"/></svg></div><strong id="stat-goldMembers">—</strong><small>Gói Gold còn hiệu lực</small></article>
+        <article class="stat-diamond"><div class="stat-label"><span>Thành viên Diamond</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13ZM3 8h18M7 3l5 18 5-18"/></svg></div><strong id="stat-diamondMembers">—</strong><small>Gói Diamond còn hiệu lực</small></article>
+        <article><div class="stat-label"><span>Giftcode hoạt động</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8H8a3 3 0 1 1 3-3l1 3Zm0 0h4a3 3 0 1 0-3-3l-1 3Z"/></svg></div><strong id="stat-activeGiftCodes">—</strong><small>Mã còn hạn và còn lượt sử dụng</small></article>
+        <article><div class="stat-label"><span>Ảnh đăng thành công</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg></div><strong id="stat-successfulUploads">—</strong><small>Khoảnh khắc được gửi qua LocketQMST</small></article>
+      </div>
+
+      <section class="admin-health-grid" aria-label="Cảnh báo hệ thống">
+        <article class="admin-health-card" id="admin-login-health" data-health="pending" aria-live="polite">
+          <div><p class="admin-eyebrow">DỊCH VỤ ĐĂNG NHẬP</p><h2 id="admin-login-health-title">Đang kiểm tra…</h2><p id="admin-login-health-detail">Đang đọc trạng thái kết nối tới dịch vụ Locket.</p></div>
+          <span id="admin-login-health-badge" class="admin-health-badge">Chờ kiểm tra</span>
+        </article>
+        <article class="admin-health-card admin-traffic-health" data-health="unconfigured">
+          <div><p class="admin-eyebrow">LƯỢT GỌI API</p><h2>Chưa kết nối cảnh báo lưu lượng</h2><p>Biểu đồ và ngưỡng cảnh báo tổng lượt gọi cần lấy từ Vercel Observability. Web chưa có nguồn số liệu toàn dự án nên không hiển thị ước lượng sai.</p></div>
+          <a class="admin-button secondary" href="https://vercel.com/mxhdichvu24-ui/locketqmst" target="_blank" rel="noopener noreferrer">Mở Vercel Observability ↗</a>
+        </article>
+      </section>
+
+      <div class="admin-workspace">
+      <section id="admin-panel-users" class="admin-panel" role="tabpanel" data-admin-panel="users" aria-labelledby="admin-tab-users" tabindex="0">
+        <div class="admin-section-heading"><div><h2>Quản lý thành viên &amp; cấp quyền VIP</h2></div><label class="admin-search">Tìm thành viên<input id="admin-user-search" type="search" maxlength="120" placeholder="Tên, @username hoặc UID" autocomplete="off" aria-controls="admin-user-list"></label></div>
+        <div class="admin-table-wrap" aria-label="Danh sách thành viên"><table class="admin-user-table"><thead><tr><th scope="col">Thành viên</th><th scope="col">UID Locket</th><th scope="col">Hạng thành viên</th><th scope="col">Thời hạn</th><th scope="col">Truy cập</th></tr></thead><tbody id="admin-user-list"><tr><td colspan="5" class="admin-empty">Đang tải thành viên…</td></tr></tbody></table></div>
+        <div class="admin-pagination"><p id="admin-users-count" role="status">Đang tải…</p><div><button id="admin-users-prev" class="admin-button secondary" type="button" disabled>Trước</button><span id="admin-users-page">Trang 1</span><button id="admin-users-next" class="admin-button secondary" type="button" disabled>Sau</button></div></div>
+      </section>
+      <section id="admin-panel-gifts" class="admin-panel" role="tabpanel" data-admin-panel="gifts" aria-labelledby="admin-tab-gifts" tabindex="0" hidden>
+        <div class="admin-section-heading"><div><p class="admin-eyebrow">MÓN QUÀ NHỎ, ĐẶC QUYỀN LỚN</p><h2>Giftcode Gold &amp; Diamond</h2><p>Tặng đặc quyền thành viên theo hạng và thời hạn bạn chọn.</p></div></div>
+        <div class="admin-gift-layout"><form id="admin-gift-form" class="admin-card admin-form"><h3>Tạo &amp; quản lý Giftcode VIP</h3><p id="gift-prefix-preview" aria-live="polite">Gold dùng thử 3 ngày, tự hết hạn theo tài khoản.</p><label for="gift-custom-code">Tên mã chiến dịch <span class="admin-optional">(không bắt buộc)</span><input id="gift-custom-code" name="customCode" type="text" minlength="4" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9-]{3,63}" placeholder="QMSTVIP hoặc TET2027" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label for="gift-tier">Hạng thành viên<select id="gift-tier" name="tier" aria-describedby="gift-prefix-preview"><option value="gold">Locket Gold</option><option value="diamond">Diamond</option></select></label><label for="gift-uses">Số lượt sử dụng<input id="gift-uses" name="maxUses" type="number" min="1" max="100000" value="1" required inputmode="numeric"></label><label for="gift-plan">Thời hạn gói<select id="gift-plan" name="plan"><option value="3d" selected>3 ngày dùng thử</option><option value="30d">30 ngày</option><option value="1y">1 năm</option><option value="lifetime">Vĩnh viễn</option></select></label><label for="gift-expiry">Hạn sử dụng mã <span class="admin-optional">(không bắt buộc)</span><input id="gift-expiry" name="expiresAt" type="datetime-local"></label><p class="admin-help">Hạn đổi mã độc lập với thời hạn thành viên. Gói 3 ngày tính từ lúc kích hoạt, tự hết hạn; mỗi tài khoản nhận một lần cho mỗi mã.</p><p id="admin-gift-error" class="admin-error" role="alert" tabindex="-1"></p><button id="admin-gift-submit" class="admin-button primary" type="submit">Tạo Giftcode Gold</button><div id="admin-new-code" class="admin-new-code" hidden><span>Mã vừa tạo</span><strong id="admin-new-code-text"></strong><button id="admin-copy-new-code" class="admin-button secondary" type="button">Sao chép mã</button><button id="admin-copy-new-link" class="admin-button secondary" type="button">Sao chép link mời</button><a id="admin-new-code-link" target="_blank" rel="noopener">Mở link mời</a></div></form><div class="admin-card admin-gift-library"><div class="admin-library-heading"><h3>Mã đã tạo</h3><span id="admin-gift-count">—</span></div><div id="admin-gift-list" class="admin-gift-list"><p class="admin-empty">Đang tải giftcode…</p></div></div></div>
+      </section>
+      <section id="admin-panel-banner" class="admin-panel" role="tabpanel" data-admin-panel="banner" aria-labelledby="admin-tab-banner" tabindex="0" hidden>
+        <div class="admin-section-heading"><div><p class="admin-eyebrow">MỘT LỜI NHẮN CHUNG</p><h2>Thông báo toàn hệ thống</h2><p>Hiển thị một thông báo nổi bật trên đầu ứng dụng.</p></div></div>
+        <div class="admin-banner-layout"><form id="admin-banner-form" class="admin-card admin-form"><label class="admin-switch-label" for="banner-enabled"><span><strong>Hiển thị thông báo</strong><small>Tất cả thành viên sẽ nhìn thấy lời nhắn.</small></span><input id="banner-enabled" name="enabled" class="admin-switch" type="checkbox" role="switch"></label><label for="banner-message">Nội dung thông báo<textarea id="banner-message" name="message" rows="4" maxlength="280" placeholder="Một điều mới đang chờ bạn…" aria-describedby="banner-length"></textarea></label><p id="banner-length" class="admin-help">0 / 280 ký tự</p><p id="admin-banner-error" class="admin-error" role="alert"></p><button class="admin-button primary" type="submit">Lưu thông báo</button></form><div class="admin-banner-preview-card"><p class="admin-eyebrow">XEM TRƯỚC</p><div class="admin-banner-preview" id="admin-banner-preview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 14-5v14L3 14Zm2 5 2 6h3l-2-5M20 9v6"/></svg><span id="banner-preview-message">Lời nhắn của bạn sẽ xuất hiện ở đây.</span></div><p id="banner-preview-state" class="admin-help">Thông báo đang tắt.</p><div class="admin-preview-page" aria-hidden="true"><div></div><div></div><div></div></div></div></div>
+      </section>
+      </div>
+      <section id="admin-panel-captions" class="admin-panel" role="tabpanel" data-admin-panel="captions" hidden aria-labelledby="admin-tab-captions" tabindex="0">
+        <div class="admin-section-heading creative-section-heading"><div><p class="admin-eyebrow">THƯ VIỆN SÁNG TẠO</p><h2 id="captions-heading">Thư viện Caption</h2><p>Toàn bộ caption đang có trong studio, cùng các mẫu bạn tự tạo.</p></div><span class="studio-section-number" aria-hidden="true">01</span></div>
+        <div class="admin-library-heading"><h3>Caption có sẵn</h3><span id="admin-caption-catalog-count">Đang tải…</span></div>
+        <div class="admin-catalog-tools"><label>Tìm caption<input id="admin-caption-search" type="search" placeholder="Tìm nội dung, chủ đề…" autocomplete="off"></label><label>Nhóm caption<select id="admin-caption-category"><option value="">Tất cả nhóm</option></select></label></div>
+        <div id="admin-caption-presets" class="admin-preset-grid caption-preset-grid" aria-label="Caption có sẵn trong studio"></div>
+        <button id="admin-caption-more" type="button" class="admin-button secondary admin-catalog-more">Xem thêm caption</button>
+        <p class="admin-help">Chọn “Tùy biến bản sao” để tạo mẫu riêng. Caption có sẵn được giữ nguyên.</p>
+        <div class="admin-library-heading"><h3 id="caption-editor-heading">Bàn thiết kế caption</h3><span>CHỈNH SỬA</span></div>
+        <form id="caption-form" class="admin-card admin-editor">
+          <input type="hidden" name="id">
+          <div class="admin-field-grid">
+            <label>Tên mẫu<input name="name" maxlength="80" required placeholder="Ví dụ: Yêu bản thân"></label>
+            <label>Nhóm<input name="category" maxlength="40" required value="custom" placeholder="Ví dụ: mùa hè"></label>
+            <label class="wide">Nội dung caption<textarea name="text" maxlength="140" required rows="2" placeholder="Yêu bản thân mỗi ngày 🌸" aria-describedby="caption-text-hint"></textarea><small id="caption-text-hint"><span id="caption-character-count">0</span>/140 ký tự · Nội dung hiển thị ngay trong khung xem trước.</small></label>
+            <label>Emoji đầu caption<input name="emoji" maxlength="12" value="💖" placeholder="💖" autocomplete="off"></label>
+            <label>Kiểu hiển thị<select name="style"><option value="pill" selected>Viên thuốc gradient</option><option value="note">Ghi chú</option><option value="sun">Nắng vàng</option><option value="glass">Kính tối</option><option value="letter">Thư tay</option><option value="film">Băng phim</option><option value="love">Tình yêu</option></select></label>
+            <div class="wide admin-emoji-shortcuts" role="group" aria-label="Emoji gợi ý"><button type="button" data-caption-emoji="💖" aria-label="Chọn trái tim lấp lánh">💖</button><button type="button" data-caption-emoji="✨" aria-label="Chọn lấp lánh">✨</button><button type="button" data-caption-emoji="🌸" aria-label="Chọn hoa anh đào">🌸</button><button type="button" data-caption-emoji="☀️" aria-label="Chọn mặt trời">☀️</button><button type="button" data-caption-emoji="🫶" aria-label="Chọn bàn tay trái tim">🫶</button><button type="button" data-caption-emoji="" aria-label="Bỏ emoji đầu caption">Không emoji</button></div>
+            <fieldset class="wide admin-caption-colors"><legend>Màu sắc caption</legend><div class="admin-caption-color-grid">
+              <div class="admin-color-field"><label for="caption-background-start">Gradient 1</label><div><input id="caption-background-start" name="backgroundStart" type="color" value="#ff758c" required aria-label="Chọn màu gradient thứ nhất"><input data-caption-color-text="backgroundStart" type="text" value="#FF758C" maxlength="7" pattern="#[0-9A-Fa-f]{6}" aria-label="Mã HEX màu gradient thứ nhất" spellcheck="false" autocomplete="off"></div></div>
+              <div class="admin-color-field"><label for="caption-background-end">Gradient 2</label><div><input id="caption-background-end" name="backgroundEnd" type="color" value="#ff7eb3" required aria-label="Chọn màu gradient thứ hai"><input data-caption-color-text="backgroundEnd" type="text" value="#FF7EB3" maxlength="7" pattern="#[0-9A-Fa-f]{6}" aria-label="Mã HEX màu gradient thứ hai" spellcheck="false" autocomplete="off"></div></div>
+              <div class="admin-color-field"><label for="caption-text-color">Màu chữ</label><div><input id="caption-text-color" name="textColor" type="color" value="#ffffff" required aria-label="Chọn màu chữ caption"><input data-caption-color-text="textColor" type="text" value="#FFFFFF" maxlength="7" pattern="#[0-9A-Fa-f]{6}" aria-label="Mã HEX màu chữ caption" spellcheck="false" autocomplete="off"></div></div>
+            </div></fieldset>
+            <label class="wide">Bảng màu có sẵn<select name="palette"><option value="custom">Tùy chọn</option><option value="sakura">Hồng Sakura</option><option value="sunset">Hoàng hôn tím</option><option value="mint">Xanh Mint Chill</option><option value="fire">Lửa rực rỡ</option><option value="gold">Vàng Gold</option><option value="ocean">Sóng đại dương</option><option value="mystery">Đen bí ẩn</option><option value="vintage">Nâu Vintage</option></select></label>
+            <div class="wide admin-caption-palettes" role="group" aria-label="Chọn nhanh bảng màu caption"><button type="button" data-caption-palette="sakura" aria-label="Bảng màu Hồng Sakura"></button><button type="button" data-caption-palette="sunset" aria-label="Bảng màu Hoàng hôn tím"></button><button type="button" data-caption-palette="gold" aria-label="Bảng màu Vàng Gold"></button><button type="button" data-caption-palette="ocean" aria-label="Bảng màu Sóng đại dương"></button><button type="button" data-caption-palette="mystery" aria-label="Bảng màu Đen bí ẩn"></button></div>
+            <label class="admin-check"><input type="checkbox" name="featured"> Nổi bật / đang trend</label>
+            <label class="admin-check"><input type="checkbox" name="enabled" checked> Hiển thị trong studio</label>
+          </div>
+          <div class="admin-creative-preview caption-preview-wrap">
+            <div class="admin-preview-heading"><span>CAPTION CỦA BẠN</span><span>XEM TRƯỚC</span></div>
+            <div class="admin-caption-preview-scene"><span class="admin-caption-preview-label">Một chút hôm nay.</span><span id="caption-live-preview" class="admin-caption-live-preview" role="img" aria-label="Xem trước caption"><span data-preview-emoji>💖</span><span data-preview-text>Yêu bản thân mỗi ngày 🌸</span></span></div>
+            <small>Màu, emoji và nội dung thay đổi ngay khi bạn chỉnh.</small>
+          </div>
+          <div class="admin-form-actions"><button class="admin-button primary" type="submit">Lưu mẫu caption</button><button id="caption-reset" class="admin-button secondary" type="button">Thêm mẫu mới</button></div>
+        </form>
+        <div class="admin-library-heading"><h3>Caption tùy chỉnh</h3><span id="caption-library-count">0 tùy chỉnh</span></div>
+        <div id="admin-caption-list" class="admin-content-list"></div>
+      </section>
+      <section id="admin-panel-frames" class="admin-panel" role="tabpanel" data-admin-panel="frames" hidden aria-labelledby="admin-tab-frames" tabindex="0">
+        <div class="admin-section-heading creative-section-heading"><div><p class="admin-eyebrow">THƯ VIỆN SÁNG TẠO</p><h2 id="frames-heading">Khung ảnh &amp; Photobooth</h2><p>Xem và tải các file khung đang dùng trong studio. Khung tự thiết kế được quản lý bên dưới.</p></div><span class="studio-section-number" aria-hidden="true">02</span></div>
+        <div class="admin-library-heading"><h3>File khung có sẵn</h3><span id="admin-frame-catalog-count">Đang tải…</span></div>
+        <div class="admin-catalog-tools"><label>Tìm file khung<input id="admin-frame-search" type="search" placeholder="Tìm theo tên khung…" autocomplete="off"></label><label>Loại khung<select id="admin-frame-kind"><option value="booth">Photobooth</option><option value="regular">Ảnh đơn</option><option value="">Tất cả khung</option></select></label></div>
+        <div id="admin-frame-catalog-error" class="admin-catalog-error" role="status" hidden><span></span><button id="admin-frame-catalog-retry" type="button" class="admin-button secondary">Thử tải lại</button></div>
+        <div id="admin-frame-presets" class="admin-preset-grid frame-preset-grid" aria-label="File khung có sẵn trong studio"></div>
+        <button id="admin-frame-more" type="button" class="admin-button secondary admin-catalog-more">Xem thêm khung</button>
+        <p class="admin-help">Nhấn ảnh để mở file gốc đang dùng. File khung có sẵn được đóng gói cùng ứng dụng; bàn thiết kế bên dưới tạo thêm khung riêng.</p>
+        <div class="admin-library-heading"><h3 id="frame-editor-heading">Bàn thiết kế khung</h3><span>CHỈNH SỬA</span></div>
+        <form id="frame-form" class="admin-card admin-editor">
+          <input type="hidden" name="id">
+          <div class="admin-field-grid">
+            <label>Tên khung<input name="name" maxlength="80" required placeholder="Ví dụ: Nắng cuối tuần"></label>
+            <label>Bố cục<select name="layout"><option value="grid">Lưới 2 × 2</option><option value="strip">Dải ảnh</option></select></label>
+            <label>Họa tiết<select name="decoration"><option value="none">Trơn / tối giản</option><option value="sparkle">Ánh sao</option><option value="hearts">Trái tim</option><option value="daisy">Cúc họa mi</option><option value="checker">Caro</option><option value="film">Băng phim</option></select></label>
+            <label>Màu nền<input name="background" type="color" value="#fff3c4" required></label>
+            <label>Màu viền<input name="border" type="color" value="#ffd329" required></label>
+            <label>Màu chữ<input name="textColor" type="color" value="#302609" required></label>
+            <label>Chữ trên khung<input name="label" maxlength="80" placeholder="Ví dụ: Một ngày bên nhau"></label>
+            <label class="admin-check"><input type="checkbox" name="enabled" checked> Hiển thị trong Photobooth</label>
+          </div>
+          <div class="admin-creative-preview frame-preview-wrap" aria-live="polite">
+            <div class="admin-preview-heading"><span>PHOTOBOOTH</span><span>XEM TRƯỚC</span></div>
+            <canvas id="frame-live-preview" class="admin-frame-live-preview" width="800" height="800" aria-label="Xem trước thiết kế khung ảnh"></canvas>
+            <small>Xem trước khung ảnh trong Photobooth.</small>
+          </div>
+          <div class="admin-form-actions"><button class="admin-button primary" type="submit">Lưu khung</button><button id="frame-reset" class="admin-button secondary" type="button">Thiết kế khung mới</button></div>
+        </form>
+        <div class="admin-library-heading"><h3>Khung tùy chỉnh</h3><span id="frame-library-count">0 tùy chỉnh</span></div>
+        <div id="admin-frame-list" class="admin-content-list"></div>
+      </section>
+
+    </section>
+    <footer class="admin-footer"><span>LocketQMST</span><span>Mỗi khoảnh khắc, một kết nối.</span></footer>
+  </main>
+  <dialog id="admin-confirm" class="admin-confirm" aria-labelledby="admin-confirm-heading" aria-describedby="admin-confirm-copy"><form method="dialog"><p class="admin-eyebrow">QUẢN LÝ TRUY CẬP</p><h2 id="admin-confirm-heading">Khóa thành viên?</h2><p id="admin-confirm-copy"></p><div class="admin-form-actions"><button class="admin-button secondary" value="cancel" autofocus>Hủy</button><button id="admin-confirm-submit" class="admin-button danger" value="confirm">Khóa truy cập</button></div></form></dialog>
+  <dialog id="admin-tier-dialog" class="admin-tier-dialog" aria-labelledby="admin-tier-heading" aria-describedby="admin-tier-description">
+    <form id="admin-tier-form" class="admin-tier-form">
+      <header class="admin-tier-header"><div><p class="admin-eyebrow">ĐẶC QUYỀN THÀNH VIÊN</p><h2 id="admin-tier-heading">Cấp hạng thành viên</h2></div><button id="admin-tier-close" class="admin-tier-close" type="button" aria-label="Đóng cấp hạng thành viên"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+      <p id="admin-tier-description" class="admin-help">Free dùng các tính năng cơ bản. Gold và Diamond mở danh sách người xem ảnh, toàn bộ khung PTB và caption đẹp; hết hạn sẽ trở về quyền Free.</p>
+      <div id="admin-tier-member" class="admin-tier-member"></div>
+      <fieldset class="admin-tier-options"><legend>Chọn hạng thành viên</legend><div class="admin-tier-cards">
+        <label class="admin-tier-card" data-tier="free"><input name="tier" type="radio" value="free"><span class="admin-tier-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg></span><strong>Free</strong><small>Tính năng cơ bản</small></label>
+        <label class="admin-tier-card" data-tier="gold"><input name="tier" type="radio" value="gold"><span class="admin-tier-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 5 4 4-7 4 7 5-4-2 12H5ZM6 21h12"/></svg></span><strong>Locket Gold</strong><small>Đầy đủ tính năng</small></label>
+        <label class="admin-tier-card" data-tier="diamond"><input name="tier" type="radio" value="diamond"><span class="admin-tier-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/></svg></span><strong>Diamond</strong><small>Đầy đủ + huy hiệu</small></label>
+      </div></fieldset>
+      <fieldset id="admin-tier-duration" class="admin-tier-options"><legend>Thời hạn sử dụng</legend><div class="admin-tier-durations">
+        <label><input name="durationType" type="radio" value="30days"><span>30 ngày</span></label><label><input name="durationType" type="radio" value="1year"><span>1 năm</span></label><label><input name="durationType" type="radio" value="forever"><span>Vĩnh viễn</span></label><label class="admin-tier-custom-option"><input name="durationType" type="radio" value="custom"><span>Tùy chọn ngày hết hạn</span></label>
+      </div><label id="admin-tier-custom-label" class="admin-tier-date" hidden>Ngày hết hạn<input id="admin-tier-custom-date" name="customDate" type="date" aria-describedby="admin-tier-date-help"><small id="admin-tier-date-help">Hết hạn cuối ngày đã chọn theo giờ Việt Nam.</small></label></fieldset>
+      <label class="admin-tier-note" for="admin-tier-note">Ghi chú / Lý do cấp<textarea id="admin-tier-note" name="note" rows="2" maxlength="500" placeholder="Ví dụ: Đăng ký gói Diamond qua QM STORE…" aria-describedby="admin-tier-note-count"></textarea><small id="admin-tier-note-count">0 / 500 ký tự</small></label>
+      <p id="admin-tier-error" class="admin-error" role="alert" tabindex="-1"></p>
+      <footer class="admin-tier-footer"><button id="admin-tier-cancel" class="admin-button secondary" type="button">Hủy bỏ</button><button id="admin-tier-submit" class="admin-button primary" type="submit">Lưu hạng thành viên</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>
