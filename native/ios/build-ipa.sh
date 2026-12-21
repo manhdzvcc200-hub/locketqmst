@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+project_directory="$(cd "$(dirname "$0")" && pwd)"
+output_directory="${1:-$project_directory/dist}"
+mkdir -p "$output_directory"
+output_directory="$(cd "$output_directory" && pwd)"
+build_directory="$project_directory/build/DerivedData"
+package_directory="$project_directory/build/package"
+xcodebuild -project "$project_directory/LocketQMST.xcodeproj" -scheme LocketQMST \
+  -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+  -derivedDataPath "$build_directory" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY='' build
+app_directory="$build_directory/Build/Products/Release-iphoneos/LocketQMST.app"
+test -f "$app_directory/LocketQMST"
+mkdir -p "$package_directory/Payload"
+# ditto updates the generated app while removing a stale staging copy only within this build directory.
+if [ -d "$package_directory/Payload/LocketQMST.app" ]; then
+  /bin/rm -rf "$package_directory/Payload/LocketQMST.app"
+fi
+/usr/bin/ditto "$app_directory" "$package_directory/Payload/LocketQMST.app"
+ipa_path="$output_directory/LocketQMST-1.0.0-unsigned.ipa"
+/usr/bin/ditto -c -k --keepParent "$package_directory/Payload" "$ipa_path"
+unzip -t "$ipa_path"
+python3 - "$ipa_path" <<'PY'
+import plistlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    info = plistlib.loads(archive.read('Payload/LocketQMST.app/Info.plist'))
+    assert info['CFBundleIdentifier'] == 'app.locketqmst.mobile'
+    assert info['CFBundleShortVersionString'] == '1.0.0'
+    assert 'Payload/LocketQMST.app/native-bridge.js' in archive.namelist()
+    assert archive.getinfo('Payload/LocketQMST.app/LocketQMST').file_size > 0
+print('Unsigned IPA verified for re-signing with KSign.')
+PY
+
+shasum -a 256 "$ipa_path" > "$ipa_path.sha256"
