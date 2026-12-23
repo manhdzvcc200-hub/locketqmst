@@ -140,7 +140,7 @@ export function mountSystemBanner({container,api,initial} = {}) {
       const result = snapshot || await request('/api/system-banner');
       if (destroyed || version !== revision) return;
       const message = result.enabled === true && typeof result.message === 'string' ? result.message.trim() : '';
-      // Replacing unchanged text would restart the animation and announce it again on every poll.
+      // Replacing unchanged text would restart the animation and announce it again on every refresh.
       if (viewport.textContent !== message) {
         const text = element('span','system-banner-text',message);
         text.style.setProperty('--banner-reading-time', `${Array.from(message).length / 7}s`);
@@ -152,7 +152,6 @@ export function mountSystemBanner({container,api,initial} = {}) {
     catch { /* Keep the last confirmed announcement while connection is unavailable. */ }
   }
   const onVisible = ()=>{if(document.visibilityState === 'visible' && Date.now() - lastRefreshAt >= refreshInterval) refresh();};
-  const interval = setInterval(onVisible,refreshInterval);
   document.addEventListener('visibilitychange',onVisible); window.addEventListener('focus',onVisible); refresh(initial);
-  return {refresh,destroy(){destroyed = true; revision++; clearInterval(interval); document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('focus',onVisible); banner.remove(); document.body.classList.remove('has-system-banner');}};
+  return {refresh,destroy(){destroyed = true; revision++; document.removeEventListener('visibilitychange',onVisible); window.removeEventListener('focus',onVisible); banner.remove(); document.body.classList.remove('has-system-banner');}};
 }

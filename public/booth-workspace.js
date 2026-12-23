@@ -96,7 +96,7 @@ export function mountBoothSelects(root = document) {
 export function mountBoothWorkspace({
   root = document, state, studio, getShotCount, getRevision, requireAuthenticated,
   openCamera, ready, countdown, flash, captureFrame, loadFrame, complete,
-  resetPreview, setProcessing, setLayout, setPreset, auto, message,
+  resetPreview, clearPendingImport, setProcessing, setLayout, setPreset, auto, message,
 }) {
   const $ = selector => root.querySelector(selector);
   const $$ = selector => [...root.querySelectorAll(selector)];
@@ -250,16 +250,36 @@ export function mountBoothWorkspace({
     [state.boothFrames[index], state.boothFrames[other]] = [state.boothFrames[other], state.boothFrames[index]];
     state.selectedBoothCell = other; if (isReady()) complete(); render();
   }
-  async function manual(index) {
+  async function withCamera(take) {
     if (state.processing || state.cameraOpening || !requireAuthenticated() || state.mode !== 'booth') return;
-    if (!Number.isInteger(index)) index = !state.boothFrames[state.selectedBoothCell] || isReady() ? state.selectedBoothCell || 0 : nextEmpty();
-    state.selectedBoothCell = index;
+    // Opening the camera clears the canvas, even before the countdown begins.
+    const previous = state.original && isReady()
+      ? { original: state.original, keepCamera: !!state.stream } : null;
+    const priorFrames = previous && [...state.boothFrames];
     const before = session();
     if (!state.stream && !await openCamera()) return;
     // Opening a camera changes its revision. Authentication may also change while permission is pending.
-    if (!state.session.authenticated || state.session.csrfToken !== before.token || state.mode !== 'booth' || state.page !== 'camera') return;
+    if (!sameSession(before) || state.mode !== 'booth' || state.page !== 'camera') return;
     const current = session();
-    resetPreview(); state.processing = true; state.captureCancelled = false; setProcessing(true); sync();
+    resetPreview();
+    try { await take(current); }
+    finally {
+      // Never restore a previous session or overwrite a newly started strip.
+      if (previous && active(current) && !state.original && isReady()
+        && priorFrames.every((frame, i) => frame === state.boothFrames[i])) {
+        const cancelled = state.captureCancelled;
+        complete(previous);
+        message(cancelled ? 'Đã huỷ chụp. Bộ ảnh trước vẫn được giữ.' : 'Chưa chụp được ảnh mới. Bộ ảnh trước vẫn được giữ.', !cancelled);
+      }
+    }
+  }
+  function manual(index) {
+    return withCamera(current => captureSlot(current, index));
+  }
+  async function captureSlot(current, index) {
+    if (!Number.isInteger(index)) index = !state.boothFrames[state.selectedBoothCell] || isReady() ? state.selectedBoothCell || 0 : nextEmpty();
+    state.selectedBoothCell = index;
+    state.processing = true; state.captureCancelled = false; setProcessing(true); sync();
     const cancel = $('#cancel-booth-capture'); if (cancel) cancel.hidden = false;
     try {
       await ready();
@@ -269,7 +289,7 @@ export function mountBoothWorkspace({
       await flashing;
       if (!active(current) || state.captureCancelled || !state.stream) return;
       commit(index, frame);
-    } catch (error) { if (active(current)) message(error.message || 'Chưa chụp được ảnh. Bạn thử lại nhé.', true); }
+    } catch (error) { if (active(current)) message(error.message || 'Chưa chụp được ảnh. Bạn thử lại nhé.', !state.captureCancelled); }
     finally {
       if (sameSession(current)) { state.processing = false; setProcessing(false); if (cancel) cancel.hidden = true; render(); }
     }
@@ -287,6 +307,8 @@ export function mountBoothWorkspace({
   function reset() {
     if (state.processing || state.cameraOpening) return;
     state.boothFrames = []; state.boothRetakeIndex = null; state.selectedBoothCell = 0; state.original = null;
+    selectedUpload = null;
+    clearPendingImport?.();
     resetPreview(); render(); message('Sẵn sàng cho một bộ ảnh mới.');
   }
   function duplicate() {
@@ -305,7 +327,10 @@ export function mountBoothWorkspace({
   $('#booth-selected-upload')?.addEventListener('click', () => chooseSlot(state.selectedBoothCell));
   $('#booth-selected-retake')?.addEventListener('click', () => manual(state.selectedBoothCell));
   $('#booth-manual')?.addEventListener('click', () => manual());
-  $('#booth-auto')?.addEventListener('click', auto);
+  $('#booth-auto')?.addEventListener('click', () => withCamera(() => {
+    state.boothRetakeIndex = null;
+    return auto();
+  }));
   $('#booth-reset')?.addEventListener('click', reset);
   $('#booth-upload')?.addEventListener('click', () => {
     if (!requireAuthenticated() || state.processing) return;

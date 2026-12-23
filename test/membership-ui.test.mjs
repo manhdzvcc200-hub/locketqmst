@@ -44,7 +44,7 @@ test('membership card links to the Diamond guide', async () => {
   h.membership.destroy();
 });
 
-test('announcement preserves pause and text position on polling, ignores stale data and hides when disabled', async t => {
+test('announcement preserves pause and text position on refresh, ignores stale data and hides when disabled', async t => {
   class BannerElement extends Element {
     style = { setProperty(name, value) { this[name] = value; } };
     get textContent() { return this.children.length ? this.children.map(child => child.textContent).join('') : this.text; }
@@ -87,6 +87,40 @@ test('announcement preserves pause and text position on polling, ignores stale d
     assert.equal(body.className, '');
   } finally { control.destroy(); }
   assert.equal(container.children.length, 0);
+});
+
+test('system announcements have no background poll and refresh once after returning to the app', async t => {
+  class BannerElement extends Element {
+    style = { setProperty(name, value) { this[name] = value; } };
+    get textContent() { return this.children.length ? this.children.map(child => child.textContent).join('') : this.text; }
+    set textContent(value) { this.text = value; }
+  }
+  const container = new BannerElement('div'), body = new BannerElement('body');
+  body.classList.remove = name => body.classList.toggle(name, false);
+  const previous = { HTMLElement: globalThis.HTMLElement, window: globalThis.window, document: globalThis.document,
+    setInterval: globalThis.setInterval, now: Date.now };
+  const element = tag => new BannerElement(tag);
+  const doc = Object.assign(new EventTarget(), { body, visibilityState: 'visible', createElement: element,
+    createElementNS: (_, tag) => element(tag) });
+  Object.assign(globalThis, { HTMLElement: BannerElement, window: new EventTarget(), document: doc });
+  let scheduledIntervals = 0, now = 1_000_000;
+  globalThis.setInterval = () => { scheduledIntervals++; return 1; };
+  Date.now = () => now;
+  t.after(() => { Object.assign(globalThis, previous); Date.now = previous.now; });
+  const calls = [];
+  const control = mountSystemBanner({ container, initial: { enabled: false, message: '' },
+    api: async path => { calls.push(path); return { enabled: true, message: 'Mới' }; } });
+  try {
+    assert.equal(scheduledIntervals, 0);
+    now += 4 * 60_000; window.dispatchEvent(new Event('focus'));
+    assert.equal(calls.length, 0);
+    now += 60_000; window.dispatchEvent(new Event('focus')); doc.dispatchEvent(new Event('visibilitychange'));
+    await tick();
+    assert.deepEqual(calls, ['/api/system-banner']);
+    now += 5 * 60_000; window.dispatchEvent(new Event('focus'));
+    await tick();
+    assert.deepEqual(calls, ['/api/system-banner', '/api/system-banner']);
+  } finally { control.destroy(); }
 });
 
 test('gift redemption uses the existing API once and confirms Diamond by server response', async () => {

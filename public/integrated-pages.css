@@ -1,0 +1,243 @@
+/* Page-specific Dark & Gold finish for the integrator-owned screens.
+   Shared app state, data, and action hooks remain in their existing components. */
+:root[data-luma-theme] body :is(.account-profile-card,.account-post-section,.account-notification,.account-empty,.streak-card,.feed-options){
+  background:rgba(24,24,27,.65);
+  border:1px solid rgba(212,175,55,.14);
+  border-radius:24px;
+  box-shadow:0 18px 48px rgba(0,0,0,.18);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+:root[data-luma-theme] body :is(.account-profile-card,.account-post-section,.account-notification,.account-empty,.streak-card,.feed-options){color:#FAFAFA}
+:root[data-luma-theme] body :is(.account-profile-card,.account-post-section,.account-notification,.account-empty,.streak-card) :is(h2,h3,strong){color:#FAFAFA}
+
+/* Feed keeps the shared photo square and lets the image carry the page. */
+:root[data-luma-theme="dark"] body[data-page=feed] .moment{
+  border:1px solid rgba(212,175,55,.14);
+  border-radius:24px;
+  background:rgba(24,24,27,.65);
+  box-shadow:0 20px 48px rgba(0,0,0,.2);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+:root[data-luma-theme="dark"] body[data-page=feed] .moment-media-wrap{border-radius:28px}
+:root[data-luma-theme="dark"] body[data-page=feed] .moment-media-wrap>.moment-media{border-radius:inherit}
+:root[data-luma-theme="dark"] body[data-page=feed] .feed-options{overflow:hidden}
+:root[data-luma-theme="dark"] body[data-page=feed] .feed-options>summary{min-height:48px}
+
+/* Profile: centered identity and the three-column memory gallery. Membership
+   rings apply only when the existing account metadata confirms a real tier. */
+:root[data-luma-theme] body #account-profile-root .account-profile-card{overflow:hidden}
+:root[data-luma-theme] body #account-profile-root .account-cover{background:
+  radial-gradient(circle at 80% 18%,rgba(212,175,55,.22),transparent 24%),
+  radial-gradient(circle at 12% 110%,rgba(180,83,9,.16),transparent 34%),#111113}
+:root[data-luma-theme] body #account-profile-root .account-profile-main{
+  display:flex;flex-direction:column;align-items:center;gap:14px;padding:0 24px 20px;text-align:center
+}
+:root[data-luma-theme] body #account-profile-root .account-avatar.large{
+  width:104px;height:104px;margin:-52px 0 0;border:3px solid transparent;
+  background:linear-gradient(#18181b,#18181b) padding-box,linear-gradient(135deg,#F5D061,#D4AF37,#B8860B) border-box;
+  box-shadow:0 0 24px rgba(212,175,55,.22)
+}
+:root[data-luma-theme] body #account-profile-root .account-profile-heading{display:grid;width:100%;justify-items:center;gap:14px}
+:root[data-luma-theme] body #account-profile-root .account-profile-actions{display:grid;width:min(100%,420px);grid-template-columns:minmax(0,1fr);gap:8px}
+:root[data-luma-theme] body #account-profile-root .account-profile-stats{width:100%;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;padding:0}
+:root[data-luma-theme] body #account-profile-root .account-profile-stat{min-height:76px;border-radius:16px;background:rgba(24,24,27,.7);border-color:rgba(212,175,55,.12)}
+:root[data-luma-theme] body #account-profile-root :is(.account-avatar.gold-avatar.has-gold-badge[data-membership-tier=gold],.account-avatar.gold-avatar.has-diamond-badge[data-membership-tier=diamond],.account-profile-main:has(.account-member-label[data-membership-tier=gold]) .account-avatar.large,.account-profile-main:has(.account-member-label[data-membership-tier=diamond]) .account-avatar.large){
+  box-shadow:0 0 0 2px #09090b,0 0 0 4px #D4AF37,0 0 24px rgba(212,175,55,.35)
+}
+:root[data-luma-theme] body #account-profile-root .account-post-section{padding:20px;margin-top:18px}
+:root[data-luma-theme] body #account-profile-root .account-post-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+:root[data-luma-theme] body #account-profile-root .account-post{border-radius:14px}
+
+/* Notifications already group real activity by date; style those group labels. */
+:root[data-luma-theme] body #notifications-root .account-activity-period{
+  margin:22px 2px 10px;color:#F5D061;font-size:13px;font-weight:700;letter-spacing:.02em
+}
+:root[data-luma-theme] body #notifications-root .account-activity-period:first-child{margin-top:0}
+:root[data-luma-theme] body #notifications-root .account-notification{min-height:76px;border-radius:18px}
+:root[data-luma-theme] body #notifications-root .account-notification.unread{background:rgba(212,175,55,.09)}
+
+/* Streak keeps its current and historical data; only its visual tokens change. */
+:root[data-luma-theme="dark"] body .streak-view{
+  --streak-bg:#09090B;--streak-paper:rgba(24,24,27,.72);--streak-surface:rgba(39,39,42,.82);
+  --streak-ink:#FAFAFA;--streak-muted:#A1A1AA;--streak-line:rgba(212,175,55,.14);
+  --streak-gold:#D4AF37;--streak-gold-ink:#09090B;--streak-glow:rgba(212,175,55,.14);
+  --streak-warning:#F5D061;--streak-positive:#86EFAC;--streak-error:#FDA4AF
+}
+:root[data-luma-theme="dark"] body .streak-view .streak-overview{
+  background:radial-gradient(ellipse at 12% 0%,rgba(212,175,55,.16),transparent 62%),rgba(24,24,27,.72);
+  border-color:rgba(212,175,55,.2);border-radius:24px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)
+}
+:root[data-luma-theme="dark"] body .streak-view .streak-flame>.streak-icon{fill:#D4AF37;filter:drop-shadow(0 0 18px rgba(212,175,55,.42))}
+:root[data-luma-theme="dark"] body .streak-view .streak-card{background:rgba(24,24,27,.65);border-color:rgba(212,175,55,.14);border-radius:24px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+:root[data-luma-theme="dark"] body .streak-view .streak-button-primary{background:linear-gradient(135deg,#F5D061,#D4AF37,#B8860B);border-color:rgba(212,175,55,.32);box-shadow:0 0 24px rgba(212,175,55,.2)}
+:root[data-luma-theme="dark"] body .streak-view .streak-day-today{border-color:#F5D061;box-shadow:0 0 0 1px rgba(212,175,55,.18)}
+:root[data-luma-theme="dark"] body .streak-view .streak-day-posted{background:rgba(212,175,55,.12)}
+
+@media(max-width:600px){
+  :root[data-luma-theme] body #account-profile-root .account-profile-main{padding-inline:16px}
+  :root[data-luma-theme] body #account-profile-root .account-avatar.large{width:92px;height:92px;margin-top:-46px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-stats{gap:6px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-stat{padding:12px 4px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-stat strong{font-size:16px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-stat span{font-size:10px;line-height:1.25;overflow-wrap:anywhere}
+  :root[data-luma-theme] body #account-profile-root .account-post-section{padding:14px}
+  :root[data-luma-theme="dark"] body[data-page=feed] .moment{border-radius:20px}
+}
+@media(prefers-reduced-motion:reduce){
+  :root[data-luma-theme="dark"] body .streak-view :is(.streak-flame>.streak-icon,.streak-button,button.streak-day){animation:none;transition:none}
+}
+
+/* Final layout pass: flatter surfaces, compact headings and the five-tab mobile dock. */
+:root[data-luma-theme="dark"]{
+  --border-subtle:rgba(255,255,255,.07);
+  --line:rgba(255,255,255,.07);
+}
+:root[data-luma-theme] body :is(.account-profile-card,.account-post-section,.account-empty,.streak-card,.feed-options,.social-friend-tools,.settings-card,.settings-utilities){
+  background:#121215;border:1px solid rgba(255,255,255,.07);border-radius:18px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none
+}
+:root[data-luma-theme="dark"] body[data-page]:not([data-page="camera"]) .main-area{padding-bottom:calc(6.75rem + env(safe-area-inset-bottom))}
+:root[data-luma-theme="dark"] body[data-page] :is(#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings){overflow:visible}
+:root[data-luma-theme="dark"] body[data-page] .page-heading{align-items:center;gap:12px;margin:0 0 16px;overflow:visible}
+:root[data-luma-theme="dark"] body[data-page] .page-heading :is(.eyebrow,.page-intro){display:none}
+:root[data-luma-theme="dark"] body[data-page] .page-heading h1{margin:0;font-size:clamp(22px,3vw,27px);line-height:1.2;letter-spacing:-.65px;white-space:nowrap}
+:root[data-luma-theme="dark"] body[data-page] #page-settings .page-heading{position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+:root[data-luma-theme="dark"] body[data-page] .page-heading-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+:root[data-luma-theme="dark"] body #page-settings .page-heading{position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+:root[data-luma-theme="dark"] body .topbar-chat-link{position:relative}
+:root[data-luma-theme="dark"] body .topbar-message-count:not([hidden]){position:absolute;top:4px;right:3px;display:grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border:2px solid #09090B;border-radius:99px;background:#D4AF37;color:#111113;font-size:9px;font-weight:750;line-height:1}
+
+/* A single-column friends directory with fixed-height loading rows. */
+:root[data-luma-theme="dark"] body #friends-content{display:grid;grid-template-columns:minmax(0,1fr);gap:0;overflow:visible;border:0;border-radius:0;background:transparent}
+:root[data-luma-theme="dark"] body #friends-content .friend-card{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:70px;padding:12px 6px;border:0;border-bottom:1px solid rgba(255,255,255,.06);border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;text-align:left}
+:root[data-luma-theme="dark"] body #friends-content .friend-card.profile-link::after{content:"›";margin-left:auto;padding-left:10px;color:#71717A;font-size:25px;font-weight:300;line-height:1}
+:root[data-luma-theme="dark"] body #friends-content .friend-card .avatar{width:46px;height:46px;border:0;box-shadow:none}
+:root[data-luma-theme="dark"] body #friends-content .friend-card>span:nth-child(2){display:grid;gap:2px;min-width:0}
+:root[data-luma-theme="dark"] body #friends-content .friend-card strong{font-size:14px;line-height:1.35}
+:root[data-luma-theme="dark"] body #friends-content .friend-card small{margin:0;font-size:12px}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton{height:70px;min-height:70px;pointer-events:none}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-avatar,:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-line{display:block;background:rgba(255,255,255,.08);animation:integrated-skeleton-pulse 1.25s ease-in-out infinite alternate}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-avatar{width:46px;height:46px;flex:0 0 46px;border-radius:50%}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-copy{display:grid;gap:8px;flex:1}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-line{height:9px;border-radius:8px}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-name{width:42%;height:11px}
+:root[data-luma-theme="dark"] body #friends-content .friend-skeleton-username{width:28%}
+@keyframes integrated-skeleton-pulse{from{opacity:.45}to{opacity:1}}
+
+/* Notifications use a scrollable filter rail and full-width, touchable rows. */
+:root[data-luma-theme] body #notifications-root{overflow:visible;padding-inline:4px}
+:root[data-luma-theme] body #notifications-root :is(.account-activity-layout,.account-activity-content){min-width:0;overflow:visible}
+:root[data-luma-theme] body .account-activity-toolbar{display:block;margin:0 0 12px;overflow:visible}
+:root[data-luma-theme] body .account-notification-filters{display:flex;flex-wrap:nowrap;gap:7px;width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:2px 0 8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+:root[data-luma-theme] body .account-notification-filters::-webkit-scrollbar{display:none}
+:root[data-luma-theme] body .account-filter-pill{flex:0 0 auto;min-height:40px;padding:7px 12px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.04);white-space:nowrap}
+:root[data-luma-theme] body .account-filter-pill[aria-pressed=true]{border-color:rgba(229,193,88,.3);background:rgba(229,193,88,.14);color:#F5E7BD}
+:root[data-luma-theme] body .account-notifications{display:block;overflow:visible}
+:root[data-luma-theme] body .account-activity-period{margin:20px 0 8px;padding:0 4px;color:#F5D061}
+:root[data-luma-theme] body .account-activity-period:first-child{margin-top:4px}
+:root[data-luma-theme] body .account-notification{min-height:68px;padding:12px 4px;border:0;border-radius:0;border-bottom:1px solid rgba(255,255,255,.06);background:transparent;box-shadow:none}
+:root[data-luma-theme] body .account-notification.unread{border-color:rgba(255,255,255,.06);background:rgba(255,255,255,.025)}
+:root[data-luma-theme] body .account-notification.unread:before{width:6px;height:6px;background:#F5D061}
+:root[data-luma-theme] body .account-notification-skeleton-list{display:grid}
+:root[data-luma-theme] body .account-notification-skeleton{display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
+:root[data-luma-theme] body .account-notification-skeleton-avatar,:root[data-luma-theme] body .account-notification-skeleton-copy>*{display:block;background:rgba(255,255,255,.08);animation:integrated-skeleton-pulse 1.25s ease-in-out infinite alternate}
+:root[data-luma-theme] body .account-notification-skeleton-avatar{width:40px;height:40px;flex:0 0 40px;border-radius:50%}
+:root[data-luma-theme] body .account-notification-skeleton-copy{display:grid;flex:1;gap:8px}
+:root[data-luma-theme] body .account-notification-skeleton-copy>*{height:9px;border-radius:8px}
+:root[data-luma-theme] body .account-notification-skeleton-title{width:58%}
+:root[data-luma-theme] body .account-notification-skeleton-detail{width:34%}
+
+/* Profile actions stay close to identity; gallery tiles remain image-only. */
+:root[data-luma-theme] body #account-profile-root .account-profile-card{overflow:hidden}
+:root[data-luma-theme] body #account-profile-root .account-profile-main{width:100%;box-sizing:border-box;gap:11px;padding:0 20px 14px}
+:root[data-luma-theme] body #account-profile-root .account-avatar.large{box-shadow:none}
+:root[data-luma-theme] body #account-profile-root .account-profile-heading{width:100%;min-width:0;gap:10px}
+:root[data-luma-theme] body #account-profile-root .account-profile-identity h2{font-size:21px}
+:root[data-luma-theme] body #account-profile-root .account-profile-actions{width:min(100%,420px);grid-template-columns:minmax(0,1fr);gap:7px}
+:root[data-luma-theme] body #account-profile-root .account-profile-actions>*{width:100%;min-width:0;justify-content:center}
+:root[data-luma-theme] body #account-profile-root .account-profile-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+:root[data-luma-theme] body #account-profile-root .account-profile-stats:not(:has(.account-profile-stat:nth-child(4))){grid-template-columns:repeat(3,minmax(0,1fr))}
+:root[data-luma-theme] body #account-profile-root .account-profile-stat{min-height:62px;padding:8px 3px;border:0;border-radius:12px;background:rgba(255,255,255,.035)}
+:root[data-luma-theme] body #account-profile-root .account-profile-stat .account-icon{display:none}
+:root[data-luma-theme] body #account-profile-root .account-profile-stat strong{font-size:15px}
+:root[data-luma-theme] body #account-profile-root .account-profile-stat span{font-size:10px;line-height:1.25;overflow-wrap:anywhere}
+:root[data-luma-theme] body #account-profile-root .account-profile-shortcuts{display:grid;width:100%;box-sizing:border-box;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:0 16px 15px}
+:root[data-luma-theme] body #account-profile-root .account-profile-shortcut{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:42px;padding:7px 8px;border:1px solid rgba(255,255,255,.07);border-radius:12px;background:rgba(255,255,255,.04);color:var(--text-primary);font-size:11px;text-decoration:none;white-space:nowrap}
+:root[data-luma-theme] body #account-profile-root .account-profile-shortcut .account-icon{width:15px;height:15px;flex:0 0 15px;color:#F5D061}
+:root[data-luma-theme] body #account-profile-root .account-profile-shortcut>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+:root[data-luma-theme] body #account-profile-root .account-profile-shortcut:hover{border-color:var(--border-gold);background:var(--gold-wash);color:var(--text-primary)}
+:root[data-luma-theme] body #account-profile-root .account-profile-shortcut:focus-visible{outline:3px solid var(--gold-accent);outline-offset:2px}
+:root[data-luma-theme] body #account-profile-root .account-post-section{padding:14px;margin-top:12px}
+:root[data-luma-theme] body #account-profile-root .account-post-grid{gap:6px}
+:root[data-luma-theme] body #account-profile-root .account-post{border-radius:9px}
+:root[data-luma-theme] body #account-profile-root .account-post-copy{display:none}
+
+/* Chat search, friend picker and conversation rows share one flat surface. */
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-chat-layout{border:0;border-radius:0;background:transparent;overflow:visible}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-chat-sidebar{border:0;background:transparent}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-chat-sidebar-heading{padding:14px 4px 5px}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-conversation-search{padding:10px 0 7px}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-new-chat{padding:7px 0 10px;border:0}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-new-chat>span{margin:0 0 5px}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-conversation-list{padding:0}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-conversation{min-height:68px;padding:10px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.06);border-radius:0;background:transparent}
+:root[data-luma-theme="dark"] body[data-page=chat] #chat-root .social-conversation.selected{background:rgba(255,255,255,.035);box-shadow:none}
+
+/* Settings remain an iOS-style list; keep the three theme previews intact. */
+:root[data-luma-theme="dark"] body[data-page=settings] #settings-root .settings-panel{gap:0}
+:root[data-luma-theme="dark"] body[data-page=settings] #settings-root .settings-card{padding:18px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.06);border-radius:0;background:transparent}
+:root[data-luma-theme="dark"] body[data-page=settings] #settings-root .settings-card h2{margin-bottom:8px}
+:root[data-luma-theme="dark"] body[data-page=settings] #settings-root .settings-utilities{margin-top:10px;border:1px solid rgba(255,255,255,.06);border-radius:14px;background:#121215}
+:root[data-luma-theme="dark"] body[data-page=settings] #settings-root .settings-utilities>.settings-card{padding:14px;border:0;background:transparent}
+:root[data-luma-theme="dark"] body[data-page=settings] .settings-security-row{min-height:46px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+:root[data-luma-theme="dark"] body[data-page=settings] .settings-security-row:last-child{border-bottom:0}
+:root[data-luma-theme="dark"] body[data-page=settings] .settings-security-row .icon{color:#A1A1AA}
+:root[data-luma-theme="dark"] body[data-page=settings] .membership-submit{min-height:42px;padding:8px 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#D4AF37,#B8860B);color:#111113;box-shadow:none}
+
+/* The zero-shield state must read as unavailable, including its gold CTA. */
+:root[data-luma-theme="dark"] body #streak-root .streak-restore:disabled{opacity:.4;border-color:rgba(255,255,255,.06);background:rgba(255,255,255,.08);color:#A1A1AA;box-shadow:none;cursor:not-allowed}
+:root[data-luma-theme="dark"] body #streak-root .streak-restore:disabled .streak-icon{color:#A1A1AA;fill:none;filter:none}
+:root[data-luma-theme="dark"] body #streak-root .streak-content{padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
+:root[data-luma-theme="dark"] body #streak-root .streak-page-heading .streak-kicker,:root[data-luma-theme="dark"] body #streak-root .streak-page-heading p:last-child{display:none}
+:root[data-luma-theme="dark"] body #streak-root .streak-page-heading h1{margin:0;font-size:25px;line-height:1.2}
+
+@media(max-width:800px){
+  :root[data-luma-theme]{--mobile-nav-space:calc(6.75rem + max(12px,env(safe-area-inset-bottom)))}
+  :root[data-luma-theme] body .sidebar{z-index:50;display:flex;align-items:flex-end;justify-content:center;position:fixed;inset:auto 0 0;width:100%;height:auto;min-height:0;box-sizing:border-box;padding:0 12px max(12px,env(safe-area-inset-bottom));border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible;pointer-events:none;transform:none}
+  :root[data-luma-theme] body .sidebar>:is(.brand,.sidebar-user,.sidebar-create,.brand-note,.sidebar-bottom){display:none!important}
+  :root[data-luma-theme] body .navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:2px;width:100%;max-width:440px;box-sizing:border-box;padding:5px;border:1px solid var(--border-subtle);border-radius:999px;background:var(--surface-glass);box-shadow:0 12px 34px rgba(0,0,0,.34);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:visible;pointer-events:auto}
+  :root[data-luma-theme] body .navigation>.secondary-nav,:root[data-luma-theme] body .navigation>[data-page="streak"],:root[data-luma-theme] body .navigation>[data-page="chat"],:root[data-luma-theme] body .navigation>[data-page="settings"]{display:none!important}
+  :root[data-luma-theme] body .navigation>[data-page="feed"]{display:flex!important;order:0;grid-column:1}
+  :root[data-luma-theme] body .navigation>[data-page="friends"]{display:flex!important;order:1;grid-column:2}
+  :root[data-luma-theme] body .navigation>[data-page="camera"]{display:flex!important;order:2;grid-column:3}
+  :root[data-luma-theme] body .navigation>[data-page="notifications"]{display:flex!important;order:3;grid-column:4}
+  :root[data-luma-theme] body .navigation>[data-page="profile"]{display:flex!important;order:4;grid-column:5}
+  :root[data-luma-theme] body .navigation .nav-item{position:relative;display:flex;min-width:0;min-height:52px;width:100%;padding:4px 1px;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid transparent;border-radius:999px;background:transparent;color:var(--text-secondary);font-size:10px;font-weight:600;line-height:1.15;text-align:center;white-space:nowrap;transition:background-color .15s ease,color .15s ease,border-color .15s ease}
+  :root[data-luma-theme] body .navigation .nav-item:is(.active,[aria-current=page]){background:var(--gold-wash);border-color:var(--border-gold);color:var(--gold-text)}
+  :root[data-luma-theme] body .navigation .nav-item:focus-visible{outline:2px solid var(--gold-accent);outline-offset:1px}
+  :root[data-luma-theme] body .navigation .nav-item>.icon{width:20px;height:20px;flex:0 0 20px}
+  :root[data-luma-theme] body .navigation .camera-nav{justify-content:center}
+  :root[data-luma-theme] body .navigation .camera-nav-mark{display:grid;place-items:center;width:44px;height:44px;margin:-12px 0 0;border:3px solid #09090B;border-radius:15px;background:var(--gold-gradient);color:var(--text-on-gold);box-shadow:0 4px 16px rgba(212,175,55,.22)}
+  :root[data-luma-theme] body .navigation .camera-nav.active{background:transparent;border-color:transparent;color:var(--gold-text);box-shadow:none}
+  :root[data-luma-theme] body .navigation .camera-nav-mark>.icon{width:21px;height:21px}
+  :root[data-luma-theme] body .navigation .nav-unread:not([hidden]),:root[data-luma-theme] body .navigation .nav-count:not([hidden]){position:absolute;top:1px;right:calc(50% - 22px);display:grid;place-items:center;min-width:16px;height:16px;padding:0 4px;border:2px solid #121215;border-radius:99px;background:var(--gold-solid);color:var(--text-on-gold);font-size:9px;font-weight:750;line-height:1}
+  :root[data-luma-theme] body .navigation .nav-count:not([hidden]){min-width:18px;height:18px}
+  :root[data-luma-theme] body[data-page]:not([data-page="camera"]) .main-area{padding:0 18px var(--mobile-nav-space)}
+  :root[data-luma-theme] body[data-page="camera"] .app-shell{padding-bottom:var(--mobile-nav-space)}
+  :root[data-luma-theme] body .toast{bottom:var(--mobile-nav-space)}
+  :root[data-luma-theme] body .topbar{height:58px;min-height:58px;margin-bottom:10px}
+  :root[data-luma-theme] body .topbar-brand{font-size:19px;letter-spacing:-.6px}
+  :root[data-luma-theme] body .topbar-actions>[data-page="notifications"]{display:none}
+  :root[data-luma-theme="dark"] body #page-friends .page-heading{padding-inline:4px}
+  :root[data-luma-theme="dark"] body #page-friends #friends-directory{overflow:visible}
+  :root[data-luma-theme] body #account-profile-root .account-profile-main{padding-inline:14px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-stats{gap:4px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-shortcuts{padding-inline:10px}
+  :root[data-luma-theme] body #account-profile-root .account-profile-shortcut{gap:4px;padding-inline:4px;font-size:10px}
+  :root[data-luma-theme] body #account-profile-root .account-post-grid{gap:5px}
+  :root[data-luma-theme] body #chat-root .social-chat-layout{min-height:0}
+}
+@media(prefers-reduced-motion:reduce){
+  :root[data-luma-theme] body #friends-content .friend-skeleton-line,:root[data-luma-theme] body #friends-content .friend-skeleton-avatar,:root[data-luma-theme] body .account-notification-skeleton-avatar,:root[data-luma-theme] body .account-notification-skeleton-copy>*{animation:none}
+}

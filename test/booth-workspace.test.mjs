@@ -145,6 +145,63 @@ test('retaking one shot keeps the other three, while reset clears the full set',
   assert.equal(h.nodes.get('#booth-cells').children.length, 4);
 });
 
+test('cancelling a retake after opening the camera restores the imported four-photo preview', async () => {
+  const original = { edited: true };
+  let restored;
+  const h = harness({
+    openCamera: async () => { h.state.stream = {}; h.state.original = null; h.revise(); return true; },
+    countdown: async () => { h.state.captureCancelled = true; throw new Error('Cancelled'); },
+    complete: options => { restored = options; h.state.original = options ? options.original : original; },
+  });
+  for (let i = 0; i < 4; i++) await h.api.upload({ name: `${i}.jpg`, size: 10 }, i);
+  const frames = [...h.state.boothFrames];
+  h.state.stream = null;
+  await h.api.manual(2);
+  assert.equal(h.state.original, original);
+  assert.equal(restored.keepCamera, false);
+  assert.deepEqual(h.state.boothFrames, frames);
+  assert.equal(h.state.processing, false);
+  assert.equal(h.nodes.get('#cancel-booth-capture').hidden, true);
+  assert.equal(h.captures(), 0);
+});
+
+test('cancelling an automatic retake restores only a set that has not been replaced', async () => {
+  const h = harness({ auto: async () => { h.state.captureCancelled = true; } });
+  for (let i = 0; i < 4; i++) await h.api.manual();
+  await h.nodes.get('#booth-auto').click();
+  assert.ok(h.state.original);
+  assert.equal(h.completed(), 2);
+  const partial = harness({ auto: async () => {
+    partial.state.boothFrames = [{ id: 'new' }, null, null, null];
+    partial.state.captureCancelled = true;
+  } });
+  for (let i = 0; i < 4; i++) await partial.api.manual();
+  await partial.nodes.get('#booth-auto').click();
+  assert.equal(partial.state.original, null);
+  assert.equal(partial.state.boothFrames[0].id, 'new');
+  assert.equal(partial.completed(), 1);
+});
+
+test('leaving the camera during a retake does not restore a stale preview', async () => {
+  const h = harness({ countdown: async () => { h.state.page = 'feed'; h.revise(); } });
+  for (let i = 0; i < 4; i++) await h.api.upload({ name: `${i}.jpg`, size: 10 }, i);
+  await h.api.manual(1);
+  assert.equal(h.state.original, null);
+  assert.equal(h.completed(), 1);
+  assert.equal(h.state.processing, false);
+});
+
+test('cancelling while filling an empty slot keeps a partial set uncomposed', async () => {
+  const h = harness({ countdown: async () => { h.state.captureCancelled = true; throw new Error('Cancelled'); } });
+  await h.api.upload({ name: 'first.jpg', size: 10 }, 0);
+  const first = h.state.boothFrames[0];
+  await h.api.manual(1);
+  assert.deepEqual(h.state.boothFrames, [first]);
+  assert.equal(h.state.original, null);
+  assert.equal(h.completed(), 0);
+  assert.equal(h.state.processing, false);
+});
+
 test('look buttons apply actual studio settings and reflect their selected state', () => {
   const h = harness();
   h.preset.click(); h.effect.click();

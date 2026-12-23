@@ -150,7 +150,9 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
     return row;
   }
   function empty(target, title, description, actionText, action) {
-    const box = el('div', 'social-empty'); box.append(el('h3', '', title), el('p', '', description));
+    const box = el('div', 'social-empty');
+    const mark = el('span', 'social-empty-symbol'); mark.append(icon('chat'));
+    box.append(mark, el('h3', '', title), el('p', '', description));
     if (actionText) { const btn = button(actionText); btn.addEventListener('click', action); box.append(btn); }
     target.replaceChildren(box);
   }

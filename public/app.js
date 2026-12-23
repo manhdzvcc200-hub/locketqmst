@@ -752,8 +752,24 @@ function renderFriends() {
   sharing?.refreshAuthors?.();
   renderStoryFriends();
   const target = $('#friends-content');
+  target.removeAttribute?.('aria-busy');
   if (!state.session.authenticated) {
     emptyState(target, { title: 'Bạn bè vẫn ở đó.', text: 'Kết nối tài khoản Locket để xem vòng bạn bè của bạn.', iconName: 'users', action: 'Kết nối tài khoản', onAction: openLogin });
+    return;
+  }
+  if (state.friendsLoading && !state.friendsLoaded) {
+    target.setAttribute?.('aria-busy', 'true');
+    const status = element('span', 'sr-only', 'Đang tải danh sách bạn bè…');
+    status.setAttribute('role', 'status');
+    const skeletons = Array.from({ length: 5 }, () => {
+      const row = element('div', 'friend-card friend-skeleton');
+      row.setAttribute('aria-hidden', 'true');
+      const copy = element('span', 'friend-skeleton-copy');
+      copy.append(element('span', 'friend-skeleton-line friend-skeleton-name'), element('span', 'friend-skeleton-line friend-skeleton-username'));
+      row.append(element('span', 'friend-skeleton-avatar'), copy);
+      return row;
+    });
+    target.replaceChildren(status, ...skeletons);
     return;
   }
   if (state.friendsError) {
@@ -792,12 +808,15 @@ async function retryFriendProfiles(button) {
 }
 async function loadFriends(force = false) {
   if (!state.session.authenticated) { renderFriends(); return; }
-  if (state.friendsLoading && !force) return friendsPromise;
+  if (state.friendsLoading && !force) {
+    if (state.page === 'friends' && !state.friendsLoaded) renderFriends();
+    return friendsPromise;
+  }
   if (state.friendsLoaded && !force && Date.now() - state.friendsLastLoadedAt < 60_000) return;
   const revision = ++friendsRequestId, sessionToken = state.session.csrfToken;
   const current = () => revision === friendsRequestId && state.session.authenticated && state.session.csrfToken === sessionToken;
   state.friendsLoading = true;
-  if (state.page === 'friends' && !state.friendsLoaded) loadingState($('#friends-content'), 'Đang tìm những gương mặt quen…');
+  if (state.page === 'friends' && !state.friendsLoaded) renderFriends();
   const request = (async () => {
     try {
       const data = await api('/api/friends');
@@ -820,7 +839,7 @@ async function loadFriends(force = false) {
       if (data.warning && state.page === 'friends') $('#friends-content').prepend(element('p', 'data-warning', data.warning));
     } catch (error) {
       if (current()) {
-        if (!state.friendsLoaded) { state.friendsError = message(error); renderFriends(); }
+        if (!state.friendsLoaded) { state.friendsLoading = false; state.friendsError = message(error); renderFriends(); }
         else if (state.page === 'friends') notify(message(error), true);
       }
     } finally {
@@ -1371,6 +1390,11 @@ function renderBoothThemes() {
   boothThemePreviewLayout = state.boothLayout;
   updateBoothThemeStatus();
 }
+function clearPendingImport() {
+  boothPendingFiles = [];
+  $('#image-input').value = '';
+  updateBoothThemeStatus();
+}
 function updateBoothThemeStatus() {
   const name = selectedBoothAsset?.name || 'Bố cục cơ bản';
   const frameButton = $('#choose-booth-frame');
@@ -1428,6 +1452,8 @@ function showPhoto(original, { preserveSettings = true, keepCamera = false } = {
   updatePublish();
   $('#viewfinder-label').textContent = state.mode === 'booth' ? `${boothShotCount()} LITTLE MOMENTS` : 'YOUR LITTLE MOMENT';
   studioMessage('Thêm lời nhắn, lưu về máy hoặc gửi đến bạn bè.');
+  // Keep the photo and its retake button below the sticky header after scrolling.
+  if (state.mode === 'photo') $('#viewfinder')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
 }
 function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 async function countdown(seconds, shot = 1, total = 1) {
@@ -1971,7 +1997,7 @@ $('#image-input').addEventListener('change', async event => {
 });
 $('#import-booth-photos').addEventListener('click', () => { if (!requireAuthenticatedCapture()) return; $('#image-input').multiple = true; $('#image-input').click(); });
 $('#clear-capture-import')?.addEventListener('click', () => { if (!state.processing) $('#clear-booth-import').click(); });
-$('#clear-booth-import').addEventListener('click', () => { boothPendingFiles = []; $('#image-input').value = ''; renderBoothReview(); studioMessage('Đã xoá các ảnh đang chờ.'); });
+$('#clear-booth-import').addEventListener('click', () => { clearPendingImport(); studioMessage('Đã xoá các ảnh đang chờ.'); });
 $('#switch-camera').addEventListener('click', toggleCamera);
 cameraRecorder = mountCameraRecorder({
   shutter: $('#shutter'), video, viewfinder: $('#viewfinder'),
@@ -2134,14 +2160,11 @@ boothWorkspace = mountBoothWorkspace({ state, studio, getShotCount: boothShotCou
     try { const image = new Image(); image.src = url; await image.decode(); return squareSource(image); }
     finally { URL.revokeObjectURL(url); }
   },
-  complete: () => showPhoto(composeCurrentPhotobooth(), { preserveSettings: true, keepCamera: true }),
-  resetPreview: resetBoothWorkspacePreview, setProcessing, setLayout: setBoothLayout,
+  complete: ({ original = composeCurrentPhotobooth(), keepCamera = true } = {}) =>
+    showPhoto(original, { preserveSettings: true, keepCamera }),
+  resetPreview: resetBoothWorkspacePreview, clearPendingImport, setProcessing, setLayout: setBoothLayout,
   setPreset: preset => { state.filter = preset; studio.setPreset(preset); applyFilter(); },
-  auto: async () => {
-    if (state.processing || state.cameraOpening || !requireAuthenticatedCapture()) return;
-    if (!state.stream && !await startCamera()) return;
-    state.boothRetakeIndex = null; resetBoothWorkspacePreview(); await capture();
-  }, message: studioMessage,
+  auto: capture, message: studioMessage,
 });
 $$('[data-filter]').forEach(button => button.addEventListener('click', () => {
   state.filter = button.dataset.filter;
@@ -2167,7 +2190,17 @@ $('#confirm-recipients').addEventListener('click', () => { $('#recipients-dialog
 $('#publish-selected').addEventListener('click', publish);
 $('#publish-photo').addEventListener('click', publish);
 $('#refresh-feed').addEventListener('click', () => loadFeed(true));
-$$('[data-theme-toggle]').forEach(button => button.addEventListener('click', () => settings.toggleTheme()));
+// Shortcuts only move focus or reveal the existing presentation controls.
+$('.booth-layout-link').addEventListener('click', () => {
+  const layout = $('#booth-layout-disclosure');
+  layout.open = true;
+  layout.querySelector('summary').focus({ preventScroll: true });
+  layout.scrollIntoView({ block: 'center' });
+});
+$('#notification-filter-toggle').addEventListener('click', event => {
+  const toggle = event.currentTarget;
+  toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+});
 $('#load-more').addEventListener('click', () => {
   if (!state.feedLoaded || state.feedPagingBlocked) loadFeed(true);
   else loadFeed(false, true);

@@ -12,6 +12,12 @@ test
 native
 docs
 coverage
+supabase
+.github
+README.md
+RESEARCH.md
+DIO_PARITY.md
+THIRD_PARTY_NOTICES.md
 /*.tgz
 /*.tar.gz
 /*.zip

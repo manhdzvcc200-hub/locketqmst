@@ -1,6 +1,6 @@
 # LocketQMST • Luma 0.3
 
-LocketQMST là ứng dụng web Node.js kết nối trực tiếp với tài khoản, API, Firestore và Firebase Storage của Locket. Giao diện có chế độ sáng và tối, năm tab **Feed / Bạn bè / Camera / Thông báo / Hồ sơ** và menu công cụ mở rộng. Có thể chạy trên máy cá nhân hoặc dùng Vercel và Supabase.
+LocketQMST là ứng dụng web Node.js kết nối trực tiếp với tài khoản, API, Firestore và Firebase Storage của Locket. Giao diện dùng nền Obsidian và điểm nhấn vàng Gold. Năm tab chính trên điện thoại là **Trang chủ / Bạn bè / Camera / Thông báo / Cá nhân**. Các công cụ khác nằm trong menu mở rộng. Có thể chạy trên máy cá nhân hoặc dùng Vercel và Supabase.
 
 Quyền Free, Gold và Diamond của website độc lập với thuê bao Locket. Máy chủ kiểm tra hạng và thời hạn của tài khoản. Quản trị viên có thể cấp hạng hoặc phát mã quà tặng.
 
@@ -80,7 +80,7 @@ Feed và lưới Hồ sơ hiển thị theo đợt 18 khoảnh khắc. `Intersec
 
 | Vị trí trong Luma | Nội dung đã tích hợp | Mức xác minh |
 |---|---|---|
-| **Camera** | Camera/ảnh từ máy, photobooth, chỉnh ảnh, tải JPEG và gửi cho người nhận đã chọn | Luồng nhập/chỉnh/tải ảnh đã được kiểm tra local trước đó. Camera/photobooth đầy đủ và đăng ảnh thật cần kiểm tra tiếp |
+| **Camera** | Camera, ảnh từ máy, Photobooth (PTB), chỉnh ảnh, lưu PNG và gửi ảnh | Đã thử trên Chrome với camera giả và ảnh mẫu. Huỷ chụp lại một ô giữ nguyên ảnh ghép. Bắt đầu lại xoá cả ảnh đang chờ. Chưa thử camera phần cứng hoặc đăng ảnh thật |
 | **Studio ảnh** trong trang Camera | Crop vuông, phóng to/dịch khung, xoay/lật, sáng/tương phản/bão hòa, tám preset, khung, chữ và emoji | Có mã và kiểm thử xử lý local. Chưa nghiệm thu đầy đủ trên các thiết bị |
 | **Feed → Mới nhất** | Feed của tài khoản Locket | Đã xem được dữ liệu tài khoản thật |
 | **Feed → Lịch sử** | Firestore database `locket`, phân trang thật, lọc người đăng, tìm chú thích trong phần đã tải, xuất JSON phần đã tải | Có adapter, UI và test mock/HTTP. Chưa xác minh dữ liệu lịch sử thật |
@@ -91,7 +91,7 @@ Feed và lưới Hồ sơ hiển thị theo đợt 18 khoảnh khắc. `Intersec
 | **Rollcall** | Chọn năm/tuần và đọc bài Rollcall | Có adapter, UI và test. Chưa xác minh response của tài khoản thật |
 | **Hồ sơ** | Tên/username/avatar thật từ phiên và API, bài đăng của chính tài khoản từ lịch sử, chỉnh tên/họ/ngày sinh qua `changeProfileInfo` và đọc lại để xác nhận | Adapter và mock đã kiểm tra. Chưa xác minh sửa hồ sơ thật. Có luồng đổi avatar, chưa hỗ trợ đổi username. Tab Đã lưu giải thích rõ chưa hỗ trợ |
 | **Thông báo** | Tổng hợp lời mời và hội thoại, hỗ trợ lọc và chấp nhận lời mời | Chưa có giao thức inbox Locket được xác minh. Không tạo thông báo hoặc số đếm giả |
-| **Cài đặt** | Theme sáng/tối/hệ thống, màu nhấn, chuyển động, xuất/nhập/đặt lại cài đặt, PWA/cập nhật giao diện | Có mã và kiểm thử schema/cache. Chưa nghiệm thu cài PWA trên mọi thiết bị |
+| **Cài đặt** | Giao diện Obsidian & Gold, chuyển động, xuất/nhập/đặt lại cài đặt, PWA/cập nhật giao diện | Có mã và kiểm thử schema/cache. Chưa nghiệm thu cài PWA trên mọi thiết bị |
 
 Trên màn hình nhỏ, năm tab chính luôn sẵn có và các công cụ phụ nằm trong menu mở rộng. `capabilities` từ `/api/status` cho biết đường mã được triển khai. `notifications: false` biểu thị inbox chưa hỗ trợ. `liveVerified: false` là trạng thái thận trọng chung của tích hợp mở rộng, không phủ nhận kết quả đăng nhập email/bạn bè/feed mà người dùng đã xác nhận.
 

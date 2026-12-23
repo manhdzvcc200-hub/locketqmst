@@ -209,7 +209,6 @@ body .social-reaction-dialog {
   border:1px solid rgba(245,197,66,.28);
   color:#fff;
 
-
 }
 body .social-friend-tools { border-radius:26px; box-shadow:0 16px 44px rgba(0,0,0,.2); }
 body .social-connect-heading h2,
@@ -264,57 +263,14 @@ body .social-button.primary:hover:not(:disabled) { background:linear-gradient(13
 
 /* The chat uses all available space beside the application navigation. */
 body[data-page="chat"] #chat-root { width:100%; min-width:0; }
-body[data-page="chat"] #chat-root .social-chat-layout {
-  grid-template-columns:320px minmax(0,1fr);
-  width:100%;
-  height:calc(100dvh - 214px);
-  min-height:440px;
-  margin:0;
-  border:1px solid rgba(245,197,66,.32);
-  border-radius:24px;
-  background:linear-gradient(180deg,rgba(32,29,23,.9),rgba(20,19,15,.96));
-  box-shadow:0 18px 48px rgba(0,0,0,.24);
-
-
-}
-body[data-page="chat"] .social-chat-sidebar {
-  background:rgba(22,21,17,.62);
-  border-right:1px solid rgba(245,197,66,.18);
-}
-body[data-page="chat"] .social-chat-sidebar-heading h2,
-body[data-page="chat"] .social-thread-person h2,
-body[data-page="chat"] .social-conversation-copy strong { color:#fff; }
-body[data-page="chat"] .social-chat-sidebar-heading .icon { color:#fde047; }
-body[data-page="chat"] .social-new-chat { border-bottom-color:rgba(255,255,255,.08); }
-body[data-page="chat"] .social-new-chat > span,
-body[data-page="chat"] .social-thread-person small,
-body[data-page="chat"] .social-composer-label { color:#d6d3d1; }
-body[data-page="chat"] .social-new-chat select { background:rgba(0,0,0,.42); border-color:rgba(245,197,66,.25); color:#fff; }
-body[data-page="chat"] .social-new-chat option { background:#1c1a15; color:#fff; }
-body[data-page="chat"] .social-conversation { border-radius:16px; color:#fff; }
-body[data-page="chat"] .social-conversation:hover:not(:disabled) { background:rgba(255,255,255,.045); }
-body[data-page="chat"] .social-conversation.selected {
-  border:1px solid rgba(245,197,66,.38);
-  background:linear-gradient(90deg,rgba(245,197,66,.2),rgba(245,197,66,.06));
-}
-body[data-page="chat"] .social-conversation-copy small,
-body[data-page="chat"] .social-conversation-meta time,
-body[data-page="chat"] .social-message time,
-body[data-page="chat"] .social-chat-note { color:#9ca3af; }
-body[data-page="chat"] .social-unread { background:linear-gradient(135deg,#fde047,#f59e0b); color:#1c1917; box-shadow:0 0 14px rgba(245,197,66,.2); }
-body[data-page="chat"] .social-thread { background:rgba(17,16,13,.3); }
-body[data-page="chat"] .social-thread-heading { background:rgba(255,255,255,.025); border-bottom-color:rgba(255,255,255,.08); }
-body[data-page="chat"] .social-message-list {
-  background:radial-gradient(ellipse at 50% 0,rgba(245,197,66,.04),transparent 64%);
-  scrollbar-width:none;
-}
-body[data-page="chat"] .social-message-bubble { background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.1); color:#fff; }
-body[data-page="chat"] .social-message.mine .social-message-bubble { background:rgba(245,197,66,.17); border-color:rgba(245,197,66,.3); }
-body[data-page="chat"] .social-message-reply { border-left-color:#f5c542; color:#d6d3d1; }
-body[data-page="chat"] .social-message-reactions { background:#211e17; border-color:rgba(245,197,66,.24); }
-body[data-page="chat"] .social-composer { background:rgba(17,16,13,.48); border-top-color:rgba(255,255,255,.08); }
-body[data-page="chat"] .social-reply-context { background:rgba(245,197,66,.12); border-color:rgba(245,197,66,.22); color:#fde047; }
-body[data-page="chat"] .social-older { background:rgba(255,255,255,.04); border-color:rgba(245,197,66,.22); color:#d6d3d1; }
+body[data-page="chat"] #chat-root .social-chat-layout { width:100%; margin:0; }
+body[data-page="chat"] .social-chat-sidebar-heading .icon { color:var(--gold-solid); }
+body[data-page="chat"] .social-new-chat { border-bottom-color:var(--border-subtle); }
+body[data-page="chat"] .social-new-chat option { background:var(--bg-elevated); color:var(--text-primary); }
+body[data-page="chat"] .social-unread { background:var(--gold-gradient); color:var(--text-on-gold); box-shadow:none; }
+body[data-page="chat"] .social-message-reactions { background:var(--bg-elevated); border-color:var(--border-subtle); }
+body[data-page="chat"] .social-reply-context { background:var(--gold-wash); border-color:var(--border-gold); color:var(--gold-text); }
+body[data-page="chat"] .social-older { background:var(--surface-input); border-color:var(--border-subtle); color:var(--text-secondary); }
 body[data-page="chat"] .social-thread > .social-empty { width:100%; max-width:470px; }
 body[data-page="chat"] .social-thread > .social-empty h3 { color:#fff; font-size:clamp(22px,2vw,30px); }
 body[data-page="chat"] .social-thread > .social-empty p { color:#d6d3d1; }
@@ -341,43 +297,6 @@ body .social-reaction-option:hover:not(:disabled) { background:rgba(245,197,66,.
 }
 
 /* Keep social controls, conversations and dialogs on the shared light palette. */
-:root[data-luma-theme="light"] body :is(.social-friend-tools,.social-rollcall-controls,.social-rollcall-card,.social-activity-dialog,.social-reaction-dialog,.social-friend-panel>.social-person-row) {
-  background:var(--paper); border-color:var(--line); color:var(--ink); box-shadow:var(--shadow);
-}
-:root[data-luma-theme="light"] body :is(.social-connect-heading h2,.social-friends-heading h2,.social-person-copy strong,.social-empty h3,.social-activity-heading h2,.social-reaction-heading h2) { color:var(--ink); }
-:root[data-luma-theme="light"] body :is(.social-connect-heading p,.social-help,.social-notice,.social-person-copy small,.social-empty p,.social-local-filter>span,.social-search-form>label) { color:var(--muted); }
-:root[data-luma-theme="light"] body .social-notice.error { color:var(--error); }
-:root[data-luma-theme="light"] body :is(.social-connect-heading>.icon,.social-avatar,.social-tab-count,.social-friend-count) { background:var(--pale-yellow); border-color:var(--line); color:var(--ink); }
-:root[data-luma-theme="light"] body .social-tabs { background:var(--paper); border-color:var(--line); }
-:root[data-luma-theme="light"] body .social-tabs button { color:var(--muted); }
-:root[data-luma-theme="light"] body .social-tabs button:hover { background:var(--surface-2); color:var(--ink); }
-:root[data-luma-theme="light"] body .social-tabs button[aria-selected=true] { background:var(--pale-yellow); color:var(--ink); }
-:root[data-luma-theme="light"] body :is(.social-local-filter input,.social-input-row input,.social-new-chat select,.social-composer textarea,.social-rollcall-controls input) { background:var(--bg-input); border-color:var(--line); color:var(--ink); color-scheme:light; }
-:root[data-luma-theme="light"] body :is(.social-local-filter input,.social-input-row input,.social-composer textarea)::placeholder { color:var(--muted); }
-:root[data-luma-theme="light"] body .social-input-row input[aria-invalid=true] { border-color:var(--error); }
-:root[data-luma-theme="light"] body .social-pending { background:var(--surface-2); color:var(--muted); }
-:root[data-luma-theme="light"] body .social-button.primary { background:var(--gold-gradient); border-color:var(--yellow); color:var(--accent-ink); }
-:root[data-luma-theme="light"] body .social-button.primary:hover:not(:disabled) { background:var(--yellow-hover); border-color:var(--yellow-hover); }
-:root[data-luma-theme="light"] body .social-reaction-option { background:var(--surface-2); border-color:var(--line); color:var(--ink); }
-:root[data-luma-theme="light"] body .social-reaction-option:hover:not(:disabled) { background:var(--pale-yellow); border-color:var(--olive); }
-:root[data-luma-theme="light"] body[data-page="chat"] #chat-root .social-chat-layout { background:var(--paper); border-color:var(--line); color:var(--ink); box-shadow:var(--shadow); }
-:root[data-luma-theme="light"] body[data-page="chat"] :is(.social-chat-sidebar,.social-thread-heading,.social-composer) { background:var(--paper); border-color:var(--line); }
-:root[data-luma-theme="light"] body[data-page="chat"] :is(.social-chat-sidebar-heading h2,.social-thread-person h2,.social-conversation-copy strong,.social-conversation,.social-thread>.social-empty h3) { color:var(--ink); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-chat-sidebar-heading .icon { color:var(--ink); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-new-chat { border-color:var(--line); }
-:root[data-luma-theme="light"] body[data-page="chat"] :is(.social-new-chat>span,.social-thread-person small,.social-composer-label,.social-conversation-copy small,.social-conversation-meta time,.social-message time,.social-chat-note,.social-thread>.social-empty p) { color:var(--muted); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-new-chat select { background:var(--bg-input); border-color:var(--line); color:var(--ink); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-new-chat option { background:var(--paper); color:var(--ink); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-conversation:hover:not(:disabled) { background:var(--surface-2); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-conversation.selected { background:var(--pale-yellow); border-color:var(--line); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-unread { background:var(--gold-gradient); color:var(--accent-ink); box-shadow:none; }
-:root[data-luma-theme="light"] body[data-page="chat"] :is(.social-thread,.social-message-list) { background:var(--bg-app); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-message-bubble { background:var(--paper); border-color:var(--line); color:var(--ink); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-message.mine .social-message-bubble { background:var(--pale-yellow); border-color:var(--line); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-message-reply { border-color:var(--olive); color:var(--muted); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-message-reactions { background:var(--paper); border-color:var(--line); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-reply-context { background:var(--pale-yellow); border-color:var(--line); color:var(--ink); }
-:root[data-luma-theme="light"] body[data-page="chat"] .social-older { background:var(--paper); border-color:var(--line); color:var(--muted); }
 
 /* Real activity summaries and a single scrollable row of reaction choices. */
 :root[data-luma-theme] body .moment>.social-viewer-strip,
@@ -419,7 +338,7 @@ body .social-moment-menu-dialog{box-sizing:border-box;width:min(420px,calc(100% 
 @media(max-width:600px){body .social-moment-menu-dialog{width:calc(100% - 24px);padding:20px}.social-moment-menu-actions button{flex:1}}
 :root[data-luma-theme] body[data-page=feed] .moment .social-quick-reactions,
 :root[data-luma-theme] body .social-rollcall-card .social-quick-reactions{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;flex:1 0 auto;gap:0;max-width:none;margin:0;padding:2px;border:1px solid var(--border-subtle,var(--line));border-radius:24px;background:var(--bg-elevated,var(--surface-2))}
-:root[data-luma-theme="dark"] body[data-page=feed] .moment .social-quick-reply-input{border-color:#2a241c}
+:root[data-luma-theme] body[data-page=feed] .moment .social-quick-reply-input{border-color:#2a241c}
 :root[data-luma-theme] body[data-page=feed] .moment .social-quick-reaction,
 :root[data-luma-theme] body .social-rollcall-card .social-quick-reaction,
 :root[data-luma-theme] body[data-page=feed] .moment .social-reaction-trigger,
@@ -452,3 +371,7 @@ body .social-reaction-dialog .social-extra-reaction{font-size:25px;min-height:48
 :is(.social-viewer-strip,.social-custom-reaction-row input):focus-visible{outline:2px solid var(--gold-text,var(--ink));outline-offset:3px}
 @media(max-width:380px){body .social-reaction-dialog .social-reaction-options{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.social-reaction-flight{display:none;animation:none}}
+@media(prefers-reduced-motion:reduce){
+  :root[data-luma-theme] body[data-page=friends] #page-friends #friend-tools *,
+  :root[data-luma-theme] body[data-page=chat] #page-chat #chat-root * { scroll-behavior:auto!important; transition-duration:.01ms!important; animation-duration:.01ms!important; }
+}

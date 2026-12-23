@@ -15,9 +15,10 @@ export function bundledFrameCatalog(value, kind) {
   const seen = new Set();
   return value.frames.slice(0, 1000).flatMap(item => {
     const imageUrl = assetPath(item?.localImageUrl || item?.imageUrl), name = cleanText(item?.name);
-    if (!imageUrl || !name || seen.has(imageUrl)) return [];
-    seen.add(imageUrl);
-    return [{ id:kind + ':' + imageUrl, name, kind, imageUrl, thumbnailUrl:assetPath(item.thumbnailUrl) || imageUrl,
+    const sourceId = cleanText(item?.id, 120), catalogKey = sourceId ? kind + ':' + sourceId : imageUrl;
+    if (!imageUrl || !name || seen.has(catalogKey)) return [];
+    seen.add(catalogKey);
+    return [{ id:catalogKey, name, kind, imageUrl, thumbnailUrl:assetPath(item.thumbnailUrl) || imageUrl,
       category:cleanText(item.category, 80), photoCount:kind === 'regular' ? 1 : Number(item.photoCount) || item.windows?.length || 0,
       width:Number(item.width) || 0, height:Number(item.height) || 0, fileName:imageUrl.split('/').at(-1) }];
   });

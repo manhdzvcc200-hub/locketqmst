@@ -1,2 +1,20 @@
-.camera-zoom{position:absolute;z-index:4;left:50%;bottom:48px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:min(310px,calc(100% - 32px));padding:4px 8px 4px 14px;border:1px solid #ffffff35;border-radius:999px;background:#161616c9;color:#fff;}
-.camera-zoom label{display:flex;align-items:center;gap:10px;flex:1;min-width:0;font-size:11px;white-space:nowrap}.camera-zoom input{width:100%;min-width:40px;height:44px;padding:0;accent-color:#ffd329;cursor:pointer}.camera-zoom output{min-width:32px;text-align:center;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}.camera-zoom button{flex-shrink:0;min-width:44px;min-height:44px;padding:6px;border:1px solid #ffffff35;border-radius:50%;background:#ffffff10;color:#fff;font:inherit;font-size:12px;cursor:pointer}.camera-zoom button:hover:not(:disabled){background:#ffffff29}.camera-zoom button:disabled,.camera-zoom input:disabled{opacity:.5;cursor:default}.camera-zoom :focus-visible{outline:2px solid #ffd329;outline-offset:3px}.camera-zoom[hidden]{display:none}
+/* The viewfinder owns the live zoom control. Leave the countdown unobstructed. */
+#viewfinder .camera-zoom {
+  position:absolute; inset:auto 0 16px; z-index:6; display:flex; align-items:center; gap:8px;
+  width:min(310px,calc(100% - 32px)); margin-inline:auto; padding:3px 4px 3px 14px;
+  border:1px solid rgba(255,255,255,.18); border-radius:999px;
+  background:rgba(9,9,11,.82); color:var(--text-primary);
+}
+#viewfinder .camera-zoom label { display:flex; align-items:center; gap:8px; flex:1; min-width:0; font-size:12px; white-space:nowrap }
+#viewfinder .camera-zoom input {
+  flex:1; min-width:44px; width:100%; height:44px; margin:0; padding:0;
+  border:0; background:transparent; accent-color:var(--gold-solid); cursor:pointer;
+}
+#viewfinder .camera-zoom output { min-width:34px; text-align:center; font-size:12px; font-weight:700; font-variant-numeric:tabular-nums }
+#viewfinder .camera-zoom button {
+  flex:none; width:44px; height:44px; padding:0; border:1px solid var(--border-gold); border-radius:50%;
+  background:var(--surface-input); color:var(--gold-text); font-size:13px; font-weight:650; cursor:pointer;
+}
+#viewfinder .camera-zoom button:hover:enabled { color:var(--text-on-gold); background:var(--gold-solid) }
+#viewfinder .camera-zoom :focus-visible { outline:2px solid var(--gold-text); outline-offset:1px }
+#viewfinder .camera-zoom[hidden], #viewfinder[data-capture-counting=true] .camera-zoom { display:none }

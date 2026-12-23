@@ -6,6 +6,9 @@ import WebKit
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private static let home = URL(string: "https://locketqmst.vercel.app/#feed")!
     private static let maxDownloadSize = 128 * 1024 * 1024
+    private static let obsidian = UIColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0, alpha: 1)
+    private static let champagneGold = UIColor(red: 232.0 / 255.0, green: 198.0 / 255.0, blue: 112.0 / 255.0, alpha: 1)
+    private static let onChampagneGold = UIColor(red: 20.0 / 255.0, green: 18.0 / 255.0, blue: 12.0 / 255.0, alpha: 1)
     private var webView: WKWebView!
     private let errorPanel = UIStackView()
     private var currentTransfer: Transfer?
@@ -23,7 +26,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0.05, green: 0.04, blue: 0.03, alpha: 1)
+        view.backgroundColor = Self.obsidian
         let content = WKUserContentController()
         content.add(WeakMessageHandler(self), name: "locketNative")
         if let scriptURL = Bundle.main.url(forResource: "native-bridge", withExtension: "js"),
@@ -73,8 +76,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         label.textAlignment = .center
         let retry = UIButton(type: .system)
         retry.setTitle("Thử lại", for: .normal)
-        retry.tintColor = .systemYellow
         retry.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        retry.backgroundColor = Self.champagneGold
+        retry.setTitleColor(Self.onChampagneGold, for: .normal)
+        retry.layer.cornerRadius = 12
+        retry.contentEdgeInsets = UIEdgeInsets(top: 12, left: 24, bottom: 12, right: 24)
+        retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         retry.addTarget(self, action: #selector(retryLoading), for: .touchUpInside)
         errorPanel.addArrangedSubview(label)
         errorPanel.addArrangedSubview(retry)

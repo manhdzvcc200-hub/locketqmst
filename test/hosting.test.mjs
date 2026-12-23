@@ -225,12 +225,14 @@ test('the Vercel handler retains one app and routes API paths including the fram
   assert.match(second.headers['set-cookie'], /Max-Age=2592000; Secure/, 'active sessions receive a renewed persistent cookie');
   const gallery = await request(app, '/api/index?__luma_path=frame-library', { handler });
   assert.equal(gallery.status, 200);
+  assert.match(gallery.headers['cache-control'], /s-maxage=3600/);
   assert.ok(gallery.data.frames.length > 0);
   const imageUrl = gallery.data.frames[0].imageUrl;
   assert.match(imageUrl, /^\/assets\/optimized\//);
   const legacy = await request(app, '/api/index?__luma_path=frame-library%2Fimage%2Fc05e108f62fe11fb8beb4a3436832d710838db47.png', { handler, method: 'HEAD' });
   assert.equal(legacy.status, 302);
   assert.equal(legacy.headers.location, '/assets/optimized/regular-c05e108f62fe11fb8beb4a3436832d710838db47.webp');
+  assert.match(legacy.headers['cache-control'], /s-maxage=86400/);
 });
 
 test('Vercel login without a socket reaches the auth provider and returns the safe credentials error', async () => {

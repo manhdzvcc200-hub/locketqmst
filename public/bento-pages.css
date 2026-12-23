@@ -28,7 +28,6 @@
 :root[data-luma-theme] body #friends-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 :root[data-luma-theme] body #friends-content .friend-card{border:1px solid var(--border-subtle);border-radius:16px;background:var(--bg-surface);box-shadow:none;padding:16px;min-width:0}
 /* A compact inbox remains two columns until the conversation needs the phone width. */
-:root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-layout{grid-template-columns:minmax(175px,35%) minmax(0,1fr);height:min(690px,calc(100dvh - 160px));min-height:490px;border:1px solid var(--border-subtle);background:var(--bg-surface);border-radius:20px;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
 :root[data-luma-theme] body[data-page=chat] :is(.social-chat-sidebar,.social-thread-heading,.social-composer,.social-thread){background:var(--bg-surface);border-color:var(--border-subtle);color:var(--text-primary)}
 :root[data-luma-theme] body[data-page=chat] :is(.social-chat-sidebar-heading h2,.social-thread-person h2,.social-conversation-copy strong,.social-thread>.social-empty h3){color:var(--text-primary)}
 :root[data-luma-theme] body[data-page=chat] :is(.social-new-chat>span,.social-thread-person small,.social-conversation-copy small,.social-conversation-meta time,.social-message time,.social-chat-note,.social-thread>.social-empty p,.social-composer-label){color:var(--text-secondary)}
@@ -96,29 +95,10 @@
 :root[data-luma-theme] body .settings-card{padding:20px;margin:0}
 :root[data-luma-theme] body .settings-card h2{font-size:16px;letter-spacing:-.3px}
 :root[data-luma-theme] body .settings-description{font-size:12px}
-:root[data-luma-theme] body .settings-choices:has(.settings-theme-choice){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:0;border:0}
-:root[data-luma-theme] body .settings-choices:has(.settings-theme-choice)>legend{margin-bottom:12px;color:var(--text-secondary);font-size:12px}
-:root[data-luma-theme] body .settings-theme-choice{position:relative;display:block;min-width:0;margin:0;padding:0;overflow:hidden;border:1px solid var(--border-subtle);border-radius:14px;background:var(--bg-elevated);cursor:pointer}
-:root[data-luma-theme] body .settings-theme-choice:has(input:checked){border:2px solid var(--gold-accent)}
-:root[data-luma-theme] body .settings-theme-choice input{position:absolute;width:1px;height:1px;opacity:0;inset:12px auto auto 12px;pointer-events:none;margin:0}
-:root[data-luma-theme] body .settings-theme-choice:has(input:focus-visible){outline:3px solid var(--gold-accent);outline-offset:3px}
-:root[data-luma-theme] body .settings-theme-choice .settings-choice-content{display:block;padding:0;text-align:center;min-width:0}
-:root[data-luma-theme] body .settings-theme-choice strong{display:block;color:var(--text-primary);padding:10px 4px 3px;font-size:12px}
-:root[data-luma-theme] body .settings-theme-choice small{display:block;color:var(--text-secondary);padding:0 5px 10px;font-size:10px}
-:root[data-luma-theme] body .settings-theme-preview{display:grid;place-items:end center;height:105px;padding:13px 10px 0;background:#F6F3EE;overflow:hidden}
-:root[data-luma-theme] body .settings-theme-preview.dark{background:#0E0D0B}
-:root[data-luma-theme] body .settings-theme-preview.system{background:linear-gradient(90deg,#F6F3EE 50%,#0E0D0B 50%)}
-:root[data-luma-theme] body .settings-preview-window{position:relative;display:block;width:100%;height:86px;background:#FCFBF8;border:1px solid #E6E0D6;border-radius:10px 10px 0 0;padding:12px 8px}
-:root[data-luma-theme] body .dark .settings-preview-window{background:#161411;border-color:#393326}
-:root[data-luma-theme] body .system .settings-preview-window{background:linear-gradient(90deg,#FCFBF8 50%,#161411 50%)}
-:root[data-luma-theme] body .settings-preview-window i{display:block;width:15px;height:15px;background:#EAB308;border-radius:50%}
-:root[data-luma-theme] body .settings-preview-window b{display:block;height:6px;position:absolute;top:16px;left:30px;right:12px;background:#C7B995;border-radius:4px;opacity:.5}
-:root[data-luma-theme] body .settings-preview-window em{display:block;height:34px;margin-top:10px;border-radius:5px;background:#D8C485;opacity:.4}
 :root[data-luma-theme] body .settings-utilities{padding:0;overflow:hidden}
 :root[data-luma-theme] body .settings-utilities>summary{padding:18px 20px;cursor:pointer;font-size:14px;font-weight:650;min-height:44px}
 :root[data-luma-theme] body .settings-utilities>.settings-card{border:0;border-top:1px solid var(--border-subtle);border-radius:0}
 :root[data-luma-theme] body :is(.account-filter-pill,.social-send-photo,.account-notification-open):focus-visible{outline:3px solid var(--gold-accent);outline-offset:3px}
-@media(min-width:1550px){:root[data-luma-theme] body .account-post-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:600px){
   :root[data-luma-theme] body #friends-content{gap:10px}
   :root[data-luma-theme] body #friends-content .friend-card{padding:12px}
@@ -127,9 +107,7 @@
   :root[data-luma-theme] body .social-connect-heading{padding:17px 16px 12px}
   :root[data-luma-theme] body .social-friend-panel{padding:16px;min-height:115px}
   :root[data-luma-theme] body .social-friend-panel .social-button{padding:9px 10px}
-  :root[data-luma-theme] body[data-page=chat] #chat-root .social-chat-layout{display:block;min-height:480px;height:auto}
   :root[data-luma-theme] body[data-page=chat] .social-chat-sidebar{min-height:480px}
-  :root[data-luma-theme] body[data-page=chat] .social-thread{height:calc(100dvh - 230px);min-height:400px}
   :root[data-luma-theme] body .account-profile-main{padding:20px;gap:13px}
   :root[data-luma-theme] body .account-avatar.large{width:72px;height:72px}
   :root[data-luma-theme] body .account-profile-identity h2{font-size:21px}
@@ -145,10 +123,6 @@
   :root[data-luma-theme] body .account-notification-filters{gap:6px}
   :root[data-luma-theme] body .account-filter-pill{padding:8px 13px}
   :root[data-luma-theme] body .settings-card{padding:17px}
-  :root[data-luma-theme] body .settings-theme-preview{height:88px;padding:10px 8px 0}
-  :root[data-luma-theme] body .settings-preview-window{height:72px}
-  :root[data-luma-theme] body .settings-theme-choice strong{font-size:11px}
-  :root[data-luma-theme] body .settings-theme-choice small{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){:root[data-luma-theme] body :is(.account-button,.social-button,.account-post-media>img){transition:none}}
 /* Quick reactions and a reply field stay immediately below each photo. */
@@ -171,7 +145,7 @@
 @media(max-width:600px){:root[data-luma-theme] body[data-page=feed] .social-quick-reply-input{font-size:16px}:root[data-luma-theme] body[data-page=feed] .social-quick-reactions{gap:0;padding:2px}}
 /* Keep the caption anchored to its photo while reactions stay in normal flow. */
 :root[data-luma-theme] body[data-page=feed] .moment{border-radius:24px}
-:root[data-luma-theme="dark"] body[data-page=feed] .moment{border-color:#2a241c;background:#14110e}
+:root[data-luma-theme] body[data-page=feed] .moment{border-color:#2a241c;background:#14110e}
 :root[data-luma-theme] body[data-page=feed] .moment-media-wrap{position:relative;isolation:isolate;width:calc(100% - 24px);margin:0 12px;overflow:hidden;border-radius:24px;background:var(--bg-elevated)}
 :root[data-luma-theme] body[data-page=feed] .moment-media-wrap[role=button]{cursor:pointer;touch-action:manipulation}
 :root[data-luma-theme] body[data-page=feed] .moment-media-wrap[role=button]:focus-visible{outline:3px solid var(--gold-accent);outline-offset:3px}
@@ -214,22 +188,14 @@
 :root[data-luma-theme] body .social-new-chat select{appearance:none;-webkit-appearance:none;padding:12px 40px 12px 14px;background-color:var(--bg-elevated);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239C9488' stroke-width='1.6'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");background-position:right 12px center;background-repeat:no-repeat;background-size:18px;min-height:46px;line-height:1.4}
 :root[data-luma-theme] body .friend-stories{align-items:flex-start;height:auto;min-height:0;flex:0 0 auto}
 :root[data-luma-theme] body .friend-story{height:82px;min-height:82px;max-height:82px}
-@media(max-width:800px){
-  :root[data-luma-theme] body .navigation>.primary-nav{order:0;grid-row:1}
-  :root[data-luma-theme] body .navigation>[data-page="feed"]{grid-column:1}
-  :root[data-luma-theme] body .navigation>[data-page="friends"]{grid-column:2}
-  :root[data-luma-theme] body .navigation>[data-page="camera"]{grid-column:3}
-  :root[data-luma-theme] body .navigation>[data-page="notifications"]{grid-column:4}
-  :root[data-luma-theme] body .navigation>[data-page="profile"]{grid-column:5}
-}
 
 :root[data-luma-theme] body :is(.social-person-row,.social-rollcall-card){background:var(--bg-list-surface)}
 
 :root[data-luma-theme] body[data-page=feed] .social-quick-reply-message{flex-basis:100%;grid-column:1/-1;margin:0;padding:9px 12px;border-radius:12px;background:var(--gold-wash);color:var(--text-primary);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 
 /* Keep long lists on a single opaque-looking surface during scrolling. */
-:root[data-luma-theme="dark"] body[data-page=feed] .moment,
-:root[data-luma-theme="dark"] body #friends-content .friend-card,
-:root[data-luma-theme="dark"] body :is(.account-post,.account-notification,.daily-moment,.daily-job){
+:root[data-luma-theme] body[data-page=feed] .moment,
+:root[data-luma-theme] body #friends-content .friend-card,
+:root[data-luma-theme] body :is(.account-post,.account-notification,.daily-moment,.daily-job){
   background-color:rgb(22 20 17 / 95%);
 }

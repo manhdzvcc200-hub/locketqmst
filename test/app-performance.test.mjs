@@ -73,9 +73,11 @@ function harness() {
   vm.runInContext(`${rendering}\nthis.booth = { renderBoothThemes, renderBoothReview, updatePhotoboothPreview, scheduleBoothLabelPreview, flushBoothPreview };`, context);
   const workspaceRoot = { createElement: context.document.createElement,
     querySelector: selector => elements.get(selector), querySelectorAll: () => [] };
+  elements.set('#booth-reset', new Element('button'));
   context.boothWorkspace = mountBoothWorkspace({ root: workspaceRoot, state, studio,
     getShotCount: () => context.selectedBoothAsset?.windows.length || 4, getRevision: () => 1,
     requireAuthenticated: () => true, complete: () => context.booth.updatePhotoboothPreview(),
+    clearPendingImport: context.clearPendingImport, loadFrame: async file => file,
     resetPreview() {}, setProcessing() {}, setLayout() {}, setPreset() {}, auto() {}, message() {},
   });
   const clearImport = source.split('\n').find(line => line.startsWith("$('#clear-booth-import').addEventListener"));
@@ -171,6 +173,25 @@ test('a pending replacement import preserves existing slots and never encodes pe
   assert.equal(h.elements.get('#booth-review').hidden, false);
   assert.equal(h.elements.get('#booth-cells').children.length, 4);
   assert.equal(h.events.encoded.length, 4, 'cancel keeps cached previews from the existing completed set');
+});
+
+test('reset discards the pending replacement so the next three photos stay a partial set', async () => {
+  const { context, state, elements } = harness();
+  state.page = 'camera'; state.boothFrames = rawFrames(); state.original = {};
+  context.cameraRequestVersion = 1;
+  const importer = source.slice(source.indexOf('async function importBoothPhotos('), source.indexOf('function syncCaption('));
+  vm.runInContext(importer, context);
+  await context.importBoothPhotos([{ name: 'discard.jpg', size: 10 }]);
+  assert.equal(context.boothPendingFiles.length, 1);
+  assert.equal(elements.get('#clear-booth-import').hidden, false);
+  elements.get('#booth-reset').listeners.click();
+  assert.equal(context.boothPendingFiles.length, 0);
+  assert.equal(elements.get('#clear-booth-import').hidden, true);
+  assert.equal(state.boothFrames.length, 0);
+  const next = rawFrames(3);
+  await context.importBoothPhotos(next);
+  assert.deepEqual(state.boothFrames, next);
+  assert.equal(state.original, null);
 });
 
 test('rapid label edits defer compose and actual download/publish handlers flush the latest label', async () => {

@@ -47,11 +47,9 @@ body .moment-meta .gold-name-badge,body .friend-card .gold-name-badge{display:in
 :root[data-luma-theme] body .membership-badge-md{width:19px;height:19px;min-width:19px;margin-inline-start:0}
 :root[data-luma-theme] body .membership-gold{color:#e8bd39;filter:drop-shadow(0 0 4px #f5cf5526)}
 :root[data-luma-theme] body .membership-diamond{color:#9ee9ff;filter:drop-shadow(0 0 4px #74d8ff66)}
-:root[data-luma-theme=light] body .membership-diamond{color:#3c8eac;filter:drop-shadow(0 0 3px #87c4ff55)}
 :root[data-luma-theme] body .membership-label{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--border-gold);background:var(--bg-elevated);color:var(--gold-text,var(--text-primary));border-radius:999px;padding:5px 10px;font-size:11px;font-weight:700;line-height:1.5}
 :root[data-luma-theme] body .membership-label[hidden]{display:none}
 :root[data-luma-theme] body .membership-label[data-membership-tier=diamond]{border-color:#75cce66b;background:linear-gradient(120deg,#7dd3fc12,#a5b4fc15);color:#b4edff;box-shadow:0 0 14px #7dd3fc0d}
-:root[data-luma-theme=light] body .membership-label[data-membership-tier=diamond]{border-color:#467c9c80;background:linear-gradient(120deg,#d8f4fc,#e4e8ff);color:#2c5577}
 :root[data-luma-theme] body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar.has-gold-badge[data-membership-tier=gold]{border:2px solid #dfad25;box-shadow:0 0 0 2px var(--bg-surface,var(--paper)),0 0 12px #dfad251a}
 :root[data-luma-theme] body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar.has-diamond-badge{border:2px solid #93d8ef;box-shadow:0 0 0 2px var(--bg-surface,var(--paper)),0 0 13px #82d9ff38}
 :root[data-luma-theme] body .gold-avatar.has-diamond-badge[data-membership-tier=diamond]:after{background:#a2e7fa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23234668' d='m6 3-5 7 11 12L23 10l-5-7Zm-2 7 3-4 3 4Zm9 8 2-6h5Zm-6-6 3 6-6-6Zm5-4L9 5h6Zm-1 4h2l-1 6Zm3-2 3-4 3 4Z'/%3E%3C/svg%3E") center/12px 12px no-repeat;box-shadow:0 0 7px #82d9ff55}

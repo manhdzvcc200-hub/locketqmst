@@ -1,0 +1,699 @@
+/* LocketQMST · Obsidian & Gold. Theme values never select a different layout. */
+:root, :root[data-luma-theme][data-luma-accent], :root[data-luma-theme]{
+  --ds-bg:#09090B;
+  --ds-surface:rgba(24,24,27,.78);
+  --ds-surface-solid:#121215;
+  --ds-border:rgba(255,255,255,.08);
+  --ds-border-strong:rgba(212,175,55,.30);
+  --ds-gold:#D4AF37;
+  --ds-gold-hover:#F5D061;
+  --ds-gold-soft:rgba(212,175,55,.12);
+  --ds-gold-soft-2:rgba(212,175,55,.15);
+  --ds-ink:#111113;
+  --ds-text:#FAFAFA;
+  --ds-muted:#A1A1AA;
+  --ds-muted-subtle:#71717A;
+  --surface-glass:var(--ds-surface);
+  --surface-input:rgba(255,255,255,.05);
+  --surface-camera:#0E0E11;
+  --gold-solid:var(--ds-gold);
+  --text-on-gold:var(--ds-ink);
+  --ds-radius-lg:24px;
+  --ds-radius-md:16px;
+  --ds-radius-sm:12px;
+  --ds-shadow:0 8px 24px rgba(0,0,0,.12);
+  color-scheme:dark;
+  background:var(--ds-bg);
+  --bg:var(--ds-bg);
+  --error:#fda4af;
+  --bg-main:var(--ds-bg);
+  --bg-surface:var(--ds-surface);
+  --bg-list-surface:var(--ds-surface);
+  --bg-elevated:var(--ds-surface-solid);
+  --bg-pill:var(--surface-input);
+  --border-subtle:var(--ds-border);
+  --border-gold:var(--ds-border-strong);
+  --text-primary:var(--ds-text);
+  --text-secondary:var(--ds-muted);
+  --gold-accent:var(--ds-gold);
+  --gold-gradient:linear-gradient(135deg,#F5D061 0%,#D4AF37 55%,#B8860B 100%);
+  --gold-text:#F5D061;
+  --gold-wash:var(--ds-gold-soft);
+  --accent-ink:var(--ds-ink);
+  --yellow:var(--ds-gold);
+  --yellow-hover:var(--ds-gold-hover);
+  --pale-yellow:var(--ds-gold-soft);
+  --olive:var(--ds-gold);
+  --line:var(--ds-border);
+  --paper:var(--ds-surface);
+  --ink:var(--ds-text);
+  --muted:var(--ds-muted);
+  --text-muted:var(--ds-muted-subtle);
+  --radius:var(--ds-radius-lg);
+  --surface-2:var(--bg-elevated); --surface-3:var(--surface-input); --subtle:var(--text-secondary);
+  --glass:var(--surface-glass); --glass-rise:var(--bg-elevated); --glass-line:var(--border-subtle); --glass-shadow:none;
+  --gold-sheen:var(--gold-gradient); --warm-glow:transparent; --shell-shadow:none; --shadow:var(--ds-shadow); --bg-card:var(--bg-elevated);
+  --premium-canvas:var(--ds-bg);
+  --premium-surface:var(--surface-glass);
+  --premium-rim:none;
+  --ds-card:var(--surface-glass);
+  --ds-control:var(--surface-input);
+  --ds-control-hover:rgba(255,255,255,.09);
+  --ds-card-hover:rgba(255,255,255,.055);
+}
+body[data-page], :root[data-luma-theme] body { background:var(--bg-main); color:var(--text-primary) }
+/* Shared content width */
+:root[data-luma-theme] body[data-page] .main-area{
+  padding:24px;
+}
+:root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings){
+  width:100%;
+  max-width:1024px;
+  margin-inline:auto;
+  padding:0;
+}
+
+/* Sidebar */
+:root[data-luma-theme] body .sidebar{
+  border:1px solid var(--ds-border);
+  border-radius:var(--ds-radius-lg);
+  background:var(--ds-surface);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+:root[data-luma-theme] body[data-page] .sidebar .sidebar-create.button,
+:root[data-luma-theme] body[data-page] .sidebar .sidebar-create.button.primary:not(:disabled){
+  border-radius:999px;
+  background:var(--ds-gold);
+  color:var(--ds-ink);
+  font-weight:600;
+  box-shadow:none;
+}
+:root[data-luma-theme] body[data-page] .sidebar .sidebar-create.button:hover{background:var(--ds-gold-hover)}
+:root[data-luma-theme] body .navigation>.nav-item{
+  position:relative;
+  border:1px solid transparent;
+  border-radius:var(--ds-radius-md);
+  color:var(--ds-muted);
+  font-weight:500;
+}
+:root[data-luma-theme] body .navigation>.nav-item:hover{
+  background:rgba(255,255,255,.04);
+  color:var(--ds-text);
+}
+:root[data-luma-theme] body[data-page] .sidebar .navigation>.nav-item.active,
+:root[data-luma-theme] body[data-page] .sidebar .navigation>.nav-item.active:not(.camera-nav),
+:root[data-luma-theme] body[data-page] .sidebar .navigation>.nav-item.is-active,
+:root[data-luma-theme] body[data-page] .sidebar .navigation>.nav-item[aria-current="page"]{
+  background:var(--ds-gold-soft-2);
+  border-color:var(--ds-border-strong);
+  color:var(--ds-text);
+}
+/* Topbar: floating pill */
+:root[data-luma-theme] body[data-page] .main-area>.topbar{
+  height:56px;
+  min-height:56px;
+  padding:0 20px;
+  margin:0 0 24px;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:999px;
+  background:var(--surface-glass);
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  box-shadow:none;
+}
+:root[data-luma-theme] body .topbar-path,
+:root[data-luma-theme] body #breadcrumb{
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--ds-gold);
+  opacity:.9;
+}
+:root[data-luma-theme] body .connection-chip{
+  border-radius:999px;
+  border:1px solid var(--ds-border-strong);
+  background:var(--ds-gold-soft);
+  color:var(--ds-gold);
+  font-weight:600;
+}
+
+/* Page header: eyebrow / h1 / subtitle */
+:root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings) > .page-heading,:root[data-luma-theme] body[data-page] #page-friends > #friends-directory > .page-heading{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:16px;
+  margin:0 0 24px;
+  padding:0;
+}
+:root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings) > .page-heading .eyebrow,:root[data-luma-theme] body[data-page] #page-friends > #friends-directory > .page-heading .eyebrow{
+  display:block;
+  margin:0 0 8px;
+  font-size:11px;
+  font-weight:600;
+  letter-spacing:.14em;
+  text-transform:uppercase;
+  color:var(--gold-text);
+}
+:root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings) > .page-heading h1,:root[data-luma-theme] body[data-page] #page-friends > #friends-directory > .page-heading h1{
+  margin:0;
+  font-size:30px;
+  line-height:1.15;
+  font-weight:700;
+  letter-spacing:-.025em;
+  color:var(--ds-text);
+}
+:root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings) > .page-heading .page-intro,:root[data-luma-theme] body[data-page] #page-friends > #friends-directory > .page-heading .page-intro{
+  display:block;
+  margin:8px 0 0;
+  font-size:14px;
+  line-height:1.6;
+  color:var(--ds-muted);
+}
+:root[data-luma-theme] body[data-page] .page-heading :is(.round-button,.icon-button){
+  width:44px;height:44px;min-width:44px;min-height:44px;
+  border-radius:var(--ds-radius-md);
+  border:1px solid var(--ds-border);
+  background:var(--ds-surface);
+  color:var(--ds-gold);
+}
+:root[data-luma-theme] body[data-page] .page-heading :is(.round-button,.icon-button):hover{
+  background:var(--ds-gold-soft);
+  border-color:var(--ds-border-strong);
+}
+
+/* One empty-state card for every page */
+:root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome),:root[data-luma-theme] body[data-page] #page-streak #streak-root .streak-welcome{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  gap:0;
+  width:100%;
+  margin:0;
+  padding:64px 24px;
+  border:1px solid var(--ds-border);
+  border-radius:var(--ds-radius-lg)!important;
+  background:var(--ds-surface);
+  box-shadow:var(--ds-shadow);
+  color:var(--ds-text);
+}
+:root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(svg,.account-empty-symbol,.streak-icon,.social-empty-symbol):first-child{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:64px;height:64px;
+  min-width:64px;
+  margin:0 auto 20px;
+  padding:0;
+  border:1px solid var(--ds-border-strong);
+  border-radius:var(--ds-radius-md);
+  background:var(--ds-gold-soft);
+  color:var(--ds-gold);
+  transform:none;
+}
+:root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(svg,.account-empty-symbol,.streak-icon,.social-empty-symbol):first-child :is(svg,.icon,.account-icon){
+  width:28px;height:28px;
+  stroke-width:1.6;
+}
+:root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(h2,h3){
+  margin:0 0 8px;
+  font-size:24px;
+  line-height:1.25;
+  font-weight:700;
+  letter-spacing:-.02em;
+  color:var(--ds-text);
+}
+:root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > p{
+  max-width:28rem;
+  margin:0 0 24px;
+  font-size:14px;
+  line-height:1.6;
+  color:var(--ds-muted);
+}
+:root[data-luma-theme] body[data-page] :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(button,.button,.account-button,.streak-button,.social-button),:root[data-luma-theme] body[data-page] :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(button,.button,.account-button,.streak-button).secondary,:root[data-luma-theme] body[data-page] :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(button,.button,.account-button,.streak-button).primary{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  width:auto;
+  min-width:160px;
+  min-height:44px;
+  margin:0;
+  padding:10px 24px;
+  border:1px solid transparent;
+  border-radius:var(--ds-radius-sm);
+  background:var(--ds-gold);
+  color:var(--ds-ink);
+  font-size:14px;
+  font-weight:600;
+  line-height:1.4;
+  box-shadow:none;
+  transition:background-color .18s ease,transform .18s ease;
+}
+:root[data-luma-theme] body[data-page] :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(button,.button,.account-button,.streak-button):hover{
+  background:var(--ds-gold-hover);
+  transform:none;
+}
+
+/* Streak: the welcome card fills the shared column like every other page. */
+:root[data-luma-theme] body[data-page] #page-streak #streak-root .streak-welcome{
+  max-width:none;
+  width:100%;
+  justify-self:stretch;
+  padding:64px 24px;
+}
+:root[data-luma-theme] body[data-page] #page-streak #streak-root .streak-welcome > .streak-button,
+:root[data-luma-theme] body[data-page] #page-streak #streak-root .streak-welcome > .streak-button-primary{
+  width:auto;
+  align-self:center;
+  padding:10px 24px;
+  border-radius:var(--ds-radius-sm);
+  background:var(--ds-gold);
+  border-color:transparent;
+  color:var(--ds-ink);
+  font-weight:600;
+  box-shadow:none;
+}
+:root[data-luma-theme] body[data-page] #page-streak #streak-root .streak-welcome > .streak-button:hover{
+  background:var(--ds-gold-hover);
+}
+
+/* Every empty-state card has the same height and no stray sub-headings. */
+:root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome),:root[data-luma-theme] body[data-page] #page-streak #streak-root .streak-welcome{
+  min-height:365px;
+  justify-content:center;
+}
+:root[data-luma-theme] body[data-page="friends"] #page-friends .friends-list-heading{display:none}
+
+/* Settings shows the same page header as the other six pages. */
+:root[data-luma-theme] body[data-page="settings"] #page-settings > .page-heading{
+  position:static;
+  clip-path:none;
+  width:auto;
+  height:auto;
+  overflow:visible;
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:16px;
+  margin:0 0 24px;
+  padding:0;
+}
+
+/* Mobile: single column, same tokens */
+@media(max-width:1023px){
+  :root[data-luma-theme] body[data-page] .main-area{padding:16px}
+  :root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings){
+    max-width:none;
+  }
+  :root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings) > .page-heading,:root[data-luma-theme] body[data-page] #page-friends > #friends-directory > .page-heading{
+    margin:0 0 16px;
+    align-items:center;
+  }
+  :root[data-luma-theme] body[data-page] :is(#page-feed,#page-friends,#page-streak,#page-chat,#page-rollcall,#page-notifications,#page-profile,#page-settings) > .page-heading h1,:root[data-luma-theme] body[data-page] #page-friends > #friends-directory > .page-heading h1{
+    font-size:24px;
+  }
+  :root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome){
+    padding:44px 18px;
+  }
+  :root[data-luma-theme] body :is(.empty-state,.account-empty,.social-empty,.streak-welcome) > :is(h2,h3){font-size:21px}
+}
+
+:root[data-luma-theme] body[data-page] :is(.friends-grid,.feed-grid .moment,.account-profile-card,.account-notifications,.social-chat-layout,.social-friend-tools,.streak-card){
+  border: 1px solid var(--ds-border);
+}
+:root[data-luma-theme] body[data-page] :is(.friends-grid,.feed-grid .moment,.account-profile-card,.account-notifications,.social-chat-layout,.social-friend-tools,.streak-card) :is(input,select,textarea){
+  background: var(--ds-control);
+  border-color: rgba(255,255,255,.10);
+  color: var(--ds-text);
+}
+:root[data-luma-theme] body[data-page] :is(.friends-grid,.feed-grid .moment,.account-profile-card,.account-notifications,.social-chat-layout,.social-friend-tools,.streak-card) :is(input,select,textarea):focus{
+  border-color: var(--ds-border-strong);
+  box-shadow: 0 0 0 3px rgba(232,198,112,.10);
+}
+
+:root[data-luma-theme] body[data-page="chat"] .social-chat-sidebar-heading,
+:root[data-luma-theme] body[data-page="chat"] .social-thread-heading{
+  border-color: var(--ds-border);
+  background: rgba(255,255,255,.025);
+}
+:root[data-luma-theme] body[data-page="chat"] :is(.social-conversation,.social-button,.social-text-button,.social-send-photo,.social-chat-tool){
+  border-color: rgba(255,255,255,.08);
+  background: var(--ds-control);
+  color: var(--ds-text);
+  border-radius: var(--ds-radius-sm);
+}
+:root[data-luma-theme] body[data-page="chat"] :is(.social-conversation,.social-button,.social-text-button,.social-send-photo,.social-chat-tool):hover:not(:disabled){
+  background: var(--ds-control-hover);
+  border-color: var(--ds-border-strong);
+}
+:root[data-luma-theme] body[data-page="chat"] .social-conversation.selected,
+:root[data-luma-theme] body[data-page="chat"] .social-button.primary{
+  background: var(--ds-gold-soft-2);
+  border-color: var(--ds-border-strong);
+  color: var(--ds-text);
+}
+:root[data-luma-theme] body[data-page="chat"] .social-button.primary{
+  background: var(--ds-gold);
+  color: var(--ds-ink);
+  font-weight: 600;
+}
+:root[data-luma-theme] body[data-page="chat"] .social-button.primary:hover:not(:disabled){
+  background: var(--ds-gold-hover);
+}
+:root[data-luma-theme] body #friends-content .friend-skeleton-avatar,:root[data-luma-theme] body #friends-content .friend-skeleton-line{display:block;background:rgba(255,255,255,.08);animation:integrated-skeleton-pulse 1.25s ease-in-out infinite alternate}
+:root[data-luma-theme] body #friends-content .friend-skeleton-avatar{width:46px;height:46px;flex:0 0 46px;border-radius:50%}
+:root[data-luma-theme] body #friends-content .friend-skeleton-copy{display:grid;gap:8px;flex:1}
+:root[data-luma-theme] body #friends-content .friend-skeleton-line{height:9px;border-radius:8px}
+:root[data-luma-theme] body #friends-content .friend-skeleton-name{width:42%;height:11px}
+:root[data-luma-theme] body #friends-content .friend-skeleton-username{width:28%}
+@keyframes integrated-skeleton-pulse{from{opacity:.45}to{opacity:1}}
+
+:root[data-luma-theme] body .account-notification-skeleton-list{display:grid}
+:root[data-luma-theme] body .account-notification-skeleton{display:flex;align-items:center;gap:12px;min-height:68px;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.06)}
+:root[data-luma-theme] body .account-notification-skeleton-avatar,:root[data-luma-theme] body .account-notification-skeleton-copy>*{display:block;background:rgba(255,255,255,.08);animation:integrated-skeleton-pulse 1.25s ease-in-out infinite alternate}
+:root[data-luma-theme] body .account-notification-skeleton-avatar{width:40px;height:40px;flex:0 0 40px;border-radius:50%}
+:root[data-luma-theme] body .account-notification-skeleton-copy{display:grid;flex:1;gap:8px}
+:root[data-luma-theme] body .account-notification-skeleton-copy>*{height:9px;border-radius:8px}
+:root[data-luma-theme] body .account-notification-skeleton-title{width:58%}
+:root[data-luma-theme] body .account-notification-skeleton-detail{width:34%}
+/* Settings remain an iOS-style list; keep the three theme previews intact. */
+:root[data-luma-theme] body[data-page=settings] #settings-root .settings-panel{gap:0}
+:root[data-luma-theme] body[data-page=settings] #settings-root .settings-card{padding:18px 4px;border:0;border-bottom:1px solid rgba(255,255,255,.06);border-radius:0;background:transparent}
+:root[data-luma-theme] body[data-page=settings] #settings-root .settings-card h2{margin-bottom:8px}
+:root[data-luma-theme] body[data-page=settings] #settings-root .settings-utilities{margin-top:10px;border:1px solid rgba(255,255,255,.06);border-radius:14px;background:#121215}
+:root[data-luma-theme] body[data-page=settings] #settings-root .settings-utilities>.settings-card{padding:14px;border:0;background:transparent}
+:root[data-luma-theme] body[data-page=settings] .settings-security-row{min-height:46px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+:root[data-luma-theme] body[data-page=settings] .settings-security-row:last-child{border-bottom:0}
+:root[data-luma-theme] body[data-page=settings] .settings-security-row .icon{color:#A1A1AA}
+:root[data-luma-theme] body[data-page=settings] .membership-submit{min-height:42px;padding:8px 16px;border:0;border-radius:12px;background:linear-gradient(135deg,#D4AF37,#B8860B);color:#111113;box-shadow:none}
+
+/* The zero-shield state must read as unavailable, including its gold CTA. */
+:root[data-luma-theme] body #streak-root .streak-restore:disabled{opacity:.4;border-color:rgba(255,255,255,.06);background:rgba(255,255,255,.08);color:#A1A1AA;box-shadow:none;cursor:not-allowed}
+:root[data-luma-theme] body #streak-root .streak-restore:disabled .streak-icon{color:#A1A1AA;fill:none;filter:none}
+:root[data-luma-theme] body #streak-root .streak-content{padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
+@media(prefers-reduced-motion:reduce){
+  :root[data-luma-theme] body #friends-content .friend-skeleton-line,:root[data-luma-theme] body #friends-content .friend-skeleton-avatar,:root[data-luma-theme] body .account-notification-skeleton-avatar,:root[data-luma-theme] body .account-notification-skeleton-copy>*{animation:none}
+}
+/* The same header is used on every page, including Camera. */
+#main > #app-topbar {
+  display:flex;
+  position:sticky;
+  top:0;
+  z-index:25;
+  box-sizing:border-box;
+  background:var(--surface-glass);
+  border-color:var(--border-subtle);
+  isolation:isolate;
+}
+#app-topbar .topbar-chat-link { position:relative }
+#app-topbar .topbar-message-count:not([hidden]),
+#app-sidebar .navigation .nav-unread:not([hidden]) {
+  display:grid; place-items:center; position:absolute; z-index:2;
+  top:1px; right:2px; min-width:18px; height:18px; padding:0 4px;
+  border:2px solid var(--bg-elevated); border-radius:999px; background:var(--gold-solid);
+  color:var(--text-on-gold); font:750 10px/1 system-ui; font-variant-numeric:tabular-nums;
+}
+#main .page-heading-actions { display:flex; flex:none; align-items:center; gap:5px }
+#main #notifications-refresh-slot { display:flex }
+#main .page-heading :is(.round-button,.icon-button) { color:var(--gold-text); background:var(--surface-input); border:1px solid var(--border-subtle); box-shadow:none }
+#main .page-heading :is(.round-button,.icon-button):hover { background:var(--gold-wash); border-color:var(--border-gold) }
+#main .page-heading :is(.eyebrow,.page-intro) { display:block }
+#main .page-heading .eyebrow { margin:0 0 6px; color:var(--gold-text); line-height:1.35 }
+#main .page-heading .page-intro { margin:6px 0 0; color:var(--text-secondary); line-height:1.45 }
+#main .page-heading h1 { margin:0; color:var(--text-primary); line-height:1.22; text-wrap:balance }
+#main .page-heading > div { min-width:0 }
+#main .page-heading > div:first-child { flex:1 }
+#main :is(.page-heading,.social-tabs,.account-tabs,.account-notification-filters,.account-profile-shortcuts) :is(button,a):focus-visible,
+#app-topbar :is(button,a):focus-visible,
+#app-sidebar .nav-item:focus-visible { outline:2px solid var(--gold-text); outline-offset:1px }
+#main :is(.feed-options,.moment,.streak-card,.account-profile-card,.account-post-section,.account-empty,.social-friend-tools,.account-settings,.settings-utilities) {
+  box-sizing:border-box; min-width:0; color:var(--text-primary); border:1px solid var(--border-subtle);
+  border-radius:20px; background:var(--surface-glass); box-shadow:none;
+}
+#page-feed #feed-content .moment { overflow:hidden; background:var(--surface-glass); border-color:var(--border-subtle); box-shadow:none }
+#page-feed .feed-options > summary { min-height:46px; background:transparent }
+#page-feed .moment-media-wrap { overflow:hidden; border-radius:16px }
+#page-feed .moment-media { border-radius:inherit }
+#page-feed #friend-stories { gap:12px; padding:8px 8px 6px 0; scroll-padding-inline:6px; border:0; background:transparent }
+#page-feed .friend-story { position:relative; flex-shrink:0; min-width:54px; color:var(--text-primary) }
+#page-feed .friend-story > span:last-child { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#page-feed #feed-summary { margin:10px 0 14px; color:var(--text-secondary); font-size:13px }
+
+/* Friends */
+#friends-directory .social-friend-tools { overflow:visible; margin-bottom:22px }
+#friends-directory .social-tabs { display:flex; align-items:center; gap:3px; overflow:auto; padding:4px; background:var(--surface-input); border:1px solid var(--border-subtle) }
+#friends-directory .social-tabs [role="tab"] {
+  display:inline-flex; align-items:center; justify-content:center; flex:1 0 auto;
+  min-height:44px; padding:8px 10px; border:0; font-size:13px; white-space:nowrap;
+  background:transparent; color:var(--text-secondary); box-shadow:none;
+}
+#friends-directory .social-tabs [role="tab"]:is(:hover,:focus-visible) { color:var(--text-primary); background:var(--surface-input) }
+#friends-directory .social-tabs [role="tab"][aria-selected=true] { background:var(--gold-gradient); color:var(--text-on-gold); font-weight:700 }
+#friends-directory .social-tabs .social-tab-count { background:var(--bg-elevated); color:var(--gold-text) }
+#friends-directory .social-friend-panel .social-button.primary { background:var(--gold-gradient); color:var(--text-on-gold); min-height:46px }
+#friends-directory .social-friend-panel .social-button.primary:hover { background:var(--ds-gold-hover) }
+#friends-directory #friends-content {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px;
+  padding:0; overflow:visible; background:transparent; border:0; box-shadow:none;
+}
+#friends-content :is(.empty-state,.data-warning,.social-empty,.sr-only) { grid-column:1/-1 }
+#friends-directory #friends-content .friend-card {
+  width:100%; min-width:0; min-height:142px; padding:18px 8px; margin:0; display:flex;
+  flex-direction:column; justify-content:center; align-items:center; gap:10px;
+  border-radius:18px; border:1px solid var(--border-subtle); background:var(--surface-glass);
+  text-align:center; box-shadow:none; transition:background-color .15s,border-color .15s;
+}
+#friends-directory #friends-content .friend-card::after { content:none }
+#friends-directory #friends-content .friend-card:hover { background:var(--ds-control-hover); border-color:var(--border-gold) }
+#friends-content .friend-card .avatar { width:58px; height:58px; flex:0 0 58px; border-radius:50%; border:1px solid var(--border-subtle) }
+#friends-content .friend-card > span:nth-child(2) { width:100%; min-width:0; text-align:center }
+#friends-content .friend-card :is(strong,small) { display:block; white-space:normal; overflow-wrap:anywhere; line-height:1.35; text-align:center }
+#friends-content .friend-card strong { color:var(--text-primary); font-size:14px }
+#friends-content .friend-card small { color:var(--text-secondary); font-size:12px; margin-top:3px }
+#friends-content .friend-skeleton-copy { justify-items:center; flex:0 }
+#friends-content .friend-skeleton-avatar { border-radius:50% }
+
+/* Account */
+#account-profile-root .account-profile-card { padding:clamp(14px,4vw,24px); overflow:visible; background:var(--surface-glass) }
+#account-profile-root .account-profile-card .account-profile-main {
+  display:flex; flex-direction:column; align-items:center; width:100%; gap:12px;
+  margin:0; padding:0; min-width:0; text-align:center;
+}
+#account-profile-root .account-avatar.large {
+  width:88px; height:88px; margin:0; border:2px solid var(--gold-solid);
+  border-radius:50%; box-shadow:0 0 0 3px var(--bg-elevated),0 0 0 4px var(--border-gold);
+}
+#account-profile-root .account-profile-heading { display:grid; justify-items:center; width:100%; min-width:0; gap:14px; text-align:center }
+#account-profile-root .account-profile-identity { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; max-width:100%; text-align:center }
+#account-profile-root .account-profile-identity h2 { margin:0; color:var(--text-primary); font-size:21px; line-height:1.3; overflow-wrap:anywhere; white-space:normal }
+#account-profile-root .account-username { margin:0; font-size:13px; color:var(--text-secondary) }
+#account-profile-root .account-profile-stats {
+  display:grid; width:min(100%,500px); grid-template-columns:repeat(4,minmax(0,1fr)); margin:0; padding:0; gap:0;
+}
+#account-profile-root .account-profile-stats:not(:has(:nth-child(4))) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#account-profile-root .account-profile-stat {
+  min-width:0; min-height:44px; padding:1px; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:3px;
+  border:0; background:none; border-radius:0; box-shadow:none;
+}
+#account-profile-root .account-profile-stat + .account-profile-stat { border-left:1px solid var(--border-subtle) }
+#account-profile-root .account-profile-stat .account-icon { display:none }
+#account-profile-root .account-profile-stat strong { font-size:15px; font-weight:700; color:var(--text-primary); white-space:nowrap; line-height:1.3 }
+#account-profile-root .account-profile-stat span { font-size:clamp(11px,2.95vw,13px); color:var(--text-secondary); line-height:1.3; text-align:center; letter-spacing:-.18px }
+#account-profile-root .account-profile-actions { display:grid; align-items:stretch; justify-items:stretch; width:min(100%,500px); grid-template-columns:minmax(0,1fr); gap:8px }
+#account-profile-root .account-profile-actions > button.account-button,
+#account-profile-root .account-profile-shortcuts .account-profile-shortcut {
+  box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:6px; min-width:0; min-height:46px; width:100%; max-width:none; justify-self:stretch;
+  margin:0; padding:9px 6px; border:1px solid var(--border-subtle); border-radius:13px; color:var(--text-primary);
+  background:var(--surface-input); box-shadow:none; font:600 13px/1.3 system-ui,sans-serif; text-align:center; white-space:nowrap; text-decoration:none;
+  cursor:pointer; transition:color .15s ease,background-color .15s ease,border-color .15s ease;
+}
+#account-profile-root .account-profile-actions button.account-profile-visits { border-color:var(--border-gold); color:var(--gold-text); background:var(--gold-wash) }
+#account-profile-root .account-profile-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; width:min(100%,500px); padding:0; margin:8px auto 0 }
+#account-profile-root .account-profile-shortcuts .account-icon { flex:0 0 16px; width:16px; height:16px; color:var(--gold-text) }
+#account-profile-root .account-profile-shortcuts .account-profile-shortcut:is(:hover,:focus-visible),
+#account-profile-root .account-profile-actions button:is(:hover,:focus-visible):enabled { color:var(--text-primary); background:var(--ds-control-hover); border-color:var(--border-gold) }
+#account-profile-root .account-gallery-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; align-items:center; margin-bottom:14px }
+#account-profile-root .account-gallery-toolbar .account-month-select { min-height:44px; padding:8px 12px; width:auto; max-width:100%; justify-self:start; background:var(--bg-elevated); color:var(--text-primary); border:1px solid var(--border-subtle); border-radius:12px; font-size:14px }
+#account-profile-root .account-post-section { margin-top:16px; border:0; padding:0; background:transparent }
+#account-profile-root .account-post-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+#account-profile-root .account-post { border:0; border-radius:12px; min-width:0; overflow:hidden }
+#account-profile-root .account-post-copy { display:none }
+#account-profile-root .account-video-badge {
+  top:6px; right:6px; left:auto; width:26px; height:26px; background:rgba(9,9,11,.77); color:var(--text-primary);
+}
+#account-profile-root .account-post .social-moment-menu-trigger {
+  top:auto; bottom:0; right:0; padding:0; border:0; background:none; box-shadow:none; color:var(--text-primary);
+}
+#account-profile-root .account-post .social-moment-menu-trigger .icon {
+  width:28px; height:28px; padding:5px; border-radius:50%; background:rgba(9,9,11,.7);
+}
+#account-profile-root .account-post .social-moment-menu-trigger:is(:focus-visible,:hover) .icon {
+  background:var(--gold-solid); color:var(--text-on-gold);
+}
+#account-profile-root .account-post .social-moment-menu-trigger:focus-visible { outline-offset:-3px }
+#account-profile-root .account-tabs, #notifications-root .account-notification-filters {
+  display:flex; align-items:center; flex-wrap:nowrap; justify-content:flex-start; width:100%; max-width:100%; min-width:0;
+  gap:8px; padding:4px 24px 4px 2px; border:0; border-radius:0; box-shadow:none; background:transparent;
+  overflow-x:auto; overflow-y:hidden; scroll-padding-inline:8px 24px; overscroll-behavior-inline:contain; scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+}
+#account-profile-root .account-tabs .account-tab, #notifications-root .account-notification-filters .account-filter-pill {
+  display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; white-space:nowrap; text-overflow:clip; width:auto;
+  height:auto; min-height:44px; padding:8px 13px; border-radius:999px; border:1px solid var(--border-subtle);
+  background:var(--surface-input); color:var(--text-primary); font-size:13px; box-shadow:none;
+}
+#account-profile-root .account-tabs .account-tab[aria-selected=true],
+#notifications-root .account-notification-filters .account-filter-pill[aria-pressed=true] {
+  background:var(--gold-wash); color:var(--gold-text); border-color:var(--border-gold);
+}
+#notifications-root .account-activity-toolbar { display:block; padding:0; margin:0 0 12px; overflow:visible }
+#page-notifications:has(#notification-filter-toggle[aria-expanded=false]) .account-activity-toolbar { display:none }
+#notifications-root, #notifications-root :is(.account-activity-layout,.account-activity-content,.account-notifications) { min-width:0; padding:0; overflow:visible }
+#notifications-root .account-notifications { display:block; border:0; background:none; box-shadow:none }
+#notifications-root .account-activity-period { margin:20px 0 10px; padding:0 4px; color:var(--text-primary); font-weight:650; font-size:15px; line-height:1.45 }
+#notifications-root .account-activity-period:first-child { margin-top:0 }
+#notifications-root .account-notification {
+  margin:0 0 8px; min-height:68px; padding:12px; overflow:visible; border:1px solid var(--border-subtle);
+  border-radius:16px; background:var(--surface-glass); box-shadow:none;
+}
+#notifications-root .account-notification.unread { padding-left:24px; background:var(--bg-elevated); border-color:var(--border-subtle) }
+#notifications-root .account-notification:is(:hover,:focus-within) { border-color:var(--border-gold); background:var(--ds-control-hover) }
+#notifications-root .account-notification.unread::before { left:9px; width:6px; height:6px; background:var(--gold-solid) }
+
+/* Conversations and streaks */
+#chat-root .social-chat-layout { min-height:0; border:0; padding:0; gap:16px; background:none; box-shadow:none }
+#chat-root .social-chat-sidebar, #chat-root .social-thread { min-width:0; background:var(--surface-glass); border:1px solid var(--border-subtle); border-radius:20px }
+#chat-root .social-thread { container-type:inline-size }
+@container (max-width:410px) {
+  #chat-root .social-composer {
+    display:grid; grid-template-columns:44px 44px 44px minmax(0,1fr); gap:4px;
+    align-items:center; padding:8px 10px;
+  }
+  #chat-root .social-compose-field { grid-column:1/-1 }
+  #chat-root #social-send-message { justify-self:end }
+}
+#chat-root .social-thread-heading, #chat-root .social-composer { position:relative; inset:auto; flex:none; background:var(--bg-elevated); border-color:var(--border-subtle); border-radius:0 }
+#chat-root .social-message-list { min-height:0; overflow-y:auto; overscroll-behavior:contain; background:var(--bg-main); scroll-padding-block:10px }
+#chat-root .social-message .social-message-bubble { background:var(--bg-elevated); color:var(--text-primary); border:1px solid var(--border-subtle); box-shadow:none }
+#chat-root .social-message.mine .social-message-bubble { color:var(--text-on-gold); background:var(--gold-gradient); border:0 }
+#chat-root .social-message.mine .social-message-bubble p { color:inherit }
+#chat-root .social-conversation { min-width:0; border:0; border-bottom:1px solid var(--border-subtle); border-radius:0; background:none; min-height:70px }
+#chat-root .social-conversation:hover { background:var(--surface-input) }
+#chat-root .social-conversation.selected { background:var(--gold-wash) }
+#streak-root .streak-card { background:var(--surface-glass); border-color:var(--border-subtle); border-radius:20px }
+#streak-root .streak-day-today { border-color:var(--gold-solid) }
+#streak-root .streak-day-posted { background:var(--gold-wash); color:var(--gold-text) }
+
+/* A single centered, safe-area aware dock for mobile and installed PWAs. */
+@media (max-width:800px) {
+  html { -webkit-text-size-adjust:100%; scroll-padding-top:calc(76px + env(safe-area-inset-top)); scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom)) }
+  :root[data-luma-theme] body[data-page] { --mobile-nav-space:calc(112px + env(safe-area-inset-bottom)); background:var(--bg-main) }
+  :root[data-luma-theme] body[data-page] .app-shell {
+    box-sizing:border-box; max-width:600px; min-width:0; min-height:100dvh; width:100%; margin:auto;
+    padding:env(safe-area-inset-top) 0 0; background:var(--bg-main);
+  }
+  :root[data-luma-theme] body.mobile-auth .app-shell { display:none }
+  #main.main-area { width:100%; padding:0 clamp(14px,4vw,20px) var(--mobile-nav-space); min-height:0; min-width:0 }
+  #main > #app-topbar {
+    top:env(safe-area-inset-top); height:60px; min-height:60px; margin:0 0 18px; padding:0 4px 0 0; gap:6px;
+    border-width:0 0 1px; border-radius:0; box-shadow:none; background:var(--surface-glass);
+    margin-inline:calc(-1 * clamp(14px,4vw,20px)); padding-inline:clamp(14px,4vw,20px);
+  }
+  #app-topbar .topbar-brand { display:flex; align-items:center; gap:8px; min-width:0; font-size:18px; letter-spacing:-.65px; color:var(--gold-text); white-space:nowrap }
+  #app-topbar .topbar-brand .topbar-logo { width:32px; height:32px; flex:0 0 32px }
+  #app-topbar .topbar-path, #app-topbar .topbar-actions > [data-page=notifications], #app-topbar .connection-chip { display:none }
+  #app-topbar .topbar-actions { display:flex; align-items:center; flex-shrink:0; gap:6px; margin-left:auto }
+  #app-topbar .topbar-actions > .icon-button, #main .page-heading :is(.icon-button,.round-button) { width:44px; height:44px; min-width:44px; min-height:44px; padding:0; border-radius:50% }
+  #main .page .page-heading { position:static; margin:0 0 16px; overflow:visible; gap:8px; align-items:center }
+  #main .page .page-heading h1 { font-size:clamp(23px,6.3vw,27px); letter-spacing:-.65px }
+  #main .page .page-heading .page-intro { font-size:13px; line-height:1.45; text-wrap:balance }
+  #main :is(input,select,textarea) { font-size:16px }
+  #main :is(button,a,summary) { touch-action:manipulation }
+  #app-sidebar.sidebar {
+    position:fixed; inset:auto 0 0; z-index:50; display:flex; flex-flow:row nowrap; justify-content:center; align-items:flex-end;
+    width:auto; min-width:0; max-width:none; height:auto; min-height:0; margin:0; padding:0 12px max(12px,env(safe-area-inset-bottom));
+    border:0; border-radius:0; box-shadow:none; background:none; overflow:visible; pointer-events:none;
+    backdrop-filter:none; -webkit-backdrop-filter:none;
+  }
+  #app-sidebar > :not(.navigation), #app-sidebar .navigation>.secondary-nav { display:none !important }
+  #app-sidebar .navigation {
+    pointer-events:auto; position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:stretch;
+    gap:2px; width:100%; max-width:440px; padding:5px; margin:0; box-sizing:border-box; overflow:visible;
+    border:1px solid var(--border-subtle); border-radius:999px; background:var(--surface-glass);
+    backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); box-shadow:0 8px 30px rgba(0,0,0,.42);
+  }
+  #app-sidebar .navigation > .nav-item.primary-nav {
+    display:flex; position:relative; flex-direction:column; justify-content:center; align-items:center; gap:4px;
+    width:100%; min-width:0; height:54px; min-height:54px; padding:3px 0; margin:0; border:0; border-radius:999px;
+    box-shadow:none; background:none; color:var(--text-secondary); white-space:nowrap; text-align:center;
+    font:600 clamp(10px,2.75vw,12px)/1.2 system-ui,sans-serif; letter-spacing:-.22px;
+    transition:color .15s ease,background-color .15s ease; touch-action:manipulation;
+  }
+  #app-sidebar .navigation .primary-nav > .icon { width:21px; height:21px; flex:0 0 21px; stroke-width:1.8 }
+  #app-sidebar .navigation > .primary-nav:is(:hover,[aria-current=page]) { color:var(--gold-text); background:var(--gold-wash) }
+  #app-sidebar .navigation > .primary-nav:before { content:none }
+  #app-sidebar .navigation > .primary-nav.camera-nav { color:var(--text-primary); background:none }
+  #app-sidebar .navigation > .primary-nav.camera-nav[aria-current=page] { color:var(--gold-text) }
+  #app-sidebar .camera-nav-mark {
+    display:grid; place-items:center; flex:none; width:44px; height:44px; margin:-12px 0 0; border-radius:16px;
+    background:var(--gold-gradient); border:2px solid var(--bg-elevated); color:var(--text-on-gold);
+    box-shadow:0 3px 14px rgba(212,175,55,.23);
+  }
+  #app-sidebar .camera-nav-mark .icon { width:23px; height:23px; color:inherit; stroke-width:1.9 }
+  #app-sidebar .camera-nav-label { display:block }
+  #app-sidebar .navigation .nav-count { display:none }
+  #app-sidebar .navigation .nav-unread:not([hidden]) { top:0; right:calc(50% - 24px) }
+  .toast { bottom:var(--mobile-nav-space) }
+  #main #chat-root .social-chat-layout { grid-template-columns:minmax(0,1fr); display:grid; height:auto; min-height:0; overflow:visible }
+  #chat-root .social-chat-layout:not(.has-selection) .social-thread,
+  #chat-root .social-chat-layout.has-selection .social-chat-sidebar,
+  #main #page-chat:has(.social-chat-layout.has-selection) > .page-heading { display:none }
+  #main #chat-root .social-chat-layout.has-selection .social-thread {
+    display:flex; flex-direction:column; overflow:hidden; min-height:300px; max-height:none;
+    height:calc(100dvh - 78px - var(--mobile-nav-space) - env(safe-area-inset-top));
+  }
+  #chat-root .social-message-list { flex:1 1 0; height:auto; max-height:none }
+  #chat-root .social-chat-sidebar { min-height:0; max-height:none; height:auto; overflow:visible; border:0; background:transparent }
+  #chat-root .social-conversation-list { height:auto; max-height:none; padding:0; overflow:visible }
+  #chat-root .social-chat-sidebar-heading, #chat-root .social-conversation-search, #chat-root .social-new-chat { padding-inline:0; background:transparent }
+  #chat-root .social-chat-sidebar-heading { display:none }
+  #chat-root .social-composer { padding:10px }
+  #chat-root .social-message-list { scroll-padding-bottom:16px }
+  #main #page-chat .social-chat-back { display:grid; place-items:center; min-width:44px; min-height:44px }
+  #main #page-chat:has(.social-chat-layout.has-selection) { flex:none; height:auto; min-height:0 }
+  #main:has(#page-chat.active .social-chat-layout.has-selection) { display:block; height:auto; min-height:0; padding-bottom:var(--mobile-nav-space) }
+  #main #page-friends .social-connect-heading { padding:18px 16px 12px }
+  #main #page-friends .social-tabs { width:calc(100% - 28px); max-width:none; margin:0 14px }
+  #main #page-friends .social-friend-panel { padding:16px }
+  #main #page-friends .social-local-filter input { width:100%; min-height:48px; margin:0; border-color:var(--border-subtle) }
+  #main #page-friends .social-friend-tools { overflow:visible }
+  #main #page-friends .social-input-row { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px }
+  #main #page-friends .social-input-row input { min-width:0; width:100%; height:46px }
+  #main #page-friends .social-input-row .social-button { padding-inline:14px }
+  #main #page-friends .social-input-row .social-button.primary { background:var(--gold-gradient); color:var(--text-on-gold) }
+}
+@media (max-width:400px) {
+  #friends-directory .social-tabs { margin-inline:10px; max-width:calc(100% - 20px) }
+  #friends-directory .social-tabs [role="tab"] { font-size:12px; padding-inline:7px }
+  #account-profile-root .account-profile-shortcuts .account-profile-shortcut { font-size:12px; gap:4px; padding-inline:2px }
+  #account-profile-root .account-profile-stats { grid-template-columns:1.22fr 1fr 1fr .85fr }
+}
+@media (max-width:345px) {
+  #account-profile-root .account-profile-shortcuts .account-profile-shortcut { flex-direction:column; padding:6px 1px }
+}
+@media (min-width:801px) {
+  #main #chat-root .social-chat-layout { display:grid; grid-template-columns:minmax(205px,.8fr) minmax(0,1.35fr); min-height:380px; height:calc(100dvh - 280px) }
+  #main #chat-root .social-chat-layout .social-chat-sidebar, #main #chat-root .social-chat-layout .social-thread { min-height:0; height:100%; max-height:none; overflow:hidden }
+  #chat-root .social-chat-sidebar { display:flex; flex-direction:column }
+  #chat-root .social-conversation-list { min-height:0; max-height:none; overflow:auto }
+  #app-sidebar .navigation .nav-unread:not([hidden]) { position:static; margin-left:auto }
+  #main #page-profile { max-width:800px }
+  #account-profile-root .account-gallery-toolbar { grid-template-columns:minmax(0,1fr) auto }
+  #main #page-friends .social-tabs { margin-inline:18px; width:calc(100% - 36px) }
+  #main #page-friends .social-friend-panel { padding-inline:18px }
+}
+@media (prefers-reduced-motion:reduce) { #app-sidebar .nav-item { transition:none } }

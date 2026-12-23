@@ -40,7 +40,7 @@ const clock = milliseconds => {
 
 /** Website streaks from accessible Locket history and server-confirmed shields. */
 export function mountStreakView({ container = undefined, api = undefined, getSession = undefined, getFriends = () => [], getMoments = () => [], getProtectedDays = () => [], openLogin = undefined,
-  badges, getShield = () => null, restoreShield, navigate = undefined, onChoosePhoto = undefined, onChange = (_snapshot) => {} } = {}) {
+  badges = undefined, getShield = () => null, restoreShield = undefined, navigate = undefined, onChoosePhoto = undefined, onChange = (_snapshot) => {} } = {}) {
   if (!container || typeof api !== 'function' || typeof getSession !== 'function') throw new TypeError('Cần vùng hiển thị, API và phiên Locket cho mục Chuỗi.');
   container.classList.add('streak-view');
   let epoch = 0, accountKey = '', posts = [], historyLoaded = false, feedLoaded = false, busy = false;

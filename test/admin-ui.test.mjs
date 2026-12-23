@@ -67,8 +67,12 @@ test('public HTML uses a short TTL while private routes and downloads keep separ
   assert.deepEqual(rule?.headers, [{ key: 'Cache-Control', value: 'public, max-age=120' }]);
   const iconRule = deployment.headers.find(item => item.source.includes('favicon'));
   const frameRule = deployment.headers.find(item => item.source.includes('regular-'));
-  assert.equal(iconRule?.headers[0]?.value, 'public, max-age=31536000, immutable');
-  assert.equal(frameRule?.headers[0]?.value, 'public, max-age=31536000, immutable');
+  const assetRule = deployment.headers.find(item => item.source === '/assets/:path*');
+  const apkRule = deployment.headers.find(item => item.source.endsWith('LocketQMST-1.0.0.apk'));
+  assert.equal(iconRule?.headers[0]?.value, 'public, max-age=31536000, s-maxage=31536000, immutable');
+  assert.equal(frameRule?.headers[0]?.value, 'public, max-age=31536000, s-maxage=31536000, immutable');
+  assert.equal(assetRule?.headers[0]?.value, 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800');
+  assert.equal(apkRule?.headers.at(-1)?.value, 'public, max-age=31536000, s-maxage=31536000, immutable');
 });
 
 test('service worker caches static assets first and keeps HTML network-first', async () => {

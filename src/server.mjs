@@ -22,6 +22,26 @@ const MAX_VIDEO_REQUEST = 4 * 1024 * 1024;
 const MAX_IMAGE = 799_999;
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
 const COOKIE = 'luma_session';
+let photoboothLibraryPromise;
+let photoboothAssetPaths;
+
+function loadPhotoboothLibrary() {
+  if (!photoboothLibraryPromise) {
+    photoboothLibraryPromise = readFile(new URL('photobooth-library.json', PUBLIC), 'utf8')
+      .then(JSON.parse)
+      .catch(error => { photoboothLibraryPromise = undefined; throw error; });
+  }
+  return photoboothLibraryPromise;
+}
+
+function knownPhotoboothAssets(library) {
+  if (!photoboothAssetPaths) {
+    photoboothAssetPaths = new Set((library.frames || []).flatMap(frame =>
+      [frame.imageUrl, frame.thumbnailUrl, frame.localImageUrl].filter(value => typeof value === 'string')));
+  }
+  return photoboothAssetPaths;
+}
+
 const STATIC = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ...['friends', 'streak', 'notifications', 'messages', 'profile', 'settings', 'camera'].map(page => [`/${page}`, ['index.html', 'text/html; charset=utf-8']]),
@@ -51,7 +71,7 @@ const STATIC = new Map([
   ['/frame-favorites.css', ['frame-favorites.css', 'text/css; charset=utf-8']],
   ['/frame-library.json', ['frame-library.json', 'application/json; charset=utf-8']],
   ['/photobooth-library.json', ['photobooth-library.json', 'application/json; charset=utf-8']],
-  ...['styles', 'design', 'reference', 'components-polish', 'bento', 'bento-pages', 'camera-layout', 'capture-light', 'capture-welcome', 'mobile', 'membership', 'luxury', 'activity', 'vip', 'scrollbars'].map(name => [`/${name}.css`, [`${name}.css`, 'text/css; charset=utf-8']]),
+  ...['styles', 'design', 'reference', 'components-polish', 'bento', 'bento-pages', 'camera-layout', 'capture-light', 'capture-welcome', 'mobile', 'membership', 'luxury', 'activity', 'vip', 'scrollbars', 'design-system'].map(name => [`/${name}.css`, [`${name}.css`, 'text/css; charset=utf-8']]),
   ['/membership.js', ['membership.js', 'text/javascript; charset=utf-8']],
   ['/membership-access.js', ['membership-access.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
@@ -86,7 +106,9 @@ function frameAssetName(url) {
 }
 
 async function frameLibraryResponse(res, status, body) {
-  const cache = status === 200 ? 'public, max-age=3600, stale-while-revalidate=86400' : 'no-store';
+  // The frame catalog is public and identical for every visitor; share-cache
+  // it at Vercel's edge to avoid invoking this function on every gallery open.
+  const cache = status === 200 ? 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400' : 'no-store';
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache, 'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(body));
 }
@@ -118,7 +140,7 @@ async function handleFrameLibrary(req, res, url) {
     const destination = localImageUrl || `https://${FRAME_ASSET_HOST}/i/${match[1]}`;
     // Compatibility endpoint only: send the browser to the image host or
     // static asset layer instead of streaming image bytes through this server.
-    res.writeHead(302, { Location: destination, 'Cache-Control': 'public, max-age=3600' });
+    res.writeHead(302, { Location: destination, 'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400' });
     res.end();
   } catch {
     await frameLibraryResponse(res, 502, { error: { message: 'Chưa tải được ảnh khung PNG.' } });
@@ -751,9 +773,9 @@ export function createApp({ adapter = new LocketVideoAdapter({
         res.end(req.method === 'HEAD' ? undefined : html); return;
       }
       const boothAsset = /^\/(?:api\/photobooth-library\/image\/|assets\/)(optimized|thumbnails)\/((?:booth-|vote-)[a-z0-9_.-]{1,174}\.(?:png|jpe?g|webp))$/i.exec(url.pathname);
-      const boothLibrary = boothAsset ? JSON.parse(await readFile(new URL('photobooth-library.json', PUBLIC), 'utf8')) : null;
-      const boothAssetPath = boothAsset ? `/assets/${boothAsset[1]}/${boothAsset[2]}` : null;
-      const knownBoothAsset = boothLibrary?.frames?.some(frame => [frame.imageUrl, frame.thumbnailUrl, frame.localImageUrl].includes(boothAssetPath));
+      const boothLibrary = boothAsset ? await loadPhotoboothLibrary() : null;
+      const boothAssetPath = boothAsset ? '/assets/' + boothAsset[1] + '/' + boothAsset[2] : null;
+      const knownBoothAsset = boothAsset ? knownPhotoboothAssets(boothLibrary).has(boothAssetPath) : false;
       if (['/api/photobooth-library', '/photobooth-library.json'].includes(url.pathname)
         || url.pathname.startsWith('/api/photobooth-library/image/') || knownBoothAsset || boothAsset?.[2].startsWith('booth-')) {
         if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
@@ -762,7 +784,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         if (!boothRecord.auth) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập tài khoản Locket.');
         const member = await memberAccess(boothRecord);
         if (!isAdmin(boothRecord) && !featuresFor(member, true).photoboothFrames) fail(403, 'GOLD_REQUIRED', 'Khung Photobooth dành cho gói Gold hoặc Diamond còn hiệu lực.');
-        const library = boothLibrary || JSON.parse(await readFile(new URL('photobooth-library.json', PUBLIC), 'utf8'));
+        const library = boothLibrary || await loadPhotoboothLibrary();
         if (['/api/photobooth-library', '/photobooth-library.json'].includes(url.pathname)) {
           if (url.pathname === '/photobooth-library.json') return await send(200, library);
           const protectedUrl = value => typeof value === 'string' && /^\/assets\/(optimized|thumbnails)\/(?:booth-|vote-)[a-z0-9_.-]+\.(?:png|jpe?g|webp)$/i.test(value)

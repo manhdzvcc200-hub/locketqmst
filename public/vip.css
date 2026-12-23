@@ -128,12 +128,6 @@
 #page-settings #settings-root .settings-choice-content strong {font-size:13px;padding:0;line-height:1.35;grid-column:2;color:inherit}
 #page-settings #settings-root .settings-choice-content small {font-size:12px;color:var(--text-secondary);line-height:1.4;padding:0;grid-column:2}
 #page-settings #settings-root .settings-theme-choice small {display:block}
-#page-settings #settings-root .settings-theme-preview {
-  grid-row:1/3;width:42px;height:36px;border-radius:9px;border:1px solid #c6a66270;
-  background:linear-gradient(135deg,#fffdf8,#ecddc9);
-}
-#page-settings #settings-root .settings-theme-preview.dark {background:linear-gradient(135deg,#0d0a07,#382909)}
-#page-settings #settings-root .settings-theme-preview.system {background:linear-gradient(121deg,#fff8eb 48%,#685433 49%,#21190b 51%,#100d08)}
 #page-settings #settings-root .settings-accent-swatch {height:18px;width:18px;grid-row:1/3;background:linear-gradient(135deg,#fff19a,#e89e15)}
 #page-settings #settings-root .settings-accent-swatch.diamond {background:linear-gradient(135deg,#acf1ff,#1a8dce)}
 #page-settings #settings-root .settings-accent:not(:has(input:disabled)) small {display:none}
@@ -152,7 +146,6 @@
 #page-settings .settings-security-value {display:flex;align-items:center;gap:12px;overflow-wrap:anywhere;color:var(--text-secondary);max-width:100%}
 #page-settings .settings-security-value.is-active {color:var(--gold-text)}
 .settings-signed-in {display:flex;align-items:center;gap:6px;color:#83d896;white-space:nowrap;font-size:12px}
-:root[data-luma-theme=light] .settings-signed-in {color:#28643b}
 .settings-signed-in::before {content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
 #page-settings .settings-security-row:has(.settings-sync) {cursor:pointer;min-height:44px}
 #page-settings .settings-sync {appearance:none;display:grid;align-items:center;width:44px;height:24px;border-radius:20px;border:1px solid var(--vip-line);background:#6e6259;margin:0;cursor:pointer}
@@ -169,7 +162,6 @@
   #page-settings #settings-root .settings-theme-choice .settings-choice-content {display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;padding:9px 2px;text-align:center}
   #page-settings #settings-root .settings-theme-choice small {display:none}
   #page-settings #settings-root .settings-theme-choice:has(input:checked)::after {top:5px;right:5px;transform:none}
-  #page-settings #settings-root .settings-theme-preview {width:38px;height:30px;padding:0}
   #page-settings #settings-root .settings-choice-content strong {font-size:12px}
   #page-settings #settings-root .settings-choices:has(.settings-accent) {grid-template-columns:1fr}
   #page-settings #settings-root .settings-accent small {grid-column:2}

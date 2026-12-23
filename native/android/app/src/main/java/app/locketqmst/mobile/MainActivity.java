@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(14, 13, 11));
+        root.setBackgroundColor(getColor(R.color.obsidian));
         // Android 15 draws edge to edge. Keep the website inside system bar insets.
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         web = new WebView(this);
-        web.setBackgroundColor(Color.rgb(14, 13, 11));
+        web.setBackgroundColor(getColor(R.color.obsidian));
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -182,7 +182,7 @@ public final class MainActivity extends Activity {
         offline.setOrientation(LinearLayout.VERTICAL);
         offline.setGravity(Gravity.CENTER);
         offline.setPadding(dp(24), dp(24), dp(24), dp(24));
-        offline.setBackgroundColor(Color.rgb(14, 13, 11));
+        offline.setBackgroundColor(getColor(R.color.obsidian));
         TextView title = new TextView(this);
         title.setText("Chưa kết nối được LocketQMST");
         title.setTextColor(Color.WHITE);
@@ -195,6 +195,10 @@ public final class MainActivity extends Activity {
         detail.setPadding(0, dp(16), 0, dp(24));
         Button retry = new Button(this);
         retry.setText("Thử lại");
+        retry.setTextColor(getColor(R.color.on_champagne_gold));
+        retry.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.champagne_gold)));
+        retry.setMinHeight(dp(48));
+        retry.setPadding(dp(24), 0, dp(24), 0);
         retry.setOnClickListener(view -> { offline.setVisibility(View.GONE); web.loadUrl(HOME); });
         offline.addView(title); offline.addView(detail); offline.addView(retry);
         offline.setVisibility(View.GONE);

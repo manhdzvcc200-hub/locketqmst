@@ -228,11 +228,10 @@ body .nav-item{border-radius:var(--soft-radius-md)}
 body :is(.rail-shortcut,.panel-tools,.feed-options>summary,.account-profile-recovery,.settings-reset-confirmation){border-radius:var(--soft-radius-md)}
 body :is(.panel-tools,.panel-card,.settings-card,.account-settings,.video-edit-controls,.video-result){row-gap:18px}
 body :is(.studio-editor-tabs,.account-tabs,.mode-switch,.booth-layout-switch){border-radius:var(--soft-radius-pill);gap:6px;padding:6px}
-body .studio-editor-tabs button,body .account-tab,body .mode-switch button,body .booth-layout-switch button{border-radius:var(--soft-radius-pill);min-height:44px}
+body .studio-editor-tabs button,body .account-tab,body .booth-layout-switch button{border-radius:var(--soft-radius-pill);min-height:44px}
 body .social-tabs button,body .social-tabs button[aria-selected=true]{border-radius:var(--soft-radius-pill)}
 body .camera-studio{border-radius:var(--soft-radius-shell);padding:8px;gap:0;box-shadow:none}
 body .camera-studio .viewfinder{border-radius:var(--soft-radius-lg);overflow:hidden}
-body .camera-studio>.studio-toolbar{column-gap:12px;row-gap:12px;padding:16px 16px 20px}
 body .camera-studio>.camera-controls{padding:22px 12px}
 body .camera-studio>.booth-layout-options{border-radius:28px 28px 18px 18px;padding:20px;gap:18px;margin-bottom:8px}
 body .camera-studio>.booth-review,body .camera-studio>.booth-theme-library{border-radius:var(--soft-radius-lg);margin:8px 0;padding:24px 20px}
@@ -263,8 +262,6 @@ body :is(.button,.account-button,.social-button,.booth-theme-card,.studio-captio
 @media(max-width:800px){
   body{--soft-radius-lg:27px;--soft-radius-shell:32px}
   body .app-shell{border-radius:0}
-  body .sidebar{border-radius:26px 26px 0 0}
-  body .navigation .nav-item{border-radius:var(--soft-radius-sm)}
   body[data-page="camera"] .app-shell .main-area{padding:8px 7px calc(10px + env(safe-area-inset-bottom))}
   body[data-page="camera"] .main-area .camera-studio{border-radius:var(--soft-radius-shell);min-height:calc(100dvh - 18px);padding:6px}
   body[data-page="camera"] .camera-studio .viewfinder{border-radius:var(--soft-radius-lg)}
@@ -281,7 +278,6 @@ body :is(.button,.account-button,.social-button,.booth-theme-card,.studio-captio
 @media(max-width:390px){
   body{--soft-radius-md:20px;--soft-radius-lg:25px}
   body .booth-theme-card{padding:6px}
-  body .camera-studio>.studio-toolbar{column-gap:9px;padding-inline:10px}
 }
 @media(prefers-reduced-motion:reduce){body :is(.button,.account-button,.social-button,.nav-item,.studio-action,.studio-reset,.studio-caption-template,.booth-theme-card,.booth-cell-action,.booth-cell-retake,.settings-choice-content,.icon-button,.round-button,.account-icon-button){transition:none}}
 

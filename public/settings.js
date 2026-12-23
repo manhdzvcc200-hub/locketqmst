@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'luma.preferences.v1';
+const THEME_STORAGE_KEY = 'locketqmst_theme_v2';
 const FRIEND_SYNC_KEY = 'luma.friend-sync.v1';
 
 function readSyncFriends() {
@@ -27,19 +28,24 @@ export function normalizePreferences(value) {
     || !MOTIONS.includes(value.motion ?? 'system')) {
     throw new Error('Tệp cài đặt chưa đúng định dạng LocketQMST.');
   }
-  return { version: 1, theme: value.theme, accent: LEGACY_ACCENTS.includes(value.accent) ? 'gold' : value.accent, motion: value.motion ?? 'system' };
+  return { version: 1, theme: 'dark', accent: LEGACY_ACCENTS.includes(value.accent) ? 'gold' : value.accent, motion: value.motion ?? 'system' };
+}
+
+function persistLockedTheme() {
+  try { localStorage.setItem(THEME_STORAGE_KEY, 'dark'); } catch { /* The HTML shell already starts in the locked theme. */ }
 }
 
 function readPreferences() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return { ...DEFAULTS };
+    if (!saved) { persistLockedTheme(); return { ...DEFAULTS }; }
     const parsed = JSON.parse(saved), preferences = normalizePreferences(parsed);
-    if (parsed.accent !== preferences.accent) {
+    if (parsed.theme !== preferences.theme || parsed.accent !== preferences.accent) {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences)); } catch { /* Migration still applies to this visit. */ }
     }
+    persistLockedTheme();
     return preferences;
-  } catch { return { ...DEFAULTS }; }
+  } catch { persistLockedTheme(); return { ...DEFAULTS }; }
 }
 
 function node(tag, className = '', text) {
@@ -108,7 +114,6 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
     canReload: () => !destroyed && canApplyUpdate(),
     reload: () => location.reload(),
   });
-  const themeMedia = matchMedia('(prefers-color-scheme: dark)');
   const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
   const standaloneMedia = matchMedia('(display-mode: standalone)');
   const panel = node('div', 'settings-panel');
@@ -116,35 +121,21 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
 
-  function resolvedTheme() {
-    return preferences.theme === 'system' ? (themeMedia.matches ? 'dark' : 'light') : preferences.theme;
-  }
-
-  function hasVipAccent() { return getMembershipTier() === 'diamond'; }
-
   function apply() {
-    const theme = resolvedTheme();
+    const theme = 'dark';
     renderSecurity();
     const membership = document.getElementById('membership-root');
     if (membership && membership.parentElement !== panel) appearance.after(membership);
     document.documentElement.dataset.lumaTheme = theme;
-    const accent = preferences.accent === 'diamond' && !hasVipAccent() ? 'gold' : preferences.accent;
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.classList.add('dark');
+    const accent = 'gold';
     document.documentElement.dataset.lumaAccent = accent;
     document.documentElement.dataset.lumaMotion = preferences.motion === 'reduce' || motionMedia.matches ? 'reduce' : 'normal';
     const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.content = theme === 'dark' ? '#0D0A07' : '#FAF7F2';
-    document.querySelectorAll('[data-theme-toggle]').forEach(themeToggle => {
-      const nextTheme = theme === 'dark' ? 'light' : 'dark';
-      const label = `Chuyển sang giao diện ${nextTheme === 'dark' ? 'tối' : 'sáng'}`;
-      themeToggle.setAttribute('aria-label', label);
-      themeToggle.title = label;
-      const currentLabel = themeToggle.querySelector('.theme-current');
-      if (currentLabel) currentLabel.textContent = theme === 'dark' ? 'Chế độ · Tối Gold' : 'Chế độ · Sáng Kem';
-      themeToggle.querySelector('use')?.setAttribute('href', nextTheme === 'dark' ? '#i-moon' : '#i-sun');
-    });
+    if (themeMeta) themeMeta.content = '#09090B';
     panel.querySelectorAll('input[type="radio"]').forEach(input => {
-      input.checked = input.value === (input.dataset.preference === 'accent' ? accent : preferences[input.dataset.preference]);
-      if (input.dataset.preference === 'accent' && input.value === 'diamond') input.disabled = !hasVipAccent();
+      input.checked = input.value === preferences[input.dataset.preference];
     });
     window.dispatchEvent(new CustomEvent('luma:preferences', { detail: { ...preferences, resolvedAccent: accent, resolvedTheme: theme } }));
   }
@@ -159,7 +150,7 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
   function save(next) {
     preferences = normalizePreferences(next);
     apply();
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences)); }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences)); persistLockedTheme(); }
     catch { report('Đã đổi giao diện cho lần mở này; trình duyệt chưa cho lưu cài đặt.', true); }
   }
 
@@ -174,24 +165,15 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
     const field = node('fieldset', 'settings-choices');
     field.append(node('legend', '', legend));
     for (const [value, label, description] of options) {
-      const item = node('label', `settings-choice${name === 'accent' ? ' settings-accent' : ''}${name === 'theme' ? ' settings-theme-choice' : ''}`);
+      const item = node('label', 'settings-choice');
       const input = node('input');
       input.type = 'radio'; input.name = `luma-${name}`; input.value = value; input.id = `luma-${name}-${value}`; item.htmlFor = input.id;
       input.dataset.preference = name;
       input.addEventListener('change', () => {
         if (!input.checked) return;
-        if (name === 'accent' && value === 'diamond' && !hasVipAccent()) { apply(); return; }
         save({ ...preferences, [name]: value });
       });
       const content = node('span', 'settings-choice-content');
-      if (name === 'theme') {
-        const preview = node('span', `settings-theme-preview ${value}`); preview.setAttribute('aria-hidden', 'true');
-        content.append(preview);
-      }
-      if (name === 'accent') {
-        const swatch = node('span', `settings-accent-swatch ${value}`);
-        swatch.setAttribute('aria-hidden', 'true'); content.append(swatch);
-      }
       content.append(node('strong', '', label));
       if (description) content.append(node('small', '', description));
       item.append(input, content); field.append(item);
@@ -199,13 +181,7 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
     section.append(field);
   }
 
-  const appearance = card('Giao diện của bạn', 'Chọn giao diện và điểm nhấn phù hợp với bạn.');
-  choiceGroup(appearance, { name: 'theme', legend: 'Chế độ hiển thị', options: [
-    ['light', 'Sáng Kem', 'Nhẹ nhàng, rõ nét'], ['dark', 'Tối Gold', 'Ấm áp và tinh tế'], ['system', 'Tự động', 'Theo giao diện thiết bị'],
-  ] });
-  choiceGroup(appearance, { name: 'accent', legend: 'Tông viền & điểm nhấn đặc quyền', options: [
-    ['gold', 'Vàng Gold (Mặc định)'], ['diamond', 'Xanh Diamond', 'Dành cho Diamond'],
-  ] });
+  const appearance = card('Obsidian & Gold', 'Giao diện LocketQMST dùng nền Obsidian và điểm nhấn vàng Gold thống nhất.');
   const security = card('Tài khoản & Bảo mật Locket', '');
   const connected = node('span', 'settings-security-value');
   const sync = node('input', 'settings-sync');
@@ -406,6 +382,7 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
   confirmReset.addEventListener('click', () => {
     preferences = { ...DEFAULTS }; apply();
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* Applied for this page. */ }
+    persistLockedTheme();
     resetConfirmation.hidden = true; resetButton.focus(); report('Đã đặt lại giao diện mặc định.');
   });
 
@@ -414,13 +391,13 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
   if (profile) utilities.append(profile);
   for (const section of [motion, installation, offline, transfer, reset]) utilities.append(section);
   panel.append(utilities, status); container.replaceChildren(panel);
-  cleanup.push(listenMedia(themeMedia, apply), listenMedia(motionMedia, apply), listenMedia(standaloneMedia, refreshInstall));
+  cleanup.push(listenMedia(motionMedia, apply), listenMedia(standaloneMedia, refreshInstall));
   apply(); refreshInstall(); setNetwork(); initializeWorker();
   return {
     getPreferences: () => ({ ...preferences }),
     syncFriendsEnabled: () => syncFriends,
     refreshMembership: apply,
-    toggleTheme() { save({ ...preferences, theme: resolvedTheme() === 'dark' ? 'light' : 'dark' }); },
+    toggleTheme() { apply(); },
     checkForUpdates,
     destroy() { destroyed = true; updateCoordinator.destroy(); cleanup.forEach(dispose => dispose()); panel.remove(); },
   };

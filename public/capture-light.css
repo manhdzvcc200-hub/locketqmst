@@ -8,13 +8,15 @@
 .capture-countdown-value{position:relative;font-size:37px;font-weight:650;line-height:1;color:#fffaf0;letter-spacing:-1px;text-shadow:0 4px 16px #000000d9}
 .capture-shot-label{position:absolute;z-index:8;bottom:14px;left:50%;transform:translateX(-50%);margin:0;padding:3px 10px;color:#fff8e8;font-size:12px;font-weight:650;line-height:1.5;letter-spacing:.2px;text-shadow:0 1px 5px #000c;pointer-events:none}
 .capture-ring-border,.capture-screen-flash{position:absolute;inset:0;z-index:7;pointer-events:none;border-radius:inherit;opacity:0}
-.capture-ring-border{border:7px solid #fff9ed;box-shadow:inset 0 0 13px #ffe5ad70,0 0 7px #ffe5ad30}
+.capture-ring-border{border:7px solid #facc15;box-shadow:inset 0 0 13px #eab30870,0 0 7px #eab30850}
 .capture-screen-flash{z-index:9;background:#fff9ed}
 .viewfinder[data-capture-light="true"]:has(#camera-video:not([hidden])) .capture-ring-border{opacity:.84}
 .viewfinder[data-capture-flash="true"] .capture-screen-flash{opacity:.8}
 :root[data-luma-theme] body[data-page="camera"] .camera-controls-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 :root[data-luma-theme] body[data-page="camera"] .camera-controls-actions>.round-button{width:44px;height:44px;min-width:44px;min-height:44px;margin:0;padding:10px;background:var(--bg-elevated);border:1px solid var(--border-subtle);color:var(--text-primary)}
-:root[data-luma-theme] body[data-page="camera"] .capture-light-toggle[aria-pressed="true"]{color:var(--gold-text);border-color:var(--border-gold);background:var(--gold-wash)}
+:root[data-luma-theme] body[data-page="camera"] .capture-light-toggle[aria-pressed="true"]{color:#facc15;border-color:#facc15;background:#eab30826;box-shadow:0 0 18px #eab30840}
+:root[data-luma-theme] body[data-page="camera"] .capture-light-toggle:focus-visible{outline:3px solid #fde047;outline-offset:3px}
+:root[data-luma-theme] body[data-page="camera"] .capture-light-toggle:disabled{opacity:.55;cursor:wait}
 :root[data-luma-theme] body[data-page="camera"] .capture-light-toggle .icon{width:20px;height:20px;stroke-width:1.5}
 :root[data-luma-theme] body[data-page="camera"] .camera-controls{position:relative;display:grid;grid-template-columns:minmax(44px,1fr) 58px minmax(96px,1fr);align-items:center;gap:8px;min-height:66px;padding:8px 0 0}
 :root[data-luma-theme] body[data-page="camera"] .camera-controls>.round-button{justify-self:start}

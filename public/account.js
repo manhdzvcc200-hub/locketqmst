@@ -11,6 +11,15 @@ const el = (tag, className = '', copy) => {
 const button = (copy, className = 'account-button') => {
   const result = el('button', className, copy); result.type = 'button'; return result;
 };
+// Replacing either tab row resets its scroll. Reveal the current choice
+// without moving focus or scrolling the whole page during a refresh.
+function revealActiveTab(row) {
+  if (!row.clientWidth || row.scrollWidth <= row.clientWidth) return;
+  const selected = row.querySelector('[aria-selected="true"], [aria-pressed="true"]');
+  if (!selected) return;
+  const end = selected.getBoundingClientRect().right - row.getBoundingClientRect().right;
+  if (end > 0) row.scrollLeft = end + 24;
+}
 const icon = (name, className = 'account-icon') => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', className); svg.setAttribute('aria-hidden', 'true');
@@ -414,6 +423,23 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
       unavailable.id = 'account-edit-unavailable'; edit.setAttribute('aria-describedby', unavailable.id); main.append(unavailable);
     }
     card.append(main);
+    if (ownProfile()) {
+      const shortcuts = el('nav', 'account-profile-shortcuts');
+      shortcuts.setAttribute('aria-label', 'Lối tắt hồ sơ');
+      for (const [label, symbol, page] of [['Chuỗi', 'flame', 'streak'], ['Cài đặt', 'settings', 'settings']]) {
+        const shortcut = button('', 'account-profile-shortcut');
+        shortcut.append(icon(symbol), el('span', '', label));
+        shortcut.addEventListener('click', () => emitNavigate(page));
+        shortcuts.append(shortcut);
+      }
+      const utility = el('a', 'account-profile-shortcut');
+      utility.href = 'https://qmstore.vercel.app';
+      utility.target = '_blank'; utility.rel = 'noopener noreferrer';
+      utility.append(icon('sparkle'), el('span', '', 'Tiện ích'));
+      utility.setAttribute('aria-label', 'Mở Tiện ích Tăng Tương Tác MXH');
+      shortcuts.append(utility);
+      card.append(shortcuts);
+    }
     if (ownProfile() && state.avatarError) {
       const error = notice(state.avatarError, 'error'); error.className += ' account-avatar-error'; card.append(error);
     }
@@ -502,6 +528,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
       const retry = button('Tải lại hồ sơ'); retry.addEventListener('click', () => loadProfile(true)); recovery.append(retry); mount.append(recovery);
     }
     mount.append(content);
+    revealActiveTab(tabs);
   }
 
   function postCard(post) {
@@ -897,14 +924,33 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
         notificationsMount.querySelector(`[data-filter="${key}"]`)?.focus({ preventScroll: true });
       }); filters.append(control);
     }
-    const refresh = button(state.notificationsBusy ? 'Đang tải…' : 'Tải lại', 'account-button account-notification-refresh'); refresh.disabled = state.notificationsBusy;
+    const refresh = button('', 'icon-button account-notification-refresh');
+    refresh.append(icon('rotate'));
+    refresh.setAttribute('aria-label', state.notificationsBusy ? 'Đang tải thông báo' : 'Tải lại thông báo');
+    refresh.title = state.notificationsBusy ? 'Đang tải thông báo' : 'Tải lại thông báo';
+    refresh.disabled = state.notificationsBusy;
     refresh.addEventListener('click', () => {
       void loadVisits(true); void loadNotifications(true);
       if (state.notificationFilter === 'reaction') void recentReactions();
     });
-    toolbar.append(filters, refresh); notificationsMount.append(toolbar);
+    toolbar.append(filters); notificationsMount.append(toolbar);
+    revealActiveTab(filters);
+    const refreshSlot = document.querySelector?.('#notifications-refresh-slot');
+    if (refreshSlot) refreshSlot.replaceChildren(refresh);
+    else toolbar.append(refresh);
     for (const message of state.activityErrors) notificationsMount.append(notice(message, 'error'));
-    if (state.notificationsBusy && !state.notificationsLoaded) { notificationsMount.append(notice('Đang kiểm tra hoạt động mới…', 'loading')); return; }
+    if (state.notificationsBusy && !state.notificationsLoaded) {
+      const status = el('p', 'sr-only', 'Đang kiểm tra hoạt động mới…'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+      const skeletons = el('div', 'account-notification-skeleton-list'); skeletons.setAttribute('aria-hidden', 'true');
+      for (let index = 0; index < 5; index++) {
+        const row = el('div', 'account-notification-skeleton');
+        const avatar = el('span', 'account-notification-skeleton-avatar');
+        const copy = el('span', 'account-notification-skeleton-copy');
+        copy.append(el('span', 'account-notification-skeleton-title'), el('span', 'account-notification-skeleton-detail'));
+        row.append(avatar, copy); skeletons.append(row);
+      }
+      notificationsMount.append(status, skeletons); return;
+    }
     const layout = el('div', 'account-activity-layout'), content = el('div', 'account-activity-content');
     layout.append(content, activityRail()); notificationsMount.append(layout);
     const items = [...state.notifications, ...[...reactions.values()].flat()];
@@ -972,8 +1018,8 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
         if (item.type === 'invite') {
           const join = button('Hưởng ứng', 'account-button primary'), decline = button('Từ chối');
           join.addEventListener('click', go); decline.addEventListener('click', () => replyToInvite(item.id, 'decline')); actions.append(join, decline);
-        } else if (item.type !== 'reaction') {
-          const view = button(item.type === 'visit' ? 'Xem hồ sơ' : 'Xem ngay', 'account-button'); view.addEventListener('click', go); actions.append(view);
+        } else if (item.type === 'visit') {
+          const view = button('Xem hồ sơ', 'account-button'); view.addEventListener('click', go); actions.append(view);
         }
         if (actions.children.length) row.append(actions);
         list.append(row);

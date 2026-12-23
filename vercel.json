@@ -8,7 +8,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{src/admin.html,public/frame-library.json,public/photobooth-library.json,public/assets/optimized/booth-*,public/assets/optimized/vote-*,public/assets/thumbnails/booth-*,public/assets/thumbnails/vote-*}",
+      "includeFiles": "{src/admin.html,public/frame-library.json,public/photobooth-library.json,public/assets/optimized/booth-*,public/assets/thumbnails/booth-*,public/assets/optimized/vote-419787d6.webp,public/assets/optimized/vote-79a56233.webp,public/assets/optimized/vote-87d0b87a.webp,public/assets/optimized/vote-9fe00313.webp,public/assets/optimized/vote-b4dcc32f.webp,public/assets/optimized/vote-ee05ae07.webp,public/assets/optimized/vote-f48910d1.webp,public/assets/thumbnails/vote-419787d6.webp,public/assets/thumbnails/vote-79a56233.webp,public/assets/thumbnails/vote-87d0b87a.webp,public/assets/thumbnails/vote-9fe00313.webp,public/assets/thumbnails/vote-b4dcc32f.webp,public/assets/thumbnails/vote-ee05ae07.webp,public/assets/thumbnails/vote-f48910d1.webp}",
       "maxDuration": 120
     }
   },
@@ -181,7 +181,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
+          "value": "public, max-age=31536000, s-maxage=31536000, immutable"
         }
       ]
     },
@@ -207,7 +207,7 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
+          "value": "public, max-age=31536000, s-maxage=31536000, immutable"
         }
       ]
     },
@@ -224,7 +224,7 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, max-age=0, must-revalidate"
+          "value": "public, max-age=31536000, s-maxage=31536000, immutable"
         }
       ]
     },
@@ -233,7 +233,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=604800, immutable"
+          "value": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
         }
       ]
     },
@@ -242,7 +242,16 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=31536000, immutable"
+          "value": "public, max-age=31536000, s-maxage=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/assets/optimized/regular-3b2b1b38769cf7dcdcf8bea2f5172e4b0f923b5d.png",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, s-maxage=31536000, immutable"
         }
       ]
     }
