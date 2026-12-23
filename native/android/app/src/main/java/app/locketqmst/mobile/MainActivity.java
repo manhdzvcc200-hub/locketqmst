@@ -244,17 +244,17 @@ public final class MainActivity extends Activity {
     }
     private void requestMedia(PermissionRequest request) {
         if (!trusted(request.getOrigin()) || !trustedPage() || mediaRequest != null || locationCallback != null) { request.deny(); return; }
-        ArrayList<String> permissions = new ArrayList<>();
-        for (String resource : request.getResources()) {
-            String permission;
-            if (resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) permission = Manifest.permission.CAMERA;
-            else if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) permission = Manifest.permission.RECORD_AUDIO;
-            else { request.deny(); return; }
-            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) permissions.add(permission);
+        String[] resources = request.getResources();
+        if (resources.length != 1 || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0])) {
+            request.deny();
+            return;
         }
-        if (permissions.isEmpty()) { request.grant(request.getResources()); return; }
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            request.grant(resources);
+            return;
+        }
         mediaRequest = request;
-        requestPermissions(permissions.toArray(new String[0]), MEDIA_PERMISSION);
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, MEDIA_PERMISSION);
     }
     private void requestLocation(String origin, GeolocationPermissions.Callback callback) {
         if (!trusted(Uri.parse(origin)) || !trustedPage() || mediaRequest != null || locationCallback != null) {
@@ -270,12 +270,10 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
         if (requestCode == MEDIA_PERMISSION && mediaRequest != null) {
             PermissionRequest request = mediaRequest; mediaRequest = null;
-            ArrayList<String> allowed = new ArrayList<>();
-            if (trustedPage() && trusted(request.getOrigin())) for (String resource : request.getResources()) {
-                String permission = resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE) ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
-                if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) allowed.add(resource);
-            }
-            if (allowed.isEmpty()) request.deny(); else request.grant(allowed.toArray(new String[0]));
+            if (trustedPage() && trusted(request.getOrigin())
+                    && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else request.deny();
         }
         if (requestCode == GEO_PERMISSION && locationCallback != null) {
             locationCallback.invoke(locationOrigin, trustedPage() && checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED, false);

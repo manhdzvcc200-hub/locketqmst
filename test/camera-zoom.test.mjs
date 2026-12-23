@@ -65,25 +65,25 @@ test('unsupported or ignored hardware zoom falls back to matching preview and ph
   }
 });
 
-test('video recording disables digital zoom and restores camera zoom controls afterwards', async () => {
+test('locking camera during capture preserves the selected digital zoom', async () => {
   const h = harness(), track = new Track();
   try {
     await h.zoom.attach(stream(track)); h.range.value = '2'; h.range.dispatchEvent(new Event('input'));
-    h.zoom.setRecording(true);
+    h.zoom.setLocked(true);
     assert.equal(h.zoom.cropZoom(), 2);
-    assert.equal(h.video.style.transform, 'scale(1)'); assert.equal(h.panel.hidden, true); assert.equal(h.range.disabled, true);
-    h.zoom.setRecording(false);
+    assert.equal(h.video.style.transform, 'scale(2)'); assert.equal(h.panel.hidden, false); assert.equal(h.range.disabled, true);
+    h.zoom.setLocked(false);
     assert.equal(h.video.style.transform, 'scale(2)'); assert.equal(h.panel.hidden, false); assert.equal(h.range.disabled, false);
   } finally { h.restore(); }
 });
 
-test('camera video element keeps the native orientation during preview and recording', async () => {
+test('camera video element keeps the native orientation during preview and photo capture', async () => {
   for (const facing of ['environment', 'user']) {
     const h = harness(facing);
     try {
       await h.zoom.attach(stream(new Track()));
       assert.equal(h.video.style.transform.includes('scaleX(-1)'), false);
-      h.zoom.setRecording(true);
+      h.zoom.setLocked(true);
       assert.equal(h.video.style.transform.includes('scaleX(-1)'), false);
     } finally { h.restore(); }
   }

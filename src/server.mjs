@@ -1,8 +1,8 @@
 import { createServer } from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { LocketVideoAdapter, MAX_VIDEO_BYTES } from './video.mjs';
+import { LocketVideoAdapter, MAX_VIDEO_BYTES, MAX_DIRECT_VIDEO_SECONDS, MAX_DIRECT_THUMBNAIL_BYTES } from './video.mjs';
 import { createAdminService } from './admin.mjs';
 import { AdminRequestError, adminRequest, requireAdminStore, resolveAdminUids } from './admin-routes.mjs';
 import { createSupabaseAdminStore } from './admin-store.mjs';
@@ -52,7 +52,7 @@ const STATIC = new Map([
   ['/admin.js', ['admin.js', 'text/javascript; charset=utf-8']],
   ['/admin-catalog.js', ['admin-catalog.js', 'text/javascript; charset=utf-8']],
   ['/admin.css', ['admin.css', 'text/css; charset=utf-8']],
-  ['/camera-recorder.js', ['camera-recorder.js', 'text/javascript; charset=utf-8']],
+  ['/direct-video.js', ['direct-video.js', 'text/javascript; charset=utf-8']],
   ['/capture-light.js', ['capture-light.js', 'text/javascript; charset=utf-8']],
   ['/camera-zoom.js', ['camera-zoom.js', 'text/javascript; charset=utf-8']],
   ['/camera-preview.js', ['camera-preview.js', 'text/javascript; charset=utf-8']],
@@ -268,6 +268,36 @@ async function jsonBody(req, maxBytes = MAX_BODY) {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error();
     return parsed;
   } catch { fail(400, 'INVALID_JSON', 'Dữ liệu gửi lên không hợp lệ.'); }
+}
+
+const validAssetId = id => typeof id === 'string' && /^[a-f0-9]{20}$/.test(id);
+
+async function directVideoMetadata(req, publishing) {
+  const body = await jsonBody(req, 18_000);
+  const fields = ['videoBytes', 'thumbnailBytes', 'duration', 'caption', 'recipients'];
+  if (publishing) fields.push('assetId');
+  if (Object.keys(body).some(key => !fields.includes(key)) || (publishing && !validAssetId(body.assetId))) {
+    fail(400, 'INVALID_INPUT', 'Thông tin tải video không hợp lệ.');
+  }
+  if (!Number.isSafeInteger(body.videoBytes) || body.videoBytes <= 0) fail(400, 'INVALID_INPUT', 'Kích thước video không hợp lệ.');
+  if (!Number.isSafeInteger(body.thumbnailBytes) || body.thumbnailBytes <= 0 || body.thumbnailBytes > MAX_DIRECT_THUMBNAIL_BYTES) {
+    fail(400, 'INVALID_INPUT', 'Ảnh xem trước cần là JPEG tối đa 300 KB.');
+  }
+  if (!Number.isFinite(body.duration) || body.duration <= 0 || body.duration > MAX_DIRECT_VIDEO_SECONDS) {
+    fail(400, 'INVALID_INPUT', 'Video chỉ được dài tối đa 30 giây.');
+  }
+  if (typeof body.caption !== 'string' || [...body.caption].length > 200) fail(400, 'INVALID_CAPTION', 'Chú thích tối đa 200 ký tự.');
+  if (!Array.isArray(body.recipients) || !body.recipients.length || body.recipients.length > 100
+    || body.recipients.some(id => typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    fail(400, 'INVALID_RECIPIENTS', 'Hãy chọn từ 1 đến 100 người bạn nhận video.');
+  }
+  return body;
+}
+
+function directVideoDigest(record, assetId, { videoBytes, thumbnailBytes, duration, caption, recipients }) {
+  return createHash('sha256').update(JSON.stringify([
+    record.id, record.auth.localId, assetId, videoBytes, thumbnailBytes, duration, caption, recipients,
+  ])).digest('hex');
 }
 
 export function decodeImage(data, { maxBytes = MAX_IMAGE, maxSide, width: requiredWidth, height: requiredHeight } = {}) {
@@ -497,10 +527,11 @@ export function createApp({ adapter = new LocketVideoAdapter({
   const friendProfiles = new Map();
   let connectionProbe;
   let connectionProbeAt = 0;
+  const directVideo = typeof adapter.beginDirectVideo === 'function' && typeof adapter.publishDirectVideo === 'function';
   const capabilities = {
     login: true, profile: true, friends: true, feed: true, mediaEncryption: Boolean(mediaStorage),
     publishImage: typeof adapter.publishImage === 'function',
-    video: typeof adapter.publishVideo === 'function', widgets: false, phoneLogin: typeof adapter.loginPhone === 'function',
+    video: directVideo || (!hostedDeployment && typeof adapter.publishVideo === 'function'), widgets: false, phoneLogin: typeof adapter.loginPhone === 'function',
     profileEdit: adapter.socialCapabilities?.profileEdit === true,
     avatarEdit: typeof adapter.updateAvatar === 'function',
     notifications: adapter.socialCapabilities?.notifications === true,
@@ -727,8 +758,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://firebasestorage.googleapis.com https://storage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     let activeSession;
     let sessionSettled = false;
     let publishKind;
@@ -789,7 +820,13 @@ export function createApp({ adapter = new LocketVideoAdapter({
         console.info(JSON.stringify({ event: 'luma.scheduled_cleanup', ...result, cleanup: cleaned }));
         return await send(200, { ...result, cleanup: cleaned });
       }
-      if (req.method === 'POST' && ['/api/publish', '/api/publish-video', '/api/locket/post-moment', '/api/locket/post-video'].includes(url.pathname)) publishKind = ['/api/publish-video', '/api/locket/post-video'].includes(url.pathname) ? 'video' : 'image';
+      const legacyVideoRoute = ['/api/publish-video', '/api/locket/post-video'].includes(url.pathname);
+      const directVideoRoute = ['/api/video/start', '/api/video/publish'].includes(url.pathname);
+      if (req.method === 'POST') {
+        if (hostedDeployment && legacyVideoRoute) fail(410, 'VIDEO_UPLOAD_RETIRED', 'Hãy tải lại trang để gửi video trực tiếp.');
+        if (directVideoRoute || legacyVideoRoute) publishKind = 'video';
+        else if (['/api/publish', '/api/locket/post-moment'].includes(url.pathname)) publishKind = 'image';
+      }
       if (adminPage) {
         if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
         activeSession = await getSession(req, res);
@@ -985,6 +1022,51 @@ export function createApp({ adapter = new LocketVideoAdapter({
         return await send(200, view(record, currentMember));
       }
       if (req.method === 'POST') csrf(req, record, origin);
+      if (directVideoRoute) {
+        if (req.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
+        if (!authenticatedUid(record)) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập để đăng video.');
+        if (!directVideo) fail(501, 'UNSUPPORTED', 'Định dạng này chưa được tích hợp.');
+        const publishing = url.pathname === '/api/video/publish';
+        const body = await directVideoMetadata(req, publishing);
+        if (record.publishing || record.socialWrite) fail(409, 'PUBLISH_IN_PROGRESS', 'Một thao tác đang được gửi. Bạn hãy đợi hoàn tất.');
+        record.publishing = true;
+        try {
+          const requirePending = () => {
+            const pending = record.auth.pendingVideo;
+            if (!pending || pending.digest !== directVideoDigest(record, body.assetId, body)) {
+              fail(409, 'VIDEO_UPLOAD_MISMATCH', 'Thông tin video đã thay đổi hoặc video đã được gửi. Hãy kiểm tra Locket.');
+            }
+            if (!Number.isFinite(pending.expiresAt) || pending.expiresAt <= now()) {
+              delete record.auth.pendingVideo;
+              fail(410, 'VIDEO_UPLOAD_EXPIRED', 'Phiên tải video đã hết hạn. Hãy chọn lại video.');
+            }
+          };
+          if (publishing) requirePending();
+          const { friends } = await loadFriends(record, { includeProfiles: false });
+          const allowed = new Set(friends.map(friend => friend.id));
+          if (body.recipients.some(id => !allowed.has(id))) fail(400, 'INVALID_RECIPIENTS', 'Người nhận phải có trong danh sách bạn bè Locket của bạn.');
+          if (!publishing) {
+            const { videoBytes, thumbnailBytes, duration } = body;
+            const { assetId, videoUploadUrl, thumbnailUploadUrl } = await authenticated(record,
+              auth => adapter.beginDirectVideo(auth, { videoBytes, thumbnailBytes, duration }), false);
+            if (!validAssetId(assetId) || !mediaUrl(videoUploadUrl) || !mediaUrl(thumbnailUploadUrl)) {
+              fail(502, 'UPSTREAM_PROTOCOL', 'Máy chủ chưa trả đủ dữ liệu tải video.');
+            }
+            record.auth.pendingVideo = { digest: directVideoDigest(record, assetId, body), expiresAt: now() + 15 * 60_000 };
+            return await send(200, { assetId, videoUploadUrl, thumbnailUploadUrl });
+          }
+          const result = await authenticated(record, async auth => {
+            requirePending();
+            // Persist consumption before the write so a lost response cannot replay the post.
+            delete auth.pendingVideo;
+            await finishSession();
+            return adapter.publishDirectVideo(auth, body);
+          }, false);
+          const id = text(result?.moment?.id).trim();
+          if (!id) fail(502, 'PUBLISH_UNCONFIRMED', 'Locket chưa trả mã khoảnh khắc. Hãy kiểm tra Locket trước khi gửi lại.');
+          return await send(200, { published: true, id, imageUrl: mediaUrl(result.moment.imageUrl), videoUrl: mediaUrl(result.moment.videoUrl) });
+        } finally { record.publishing = false; }
+      }
       if (url.pathname === '/api/profile-views') {
         // Transient, per-instance counts. Never persist a visitor log in Supabase.
         const uid = authenticatedUid(record);
@@ -1224,10 +1306,10 @@ export function createApp({ adapter = new LocketVideoAdapter({
         const data = await authenticated(record, s => adapter.feed(s, { limit: momentPageLimit(url), cursor }));
         return await send(200, momentsView(data, record));
       }
-      if (req.method === 'POST' && ['/api/publish', '/api/publish-video', '/api/locket/post-moment', '/api/locket/post-video'].includes(url.pathname)) {
+      if (publishKind) {
         if (!record.auth) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập để đăng ảnh.');
         const isVideo = publishKind === 'video';
-        if (isVideo ? !capabilities.video : !capabilities.publishImage) fail(501, 'UNSUPPORTED', 'Định dạng này chưa được tích hợp.');
+        if (isVideo ? typeof adapter.publishVideo !== 'function' : !capabilities.publishImage) fail(501, 'UNSUPPORTED', 'Định dạng này chưa được tích hợp.');
         const body = await jsonBody(req, isVideo ? MAX_VIDEO_REQUEST : MAX_BODY);
         if (typeof body.caption !== 'string' || [...body.caption].length > 200) fail(400, 'INVALID_CAPTION', 'Chú thích tối đa 200 ký tự.');
         let captionStyle;

@@ -206,7 +206,7 @@ test('admin API shares account sessions, records only public login data, and ser
   const adminStore = { getMember: async () => goldMember, upsertMember: async () => goldMember };
   const { request, adminRequest } = await browser(t, undefined, { adminUids: 'self', adminStore });
   const policy = await request('/api/status');
-  assert.match(policy.res.headers.get('permissions-policy'), /camera=\(self\), microphone=\(self\)/);
+  assert.match(policy.res.headers.get('permissions-policy'), /camera=\(self\), microphone=\(\)/);
   assert.equal((await adminRequest('/api/admin/session')).res.status, 403);
   const login = await request('/api/login', { email: 'owner@example.com', password: 'private-locket-password' });
   assert.equal(login.res.status, 200);

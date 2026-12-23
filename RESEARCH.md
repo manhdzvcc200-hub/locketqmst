@@ -74,7 +74,7 @@ Trang hồ sơ chỉ lấy danh tính từ phiên/API và bài có tác giả kh
 
 ## Xử lý local và riêng tư
 
-Studio ảnh dùng nguồn gốc để render không phá hủy: crop/zoom/dịch khung, xoay/lật, điều chỉnh màu, preset, khung, chữ và emoji. Camera quay video chuyển thẳng clip vào Video studio; WebM chỉ được nhận từ luồng quay rồi mã hóa sang MP4 nếu trình duyệt hỗ trợ. Video đăng tối đa 10 giây/2,5 MB để request JSON base64 nằm dưới giới hạn 4 MiB của serverless. Không giả MIME của WebM. Giữ âm thanh tùy capability, xuất im lặng cần lựa chọn chủ động.
+Studio ảnh dùng nguồn gốc để render không phá hủy: crop/zoom/dịch khung, xoay/lật, điều chỉnh màu, preset, khung, chữ và emoji. Chọn video từ thư viện để xử lý trên thiết bị. Video được giới hạn ở 30 giây và nén thành MP4 H.264 khi cần. Trình duyệt tải trực tiếp cả MP4 lẫn JPEG xem trước lên Firebase Storage của Locket. API LocketQMST chỉ xử lý thông tin phiên, siêu dữ liệu và lệnh đăng bài. Nếu trình duyệt không giữ được âm thanh, cần chủ động chọn xuất không tiếng.
 
 Token chỉ ở RAM backend và cookie phiên HttpOnly; mật khẩu không lưu file/localStorage. Service worker chỉ cache asset giao diện local trong allowlist, không cache `/api`, ảnh/video tài khoản hoặc auth. Xuất JSON khoảnh khắc chỉ gồm dữ liệu đã tải trên trang; không có cam kết xuất trọn tài khoản. Xuất cài đặt whitelist theme/accent/motion, không bao gồm token hoặc mật khẩu.
 

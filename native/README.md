@@ -11,7 +11,7 @@ Android 8 trở lên.
 1. Tải `LocketQMST-1.0.0.apk` từ trang tải.
 2. Mở APK, cho phép trình duyệt hoặc ứng dụng Tệp cài ứng dụng khi điện thoại yêu cầu.
 3. Chọn **Cài đặt**, mở LocketQMST và đăng nhập.
-4. Cho phép camera, micro hoặc vị trí khi sử dụng tính năng tương ứng.
+4. Cho phép camera hoặc vị trí khi sử dụng tính năng tương ứng.
 
 Để cập nhật và giữ dữ liệu đăng nhập, dùng APK có cùng mã ứng dụng và cùng khóa ký. Giữ khóa ký Android ngoài Git trong nơi lưu trữ bí mật đã chọn cho dự án.
 
@@ -66,6 +66,6 @@ xcodebuild -project native/ios/LocketQMST.xcodeproj \
 
 ## Phạm vi phiên bản đầu
 
-Ứng dụng hỗ trợ các thao tác web hiện có cùng quyền truy cập camera, micro, chọn tệp và lưu hoặc chia sẻ tệp theo cơ chế của hệ điều hành. Ứng dụng chưa có widget màn hình chính hoặc thông báo đẩy native. Cần kiểm tra thực tế trên Android và iPhone đã cài ứng dụng để xác nhận camera, đăng nhập, xuất ảnh và cách cấp quyền trên từng thiết bị.
+Ứng dụng hỗ trợ các thao tác web hiện có cùng quyền truy cập camera, chọn ảnh và video và lưu hoặc chia sẻ tệp theo cơ chế của hệ điều hành. Ứng dụng chưa có widget màn hình chính hoặc thông báo đẩy native. Cần kiểm tra thực tế trên Android và iPhone đã cài ứng dụng để xác nhận camera, đăng nhập, xuất ảnh và cách cấp quyền trên từng thiết bị.
 
 Các bộ cài đã xác minh sẽ được đưa vào `public/downloads/` để tải từ website. Bản build CI và mã nguồn không chứa chứng chỉ KSign của người dùng.

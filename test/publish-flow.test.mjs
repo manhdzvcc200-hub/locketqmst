@@ -8,6 +8,7 @@ const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf
 const publishing = source.slice(source.indexOf('async function publish() {'), source.indexOf('async function openRecipients()'));
 const insertion = source.slice(source.indexOf('function insertPublishedMoment('), source.indexOf('async function publish()'));
 const helpers = source.split('// FEED_HELPERS_BEGIN')[1].split('// FEED_HELPERS_END')[0];
+const picker = source.slice(source.indexOf('function syncMediaPicker()'), source.indexOf("$('#choose-image').addEventListener"));
 const resetting = source.slice(source.indexOf('function resetCameraAfterPublish() {'), source.indexOf('function navigate('));
 const errorMessage = source.slice(source.indexOf('function message('), source.indexOf('function notify('));
 const transport = source.slice(source.indexOf('function apiWithUploadProgress('), source.indexOf('let publishProgressTimer;'));
@@ -27,7 +28,7 @@ function harness(post = async () => ({ published: true, id: 'moment-photo-1' }))
     moments: [{ id: 'cached', userId: 'friend' }], publishedMoments: [], feedBuffer: [], feedLoaded: true, page: 'camera', feedScope: 'latest', feedPerson: '', boothFrames: [{}, {}, {}, {}], boothLayout: 'strip', boothTheme: 'gold', boothLabel: 'together', mode: 'booth', filter: 'film' };
   const events = { exports: [], progress: [], posts: [], toasts: [], feed: 0, streak: 0, ownPosts: [], renders: 0, settingsCleared: 0, errors: [], selected: [] };
   $('#caption').value = 'A day together';
-  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, state, $, $$: () => [], recordingBusy: false, video: node(), canvas: node(),
+  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, state, $, $$: () => [], video: node(), canvas: node(),
     boothSelectionRevision: 0, boothPendingFiles: [{ photo: true }], boothLabelPreviewTimer: undefined, selectedBoothAsset: {}, selectedBoothImage: {}, publishProgressTimer: undefined,
     boothPicker: { setSelected: value => events.selected.push(value) }, document: { body: { dataset: {} } },
     studio: { getNativeCaption: () => null, getBlob: async options => { events.exports.push(options); return photo; }, clearSource: () => events.settingsCleared++, setText: value => { $('#caption').value = value; } },
@@ -42,7 +43,7 @@ function harness(post = async () => ({ published: true, id: 'moment-photo-1' }))
     stopCamera() {}, closeDecoration() {}, applyFilter() {}, renderBoothReview() {}, renderBoothThemes() {}, updateBoothThemeStatus() {}, updatePublish() {},
     setTimeout: () => 1, clearTimeout() {}, openLogin() {}, loadFriends() {}, openRecipients() {},
   });
-  vm.runInContext(`${errorMessage}\n${helpers}\n${insertion}\n${resetting}\n${publishing}\nthis.publish = publish;`, context);
+  vm.runInContext(`${errorMessage}\n${helpers}\n${insertion}\n${picker}\n${resetting}\n${publishing}\nthis.publish = publish;`, context);
   return { context, state, $, events, photo };
 }
 
@@ -63,6 +64,8 @@ test('confirmed publish blocks repeat submission, clears camera and updates feed
   assert.equal(h.state.original, null);
   assert.equal(h.$('#caption').value, '');
   assert.equal(h.state.mode, 'photo');
+  assert.equal(h.$('#image-input').accept, 'image/*,video/*');
+  assert.equal(h.$('#image-input').multiple, false);
   assert.equal(h.state.boothFrames.length, 0);
   assert.equal(h.state.boothLayout, 'grid');
   assert.equal(h.state.boothTheme, 'original');

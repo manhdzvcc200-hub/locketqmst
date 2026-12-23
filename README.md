@@ -29,7 +29,7 @@ Repo `manhdzvcc200-hub/locketqmst` dùng `api/index.mjs` và `public/`. `vercel.
 | Biến | Cấu hình máy chủ |
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | URL dự án và khóa máy chủ. Với khóa `service_role` cũ, dùng `SUPABASE_SERVICE_ROLE_KEY` thay cho `SUPABASE_SECRET_KEY`. |
-| `ADMIN_LOCKET_UIDS` | Danh sách UID Locket được cấp quyền quản trị, phân tách bằng dấu phẩy. Khi thiếu biến này hoặc để trống, không tài khoản nào có quyền quản trị. |
+| `ADMIN_LOCKET_UIDS` | Danh sách UID quản trị cho máy cá nhân và môi trường thử nghiệm. Trang chính trên Vercel chỉ cấp quyền theo UID chủ sở hữu đã xác minh. |
 | `CRON_SECRET` | Giá trị ngẫu nhiên riêng cho Vercel Cron. Thiếu biến này thì máy chủ từ chối cron và tắt xếp lịch trên Vercel. |
 | `SERVER_ENCRYPTION_KEY` | Khóa AES-256-GCM dài đúng 32 byte, biểu diễn bằng 64 chữ số hex hoặc Base64 chuẩn. Giữ khóa cũ để tiếp tục dọn ảnh cộng đồng đã mã hóa. |
 
@@ -39,9 +39,9 @@ Phiên Locket dùng chung giữa các instance qua Supabase. Cookie HttpOnly ch�
 
 ### Trang quản trị
 
-1. Cấu hình `ADMIN_LOCKET_UIDS` trên máy chủ bằng UID chính xác của từng tài khoản quản trị. Trên Vercel, triển khai lại sau khi thay đổi biến này.
-2. Mở [trang quản trị](https://locketqmst.vercel.app/admin) hoặc [`/admin` trên máy cá nhân](http://localhost:4173/admin). Khi chưa đăng nhập, bạn sẽ được chuyển đến `/admin/login`. Đăng nhập bằng tài khoản Locket có UID trong danh sách trên.
-3. Nếu đang dùng tài khoản khác, chọn **Đăng xuất để đổi tài khoản**. Trang quản trị dùng chung phiên với ứng dụng nên thao tác này cũng đăng xuất khỏi trang chính. Khi đã có quyền, bạn có thể vào thẳng **Quản trị** từ menu ứng dụng.
+1. Bản chính trên `locketqmst.vercel.app` chỉ cho phép UID chủ sở hữu trong `src/admin-routes.mjs`. Ở máy cá nhân, cấu hình `ADMIN_LOCKET_UIDS` bằng UID dùng để kiểm thử. Để trống sẽ tắt quản trị ở máy cá nhân.
+2. Mở [trang quản trị](https://locketqmst.vercel.app/admin) hoặc [`/admin` trên máy cá nhân](http://localhost:4173/admin). Khi chưa đăng nhập, bạn sẽ được chuyển đến `/admin/login`. Đăng nhập bằng tài khoản Locket đã được cấp quyền.
+3. Nếu đang dùng tài khoản khác, chọn **Đăng xuất để đổi tài khoản**. Trang quản trị dùng chung phiên với ứng dụng nên thao tác này cũng đăng xuất khỏi trang chính. Khi đã có quyền, bạn có thể vào thẳng **Vào Admin** từ menu ứng dụng.
 
 Máy chủ kiểm tra UID đã xác thực cho cả trang quản trị và API quản trị. Hạng Gold không cấp quyền quản trị. Trong **Tổng quan**, **Tổng người dùng** đếm mỗi UID Locket đã ghi nhận một lần, kể cả tài khoản bị khóa. Đăng nhập nhiều lần hoặc dùng nhiều thiết bị không làm tăng số đếm. **Thành viên Gold** đếm các tài khoản có Gold còn hiệu lực, gồm cả các gói cũ đã được quy về Gold.
 
@@ -103,7 +103,7 @@ Feed và lưới Hồ sơ hiển thị theo đợt 18 khoảnh khắc. `Intersec
 | Trên một khoảnh khắc | Gửi cảm xúc, mở hoạt động/lượt xem, trả lời qua chat | Có mã và test. Chưa thử thao tác ghi thật. Lượt xem vẫn chịu quyền sở hữu/thuê bao do Locket quyết định |
 | **Bạn bè** | Danh sách bạn, tìm trong danh sách, công cụ tìm username, lời mời đến/đi và gửi/chấp nhận lời mời | Danh sách bạn thật đã xem được. Tìm kiếm và thay đổi quan hệ chưa thử live |
 | **Tin nhắn** | Danh sách hội thoại, đọc/phân trang tin, gửi văn bản 1:1 và trả lời một khoảnh khắc | Có adapter, UI và test. Chưa xác minh chat thật. Chưa có đồng bộ realtime hoặc gửi chat nhóm |
-| **Video studio** | Chọn MP4, crop vuông, chọn đoạn tối đa 10 giây, tạo thumbnail, chuẩn bị/tải video và gửi cho người nhận đã chọn | Có pipeline và test. Khả năng xuất MP4 phụ thuộc trình duyệt, chưa xác nhận đăng video thật |
+| **Video từ thư viện** | Chọn video trong mục Chụp thường, tự nén trên máy, chỉnh khung vuông và đoạn tối đa 30 giây, gửi thẳng tới Locket | Khả năng đọc và xuất MP4 tùy trình duyệt. Chưa xác nhận đăng thật |
 | **Rollcall** | Chọn năm/tuần và đọc bài Rollcall | Có adapter, UI và test. Chưa xác minh response của tài khoản thật |
 | **Hồ sơ** | Tên/username/avatar thật từ phiên và API, bài đăng của chính tài khoản từ lịch sử, chỉnh tên/họ/ngày sinh qua `changeProfileInfo` và đọc lại để xác nhận | Adapter và mock đã kiểm tra. Chưa xác minh sửa hồ sơ thật. Có luồng đổi avatar, chưa hỗ trợ đổi username. Tab Đã lưu giải thích rõ chưa hỗ trợ |
 | **Thông báo** | Tổng hợp lời mời và hội thoại, hỗ trợ lọc và chấp nhận lời mời | Chưa có giao thức inbox Locket được xác minh. Không tạo thông báo hoặc số đếm giả |
@@ -124,9 +124,13 @@ Trên màn hình nhỏ, năm tab chính luôn sẵn có và các công cụ ph�
 - Chưa có widget native iOS/Android, push notification hoặc đọc dữ liệu tài khoản khi offline.
 - Chưa có thanh toán hoặc phát nhạc trực tiếp. Có link Spotify/YouTube, mood, giờ, thời tiết và tên địa điểm trong caption như mô tả ở phần Gold trên LocketQMST. Quyền website không cấp thuê bao Locket gốc.
 
-Ở chế độ Ảnh, chạm nút chụp để chụp ngay, giữ từ 300 ms để quay và thả để dừng (tối đa 30 giây). Camera trước và Photobooth giữ cùng hướng giữa ảnh xem trước và ảnh đã chụp. Có thể chủ động lật ảnh trong Studio. Clip mở trong hộp xem lại để chọn đoạn, chuẩn bị, chọn người nhận và bấm gửi. Không có tab Video riêng. Photobooth vẫn chỉ chụp ảnh. Nút “Quay video” hỗ trợ thao tác bằng bàn phím. Video trước khi gửi chỉ nằm tạm trong RAM của trang, không tự lưu vào thư viện máy. Bấm “Lưu video gốc” để tải tệp. Rời camera hoặc đăng xuất sẽ xóa bản tạm. Khi gửi, backend chuyển dữ liệu trong bộ nhớ lên Firebase Storage của Locket (`locket-video`, thumbnail `locket-img`) rồi gọi `postMomentV2`. Không lưu media vào Supabase hoặc đĩa máy chủ website.
+## Ảnh và video từ thư viện
 
-Tệp WebM chỉ được nhận từ luồng quay. Không đổi nhãn WebM thành MP4. Video đăng tối đa 10 giây, 2,5 MB và 100 người nhận để phần thân JSON base64 vừa giới hạn request của Vercel. Trình duyệt cần hỗ trợ mã hóa MP4 để cắt/xuất. Nếu không, chỉ nhận video MP4 vuông, ngắn và nhỏ sẵn theo giới hạn. Việc giữ âm thanh phụ thuộc khả năng capture của trình duyệt. Người dùng phải chủ động cho phép xuất không âm thanh khi cần. Luồng upstream chưa được xác nhận bằng bài đăng video thật.
+Nút chụp chỉ chụp ảnh. Trong chế độ **Chụp thường**, bấm **Chọn ảnh hoặc video** để mở thư viện. Photobooth chỉ nhận ảnh. Camera trước và Photobooth giữ cùng hướng giữa ảnh xem trước và ảnh đã chụp.
+
+Video được chuẩn bị ngay trên máy. Trình duyệt cần đọc được tệp nguồn và hỗ trợ mã hóa MP4 H.264 nếu cần chuyển đổi. Ứng dụng chọn sẵn tối đa 30 giây đầu, cho phép chỉnh đoạn và khung vuông, xuất tối đa 1080 × 1080 với mục tiêu 30 hình/giây. MP4 tương thích đã gọn có thể được giữ nguyên để tránh giảm chất lượng. Nếu không giữ được âm thanh, người dùng có thể chủ động chọn xuất không tiếng. Bản nháp bị xóa khi đóng hộp thoại hoặc đăng xuất.
+
+Khi bấm **Đăng video**, trình duyệt gửi kích thước, thời lượng, chú thích và 1–100 người nhận tới API LocketQMST. API kiểm tra phiên và bạn bè, mở hai phiên tải lên rồi trả địa chỉ ghi tạm thời. Trình duyệt gửi trực tiếp video đến kho `locket-video` và ảnh bìa JPEG đến `locket-img` của Locket trên Firebase Storage. Vercel và Supabase không nhận nội dung hai tệp này. Supabase chỉ giữ mã băm đối chiếu và hạn 15 phút cho lượt tải trong phiên đăng nhập. API xác minh thông tin tệp và người nhận rồi gọi `postMomentV2`. Dung lượng video do Locket quyết định. Nếu kết nối trực tiếp bị chặn, thao tác dừng và bản nháp được giữ lại. Không có đường tải dự phòng qua LocketQMST.
 
 ## Kiểm chứng với dữ liệu thật
 

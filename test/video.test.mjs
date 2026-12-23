@@ -12,7 +12,7 @@ const start = index => response({}, 200, { 'x-goog-upload-url': `https://firebas
 const input = () => ({ bytes: mp4, thumbnail: jpeg, caption: 'một chút hôm nay', recipients: ['friend', 'friend'], duration: 4 });
 function setup(replies) {
   const calls = [];
-  const adapter = new LocketVideoAdapter({ fetchImpl: async (url, options) => {
+  const adapter = new LocketVideoAdapter({ logger() {}, fetchImpl: async (url, options) => {
     calls.push({ url: String(url), ...options });
     assert.ok(replies.length, 'unexpected upstream request');
     const reply = replies.shift();
@@ -133,4 +133,122 @@ test('an HTTP success without a Locket moment ID never confirms video publicatio
   ]);
   await assert.rejects(adapter.publishVideo(session, input()), { code: 'PUBLISH_UNCONFIRMED' });
   assert.equal(calls.filter(call => call.url.endsWith('/postMomentV2')).length, 1);
+});
+
+const direct = { videoBytes: 24 * 1024 * 1024, thumbnailBytes: 300_000, duration: 30 };
+const assetId = '1234567890abcdef1234';
+const directPost = { ...direct, assetId, recipients: ['friend', 'friend'], caption: 'Video mới' };
+const videoInfo = {
+  bucket: 'locket-video', name: 'users/me/moments/videos/' + assetId + '.mp4', contentType: 'video/mp4',
+  size: String(direct.videoBytes), downloadTokens: 'video-issued,other', md5Hash: 'AAECAwQFBgcICQoLDA0ODw==',
+};
+const thumbnailInfo = {
+  bucket: 'locket-img', name: 'users/me/moments/thumbnails/' + assetId + '.jpg', contentType: 'image/jpeg',
+  size: direct.thumbnailBytes, metadata: { firebaseStorageDownloadTokens: 'thumb-issued' },
+};
+
+test('direct video starts only two scoped resumable uploads for a 30-second file over 2.5 MB', async () => {
+  const { adapter, calls } = setup([start(1), start(2)]);
+  const result = await adapter.beginDirectVideo(session, direct);
+  assert.match(result.assetId, /^[a-f0-9]{20}$/);
+  assert.deepEqual(result, {
+    assetId: result.assetId,
+    videoUploadUrl: 'https://firebasestorage.googleapis.com/upload-1',
+    thumbnailUploadUrl: 'https://firebasestorage.googleapis.com/upload-2',
+  });
+  assert.equal(calls.length, 2);
+  for (const [i, expected] of [videoInfo, thumbnailInfo].entries()) {
+    const call = calls[i];
+    const name = expected.name.replace(assetId, result.assetId);
+    const url = new URL(call.url);
+    assert.equal(url.pathname, '/v0/b/' + expected.bucket + '/o/' + encodeURIComponent(name));
+    assert.equal(url.searchParams.get('name'), name);
+    assert.equal(url.searchParams.get('uploadType'), 'resumable');
+    assert.equal(call.method, 'POST');
+    assert.equal(call.headers.Authorization, 'Firebase test-id');
+    assert.equal(call.headers['X-Goog-Upload-Command'], 'start');
+    assert.equal(call.headers['X-Goog-Upload-Content-Length'], String(expected.size));
+    assert.equal(call.headers['X-Goog-Upload-Content-Type'], expected.contentType);
+    const body = JSON.parse(call.body);
+    assert.equal(body.name, name);
+    assert.equal(body.contentType, expected.contentType);
+    assert.deepEqual(body.metadata, { visibility: 'private', creator: session.localId });
+  }
+});
+
+test('direct video validates both phases before Storage and requires explicit recipients to publish', async () => {
+  const { adapter, calls } = setup([]);
+  for (const change of [
+    { duration: 0 }, { duration: 30.01 }, { duration: undefined }, { duration: Infinity }, { duration: '10' },
+    { videoBytes: 0 }, { videoBytes: 1.5 }, { videoBytes: Number.MAX_SAFE_INTEGER + 1 }, { videoBytes: '500' },
+    { thumbnailBytes: -1 }, { thumbnailBytes: 1.5 }, { thumbnailBytes: 300_001 }, { thumbnailBytes: NaN },
+  ]) {
+    await assert.rejects(adapter.beginDirectVideo(session, { ...direct, ...change }), { code: 'INVALID_INPUT' });
+    await assert.rejects(adapter.publishDirectVideo(session, { ...directPost, ...change }), { code: 'INVALID_INPUT' });
+  }
+  for (const change of [
+    { assetId: '../bad-id' }, { assetId: undefined }, { assetId: [assetId] }, { recipients: [] },
+    { recipients: ['bad id'] }, { recipients: Array(101).fill('friend') }, { caption: 'x'.repeat(501) },
+  ]) await assert.rejects(adapter.publishDirectVideo(session, { ...directPost, ...change }), { code: 'INVALID_INPUT' });
+  await assert.rejects(adapter.beginDirectVideo(null, direct), { code: 'AUTH_REQUIRED' });
+  await assert.rejects(adapter.publishDirectVideo(null, directPost), { code: 'AUTH_REQUIRED' });
+  assert.equal(calls.length, 0);
+});
+
+test('direct upload never returns untrusted URLs or URLs containing server credentials', async () => {
+  for (const uploadUrl of [
+    'https://example.test/upload', 'http://storage.googleapis.com/upload',
+    'https://firebasestorage.googleapis.com/upload?auth=test-id',
+    'https://storage.googleapis.com/upload?auth=test%2Drefresh',
+    'https://firebasestorage.googleapis.com/upload-2',
+  ]) {
+    const { adapter } = setup([response({}, 200, { 'x-goog-upload-url': uploadUrl }), start(2)]);
+    await assert.rejects(adapter.beginDirectVideo(session, direct), { code: 'UPSTREAM_PROTOCOL' });
+  }
+});
+
+test('direct publication reads only exact metadata and uses the Storage video digest and issued tokens', async () => {
+  const { adapter, calls } = setup([response(videoInfo), response(thumbnailInfo),
+    response({ result: { status: 200, data: { canonical_uid: 'confirmed' } } })]);
+  const result = await adapter.publishDirectVideo(session, directPost);
+  assert.deepEqual(calls.map(call => call.method), ['GET', 'GET', 'POST']);
+  for (const [i, info] of [videoInfo, thumbnailInfo].entries()) {
+    assert.equal(calls[i].url, 'https://firebasestorage.googleapis.com/v0/b/' + info.bucket + '/o/' + encodeURIComponent(info.name));
+    assert.equal(calls[i].headers.Authorization, 'Firebase test-id');
+    assert.equal(calls[i].body, undefined);
+  }
+  assert.equal(calls[2].url, 'https://api.locketcamera.com/postMomentV2');
+  const payload = JSON.parse(calls[2].body).data;
+  assert.equal(payload.md5, '000102030405060708090a0b0c0d0e0f');
+  assert.deepEqual(payload.recipients, ['friend']);
+  assert.equal(payload.sent_to_all, false);
+  assert.equal(payload.sent_to_self_only, false);
+  assert.equal(payload.overlays[0].data.text, directPost.caption);
+  assert.equal(payload.video_url, calls[0].url + '?alt=media&token=video-issued');
+  assert.equal(payload.thumbnail_url, calls[1].url + '?alt=media&token=thumb-issued');
+  assert.deepEqual(result, { moment: { id: 'confirmed', userId: 'me', caption: directPost.caption,
+    videoUrl: payload.video_url, imageUrl: payload.thumbnail_url, createdAt: null } });
+});
+
+test('incorrect video or thumbnail metadata cannot be used for direct publication', async () => {
+  for (const [video, thumbnail] of [
+    [{ name: videoInfo.name.replace('/me/', '/other/') }, {}], [{ bucket: 'wrong' }, {}], [{ contentType: 'video/webm' }, {}],
+    [{ size: String(direct.videoBytes + 1) }, {}], [{ size: [direct.videoBytes] }, {}], [{ downloadTokens: '' }, {}],
+    [{ downloadTokens: session.idToken }, {}], [{}, { downloadTokens: session.refreshToken }],
+    [{ md5Hash: undefined }, {}], [{ md5Hash: 'bad' }, {}], [{ md5Hash: 'AAECAwQFBgcICQoLDA0ODx==' }, {}],
+    [{}, { name: thumbnailInfo.name + '.tmp' }], [{}, { bucket: 'wrong' }], [{}, { contentType: 'image/png' }],
+    [{}, { size: String(direct.thumbnailBytes - 1) }], [{}, { metadata: {} }],
+  ]) {
+    const { adapter, calls } = setup([response({ ...videoInfo, ...video }), response({ ...thumbnailInfo, ...thumbnail })]);
+    await assert.rejects(adapter.publishDirectVideo(session, directPost), { code: 'UPSTREAM_PROTOCOL', operation: 'videoUploadMetadata' });
+    assert.ok(calls.every(call => call.method === 'GET'));
+  }
+});
+
+test('an uncertain direct post is never replayed', async () => {
+  for (const reply of [new TypeError('connection lost'), response({ result: { status: 200, data: {} } })]) {
+    const { adapter, calls } = setup([response(videoInfo), response(thumbnailInfo), reply]);
+    await assert.rejects(adapter.publishDirectVideo(session, directPost), { code: 'PUBLISH_UNCONFIRMED' });
+    assert.equal(calls.filter(call => call.url.endsWith('/postMomentV2')).length, 1);
+  }
 });

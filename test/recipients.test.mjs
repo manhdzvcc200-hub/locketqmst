@@ -28,7 +28,7 @@ function harness({ api = async () => ({ friends: [{ id: 'one', name: 'One' }, { 
   const nodes = new Map();
   const node = selector => { if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector); };
   const notices = [], preparedImages = [], loadings = [], clock = { now: 100_000 };
-  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, Set, Date: { now: () => clock.now }, state: undefined, recordingBusy: false, api, streak: { sync() {}, refresh() {} }, badges: { load() {}, decorateName: node => node },
+  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, Set, Date: { now: () => clock.now }, state: undefined, api, streak: { sync() {}, refresh() {} }, badges: { load() {}, decorateName: node => node },
     $: node, element: (tag, className, text) => new Element(tag, className, text),
     document: { createElement: tag => new Element(tag) },
     meaningfulName, resolveSocialIdentity, friendDisplayName: friend => friend.name, avatar: () => new Element('span'),

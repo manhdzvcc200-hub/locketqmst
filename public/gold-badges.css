@@ -5,24 +5,37 @@ body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avat
 body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar>img{
   display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;
 }
-body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar:not(.has-gold-badge){
-  border-color:var(--line,#d8d3c8);background:var(--surface-2,var(--paper,#f1ede3));
+:is(body,#account-profile-root,#friends-content) .gold-avatar:not(.has-gold-badge)[data-membership-tier=free]{
+  border-color:var(--border-subtle,var(--line,#d8d3c8));background:var(--surface-2,var(--paper,#f1ede3));
   color:var(--muted,#776e61);box-shadow:none;
 }
-body .story-avatar:has(>.gold-avatar:not(.has-gold-badge)){
-  border-color:var(--line,#d8d3c8);box-shadow:none;
+/* The photo occupies 87% of the diameter. The black gap and ring both scale
+   with the avatar, including in the smallest message and viewer lists. */
+:is(body,#account-profile-root,#friends-content) .gold-avatar.has-gold-badge[data-membership-tier=gold]{
+  border:0;padding:0;box-shadow:none;color:#fff;background:#000;
 }
-body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar.has-gold-badge{
-  border:2px solid #dfad25;box-shadow:0 0 0 2px var(--paper,#fffdf7);
+:root[data-luma-theme] body .gold-avatar.has-gold-badge[data-membership-tier=gold]>img{
+  position:absolute;inset:6.5%;width:87%;height:87%;border:0;border-radius:50%;object-fit:cover;
 }
-body .gold-avatar.has-gold-badge:after{
-  content:"";position:absolute;right:-4px;bottom:-3px;width:17px;height:17px;border-radius:50%;
-  background:#f7cb49 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2349340c' d='M12 19 4.8 12.2C.2 7.7 7.4 2.9 12 7.6c4.6-4.7 11.8.1 7.2 4.6Z'/%3E%3C/svg%3E") center/12px 12px no-repeat;
-  border:2px solid var(--paper,#fffdf7);box-shadow:0 1px 3px #49340c30;pointer-events:none;z-index:2;
+:root[data-luma-theme] body .gold-avatar.has-gold-badge[data-membership-tier=gold]::before{
+  content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle closest-side,transparent calc(93.5% - .5px),#f6c451 calc(93.5% + .5px));
 }
-body .gold-avatar.large.has-gold-badge:after{width:24px;height:24px;right:0;bottom:0;background-size:17px 17px}
+/* Centre the heart on the ring at 4:30. It remains decorative so the whole
+   photo, including the badge, still acts as the profile upload control. */
+:root[data-luma-theme] body .gold-avatar.has-gold-badge[data-membership-tier=gold]::after{
+  content:"";position:absolute;right:.5%;bottom:.5%;width:31%;height:31%;
+  border-radius:50%;pointer-events:none;z-index:2;
+  background:#000 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%23ffce58'/%3E%3Cpath fill='%23000' d='M12 18.2C10.2 16.8 5.7 13.6 5.7 9.9A3.5 3.5 0 0 1 12 7.8A3.5 3.5 0 0 1 18.3 9.9C18.3 13.6 13.8 16.8 12 18.2Z'/%3E%3C/svg%3E") center/79% 79% no-repeat;
+}
+:root[data-luma-theme] body[data-page=feed] .friend-story .story-avatar:has(>.gold-avatar){
+  border-color:var(--border-subtle,var(--line));box-shadow:none;
+}
+:root[data-luma-theme] body[data-page=feed] .friend-story .story-avatar:has(>.gold-avatar.has-gold-badge){
+  border:0;padding:0;background:transparent;overflow:visible;
+}
 body .gold-name{max-width:100%}
-.gold-name-badge{display:inline-block;width:1.05em;height:1.05em;min-width:1.05em;margin-inline-start:.32em;vertical-align:-.14em;color:#e6b62d;overflow:visible;flex:none}
+.gold-name-badge{display:inline-block;width:1.05em;height:1.05em;min-width:1.05em;margin-inline-start:.32em;vertical-align:-.14em;overflow:visible;flex:none}
 .gold-preference{grid-column:1/-1;width:100%;margin:16px 0 0;padding:16px 0 0;border-top:1px solid var(--line,#d8d3c8);text-align:start}
 .gold-preference-label{display:flex!important;align-items:center;justify-content:space-between;gap:20px;min-height:48px;margin:0!important;cursor:pointer;color:var(--ink,#302d25)}
 .gold-preference-copy{display:grid;gap:4px;min-width:0}
@@ -41,22 +54,12 @@ body .social-message>.social-message-avatar{position:absolute;inset-inline-start
 body .social-message.mine>.social-message-avatar{inset-inline-start:auto;inset-inline-end:0}
 body .social-message-sender{font-size:11px;line-height:1.5;color:var(--muted);margin-bottom:3px;overflow-wrap:anywhere}
 body .moment-meta .gold-name-badge,body .friend-card .gold-name-badge{display:inline-block}
-/* Verified membership tiers share one badge and avatar system. */
+/* Inline Gold badges retain the same shape at both text sizes. */
 :root[data-luma-theme] body .membership-badge{display:inline-block;flex:none;vertical-align:-.14em;overflow:visible}
 :root[data-luma-theme] body .membership-badge-sm{width:1.05em;height:1.05em;min-width:1.05em}
 :root[data-luma-theme] body .membership-badge-md{width:19px;height:19px;min-width:19px;margin-inline-start:0}
-:root[data-luma-theme] body .membership-gold{color:#e8bd39;filter:drop-shadow(0 0 4px #f5cf5526)}
-:root[data-luma-theme] body .membership-diamond{color:#9ee9ff;filter:drop-shadow(0 0 4px #74d8ff66)}
 :root[data-luma-theme] body .membership-label{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--border-gold);background:var(--bg-elevated);color:var(--gold-text,var(--text-primary));border-radius:999px;padding:5px 10px;font-size:11px;font-weight:700;line-height:1.5}
 :root[data-luma-theme] body .membership-label[hidden]{display:none}
-:root[data-luma-theme] body .membership-label[data-membership-tier=diamond]{border-color:#75cce66b;background:linear-gradient(120deg,#7dd3fc12,#a5b4fc15);color:#b4edff;box-shadow:0 0 14px #7dd3fc0d}
-:root[data-luma-theme] body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar.has-gold-badge[data-membership-tier=gold]{border:2px solid #dfad25;box-shadow:0 0 0 2px var(--bg-surface,var(--paper)),0 0 12px #dfad251a}
-:root[data-luma-theme] body :is(.avatar,.account-avatar,.social-avatar,.admin-account-avatar).gold-avatar.has-diamond-badge{border:2px solid #93d8ef;box-shadow:0 0 0 2px var(--bg-surface,var(--paper)),0 0 13px #82d9ff38}
-:root[data-luma-theme] body .gold-avatar.has-diamond-badge[data-membership-tier=diamond]:after{background:#a2e7fa url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23234668' d='m6 3-5 7 11 12L23 10l-5-7Zm-2 7 3-4 3 4Zm9 8 2-6h5Zm-6-6 3 6-6-6Zm5-4L9 5h6Zm-1 4h2l-1 6Zm3-2 3-4 3 4Z'/%3E%3C/svg%3E") center/12px 12px no-repeat;box-shadow:0 0 7px #82d9ff55}
-:root[data-luma-theme] body .gold-avatar.large.has-diamond-badge[data-membership-tier=diamond]:after{background-size:17px 17px}
-:root[data-luma-theme] body .story-avatar:has(>.gold-avatar.has-diamond-badge){border-color:#93d8ef;box-shadow:0 0 12px #82d9ff26}
-:root[data-luma-theme] body .gold-preference[data-membership-tier=diamond] .gold-preference-checkbox:checked{background:linear-gradient(135deg,#afeaff,#a5b4fc);border-color:#75cce6!important}
 :root[data-luma-theme] body .gold-preference[data-membership-tier=free] .gold-preference-checkbox:disabled{cursor:not-allowed}
-@media(prefers-reduced-motion:reduce){:root[data-luma-theme] body .membership-badge{filter:none}}
 
 :root[data-luma-theme] body .membership-inline{display:inline-flex;align-items:center;vertical-align:middle;line-height:1}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { readFile, access } from 'node:fs/promises';
 import { createApp } from '../src/server.mjs';
-import { createHostedApp, createVercelHandler, vercelClientAddress } from '../api/index.mjs';
+import { createHostedApp, createVercelHandler, hostedAdminUids, vercelClientAddress } from '../api/index.mjs';
 
 const origin = 'https://locketqmst.vercel.app';
 const adapter = {};
@@ -33,6 +33,35 @@ function memberSession(id, localId = ownerUid, now = Date.now()) {
     auth: { localId, idToken: 'private-provider-token', refreshToken: 'private-refresh-token',
       expiresAt: now + 3_600_000, profile: { uid: localId, name: 'Public owner', username: 'owner' } } };
 }
+
+test('the live site pins its sole Locket owner and ignores stale team settings', () => {
+  for (const ADMIN_LOCKET_UIDS of [undefined, '', 'someone-else,old-user']) {
+    const env = { VERCEL: '1', VERCEL_ENV: 'production', ADMIN_LOCKET_UIDS };
+    assert.equal(hostedAdminUids(env), 'paddhELa48PH5GKzU4CWTVC79ox1');
+    assert.equal(hostedAdminUids({ ...env, PUBLIC_ORIGIN: origin }), 'paddhELa48PH5GKzU4CWTVC79ox1');
+    assert.equal(hostedAdminUids({ ...env, VERCEL_ENV: 'preview' }), ADMIN_LOCKET_UIDS);
+    assert.equal(hostedAdminUids({ ...env, PUBLIC_ORIGIN: 'https://other.example' }), ADMIN_LOCKET_UIDS);
+  }
+  assert.equal(hostedAdminUids({}), undefined);
+});
+
+test('production grants direct dashboard entry to the owner UID alone, even after a username change', async () => {
+  const adminUids = hostedAdminUids({ VERCEL: '1', VERCEL_ENV: 'production', ADMIN_LOCKET_UIDS: 'old-user' });
+  const owner = memberSession('a'.repeat(64), adminUids);
+  owner.auth.profile.username = 'renamed';
+  const other = memberSession('b'.repeat(64), 'old-user');
+  other.auth.profile = { uid: adminUids, name: 'qm ne', username: 'qmau' };
+  const { store: sessionStore } = sharedSessions(new Map([[owner.id, owner], [other.id, other]]));
+  const app = createApp({ adapter, publicOrigin: origin, sessionStore, adminUids, allowLocalAdminSetup: false });
+  for (const record of [owner, other]) {
+    const headers = { cookie: 'luma_session=' + record.id };
+    const allowed = record === owner;
+    assert.equal((await request(app, '/api/bootstrap', { headers })).data.isAdmin, allowed);
+    assert.equal((await request(app, '/api/session', { headers })).data.isAdmin, allowed);
+    assert.equal((await request(app, '/admin', { headers })).status, allowed ? 200 : 302);
+    assert.equal((await request(app, '/api/admin/session', { headers })).status, allowed ? 200 : 403);
+  }
+});
 
 test('Vercel refuses to start without a complete server-only shared session configuration', () => {
   assert.throws(() => createHostedApp({ env: { VERCEL: '1' }, adapter }), /shared Supabase session/);

@@ -46,7 +46,7 @@ function harness() {
   let favoriteData = null;
   const favorites = createFrameFavorites({ storage: { getItem: () => favoriteData, setItem(_key, value) { favoriteData = value; } } });
   const element = (tag, className, textContent) => Object.assign(new Element(tag), { className: className || '', textContent: textContent || '' });
-  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, state, studio, recordingBusy: false, selectedBoothAsset: null, selectedBoothImage: null, PHOTOBOOTH_THEMES: [{ id: 'scrapbook', name: 'Sổ' }, { id: 'cloud', name: 'Mây' }],
+  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, state, studio, selectedBoothAsset: null, selectedBoothImage: null, PHOTOBOOTH_THEMES: [{ id: 'scrapbook', name: 'Sổ' }, { id: 'cloud', name: 'Mây' }],
     element, icon: () => new Element('svg'), frameFavorites: favorites, createFrameFavoriteButton, boothPendingFiles: [],
     $: (selector, parent) => parent ? parent.querySelector(selector) : elements.get(selector), $$: () => layouts,
     document: { createElement(tag) { const node = new Element(tag); if (tag === 'canvas') {

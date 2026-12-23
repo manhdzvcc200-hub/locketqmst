@@ -1,4 +1,5 @@
 import { createApp } from '../src/server.mjs';
+import { DEFAULT_ADMIN_LOCKET_UID } from '../src/admin-routes.mjs';
 import { createSupabaseSessionStore } from '../src/session-store.mjs';
 import { createSupabaseProfileStore } from '../src/profile-store.mjs';
 import { createSupabaseAdminStateStore } from '../src/admin-state-store.mjs';
@@ -12,6 +13,16 @@ import { isIP } from 'node:net';
 export function vercelClientAddress(req) {
   const address = req.headers['x-vercel-forwarded-for'];
   return typeof address === 'string' && isIP(address.trim()) ? address.trim() : req.socket?.remoteAddress || 'unknown';
+}
+
+// The live LocketQMST site has one owner. Match only the provider's stable
+// authenticated UID. An old team setting cannot grant a second account access.
+export function hostedAdminUids(env) {
+  const origin = env.PUBLIC_ORIGIN || 'https://locketqmst.vercel.app';
+  if (env.VERCEL && env.VERCEL_ENV === 'production' && new URL(origin).origin === 'https://locketqmst.vercel.app') {
+    return DEFAULT_ADMIN_LOCKET_UID;
+  }
+  return env.ADMIN_LOCKET_UIDS;
 }
 
 export function createHostedApp({ env = process.env, ...options } = {}) {
@@ -29,7 +40,7 @@ export function createHostedApp({ env = process.env, ...options } = {}) {
     hostedDeployment: Boolean(env.VERCEL), engagementStore, scheduleStore, schedulerSecret: env.CRON_SECRET,
     mediaEncryptionKey: env.SERVER_ENCRYPTION_KEY,
     publicOrigin: env.PUBLIC_ORIGIN || 'https://locketqmst.vercel.app', sessionStore, profileStore, adminStateStore, adminStore,
-    adminUids: env.ADMIN_LOCKET_UIDS,
+    adminUids: hostedAdminUids(env),
     allowLocalAdminSetup: !env.VERCEL });
 }
 

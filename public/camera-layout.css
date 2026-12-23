@@ -6,8 +6,6 @@
 :root[data-luma-theme] body[data-page="camera"] .creative-tool-icon{height:24px;width:32px;border:0;background:transparent}
 :root[data-luma-theme] body[data-page="camera"] .creative-tool-icon .icon{width:19px;height:19px}
 :root[data-luma-theme] body[data-page="camera"] .creative-tool small{display:none}
-:root[data-luma-theme] body[data-page="camera"] .camera-recorder{padding:6px 0 0}
-:root[data-luma-theme] body[data-page="camera"] .camera-record-status{font-size:10px}
 :root[data-luma-theme] body[data-page="camera"] .camera-studio>.publish-row{position:static;display:flex;flex-wrap:nowrap;padding:10px 0 0;gap:8px;background:transparent}
 :root[data-luma-theme] body[data-page="camera"] .recipient-button{padding:4px;font-size:11px;flex:1}
 :root[data-luma-theme] body[data-page="camera"] .publish-actions{display:flex;width:auto;gap:6px}
@@ -123,11 +121,10 @@ body[data-capture-mode=booth] #viewfinder .camera-viewfinder-tools .camera-ratio
 #page-camera #camera-studio #studio-message:not(:empty) { font-size:13px; margin:0; color:var(--text-secondary); background:transparent }
 #page-camera #camera-studio #studio-message.error { color:var(--error) }
 #camera-studio .camera-controls { width:min(100%,350px); margin-inline:auto; padding-inline:12px }
-#camera-studio .camera-recorder { margin-inline:auto; max-width:100% }
 #camera-studio .creative-tools { display:flex; justify-content:space-evenly; width:100%; max-width:440px; margin-inline:auto }
 #camera-studio .creative-tools > * { flex:1 1 0; min-width:0 }
-#camera-studio:has(#viewfinder-empty:not([hidden])) > :is(.camera-controls,.camera-recorder,.creative-tools,.publish-row,.filters),
-body[data-capture-mode=booth] #camera-studio > :is(.camera-controls,.camera-recorder),
+#camera-studio:has(#viewfinder-empty:not([hidden])) > :is(.camera-controls,.creative-tools,.publish-row,.filters),
+body[data-capture-mode=booth] #camera-studio > .camera-controls,
 body:not([data-has-photo=true]) #camera-studio > .publish-row { display:none }
 #page-camera #camera-studio .daily-camera-tools {
   display:block; background:var(--bg-elevated); border:1px solid var(--border-subtle); box-shadow:none; border-radius:18px;

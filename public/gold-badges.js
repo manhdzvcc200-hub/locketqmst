@@ -51,12 +51,13 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
     const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', `gold-name-badge membership-badge membership-badge-${size} membership-gold`); svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Huy hiệu Locket Gold'); svg.setAttribute('focusable', 'false');
-    const seal = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-    seal.setAttribute('d', 'M12 1.4 14.3 3l2.8-.2 1.2 2.5 2.5 1.2-.2 2.8 1.6 2.7-1.6 2.3.2 2.8-2.5 1.2-1.2 2.5-2.8-.2-2.3 1.6-2.7-1.6-2.8.2-1.2-2.5-2.5-1.2.2-2.8L1.4 12 3 9.3l-.2-2.8 2.5-1.2 1.2-2.5 2.8.2Z');
-    seal.setAttribute('fill', 'currentColor');
-    const detail = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-    detail.setAttribute('d', 'm5 8 4 3 3-5 3 5 4-3-2 9H7Z'); detail.setAttribute('fill', '#49340c');
-    svg.append(seal, detail); return svg;
+    const disc = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    disc.setAttribute('cx', '12'); disc.setAttribute('cy', '12'); disc.setAttribute('r', '11');
+    disc.setAttribute('fill', '#ffce58'); disc.setAttribute('stroke', '#000'); disc.setAttribute('stroke-width', '2');
+    const heart = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+    heart.setAttribute('fill', '#000'); heart.setAttribute('stroke', 'none');
+    heart.setAttribute('d', 'M12 18.2C10.2 16.8 5.7 13.6 5.7 9.9A3.5 3.5 0 0 1 12 7.8A3.5 3.5 0 0 1 18.3 9.9C18.3 13.6 13.8 16.8 12 18.2Z');
+    svg.append(disc, heart); return svg;
   }
   function updateName(node) {
     const badges = [...node.children].filter(child => child.classList?.contains('gold-name-badge'));

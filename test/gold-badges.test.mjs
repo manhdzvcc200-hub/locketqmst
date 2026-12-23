@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createGoldBadges } from '../public/gold-badges.js';
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -193,5 +194,31 @@ test('malformed and conflicting profile reads remove a previous badge until veri
     await reload();
     assert.equal(h.badges.getTier('owner'), 'free');
     assert.equal(h.badges.get('owner'), false);
+  }
+});
+
+
+test('opted-in Gold avatars use a scaled gold ring and the same heart as inline badges', async () => {
+  const h = harness(() => ({ profiles: [ownRow(true)] }));
+  await h.badges.load(['owner']);
+  const avatar = h.doc.createElement('span'), photo = h.doc.createElement('img');
+  avatar.append(photo);
+  h.badges.decorateAvatar(avatar, 'owner');
+  assert.equal(avatar.dataset.membershipTier, 'gold');
+  assert.deepEqual(avatar.children, [photo]);
+  const css = await readFile(new URL('../public/gold-badges.css', import.meta.url), 'utf8');
+  assert.match(css, /inset:6.5%;width:87%;height:87%/);
+  assert.match(css, /right:\.5%;bottom:\.5%;width:31%;height:31%/);
+  assert.match(css, /background:#000 url/);
+  for (const size of ['sm', 'md']) {
+    const badge = h.badges.createBadge('owner', { size }).children[0];
+    const [disc, heart] = badge.children;
+    assert.equal(badge.attrs['aria-label'], 'Huy hiệu Locket Gold');
+    assert.equal(disc.tagName, 'circle');
+    assert.equal(disc.attrs.fill, '#ffce58');
+    assert.equal(disc.attrs.stroke, '#000');
+    assert.equal(heart.tagName, 'path');
+    assert.equal(heart.attrs.fill, '#000');
+    assert.ok(css.includes("fill='%23000' d='" + heart.attrs.d + "'"));
   }
 });

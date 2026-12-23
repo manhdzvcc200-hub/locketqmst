@@ -190,21 +190,21 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
     if (typeof navigate === 'function') navigate(page);
     else window.dispatchEvent(new CustomEvent('luma:navigate', { detail: { page } }));
   };
-  function avatar(person, large = false, decorate = true) {
+  function avatar(person, large = false) {
     const wrap = el('span', `account-avatar${large ? ' large' : ''}`);
     if (person?.avatar) {
       const image = el('img'); image.alt = ''; image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer'; image.src = person.avatar;
       image.addEventListener('error', () => { wrap.replaceChildren(document.createTextNode((person.name || '?').slice(0, 1).toUpperCase())); }, { once: true });
       wrap.append(image);
     } else wrap.textContent = (person?.name || '?').slice(0, 1).toUpperCase();
-    return decorate ? badges?.decorateAvatar(wrap, person) || wrap : wrap;
+    return badges?.decorateAvatar(wrap, person) || wrap;
   }
   function avatarControl(person) {
     const wrap = el('span', 'account-avatar-picker');
     const control = button('', 'account-avatar-change'); control.setAttribute('aria-label', 'Đổi ảnh đại diện');
     control.setAttribute('aria-busy', String(state.avatarBusy)); control.disabled = state.avatarBusy;
     if (state.avatarBusy) control.setAttribute('aria-label', 'Đang cập nhật ảnh đại diện');
-    control.append(avatar(person, true, false));
+    control.append(avatar(person, true));
     const input = el('input'); input.type = 'file'; input.accept = 'image/*'; input.hidden = true;
     input.setAttribute('aria-label', 'Chọn ảnh đại diện mới');
     let pickerSession;
@@ -389,7 +389,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
     edit.disabled = state.avatarBusy || state.capabilities?.profileEdit !== true;
     edit.title = state.avatarBusy ? 'Đợi ảnh đại diện cập nhật xong.' : edit.disabled ? 'Chỉnh sửa chỉ mở khi máy chủ xác nhận hỗ trợ.' : '';
     edit.addEventListener('click', openEditor);
-    heading.append(title); main.append(ownProfile() ? avatarControl(person) : avatar(person, true, false), heading);
+    heading.append(title); main.append(ownProfile() ? avatarControl(person) : avatar(person, true), heading);
     if (ownProfile()) {
       const actions = el('div', 'account-profile-actions');
       const views = button('', 'account-button account-profile-visits');

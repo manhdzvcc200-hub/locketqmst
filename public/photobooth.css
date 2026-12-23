@@ -124,9 +124,6 @@ body[data-page="camera"] .camera-controls>.round-button{width:48px;height:48px;b
 body[data-page="camera"] .shutter{width:76px;height:76px;border-color:var(--camera-accent);padding:5px;transition:opacity .15s,box-shadow .15s}
 body[data-page="camera"] #shutter{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body[data-page="camera"] .shutter>span{background:var(--camera-accent)}
-body[data-page="camera"] .camera-recorder{order:2;gap:5px;padding:0 16px 14px;background:transparent;border:0}
-body[data-page="camera"] .camera-record-toggle{min-height:44px;padding:8px 18px;border-color:var(--camera-line);color:var(--camera-muted);font-size:12px}
-body[data-page="camera"] .camera-record-status{font-size:11px;color:var(--camera-muted)}
 body[data-page="camera"] .compose-area{order:5;margin:6px 16px 10px;padding:0 14px;border:1px solid var(--camera-line);border-radius:16px;background:var(--camera-surface);min-height:48px}
 body[data-page="camera"] .compose-area input{min-height:46px;font-size:16px;color:var(--camera-ink)}
 body[data-page="camera"] .compose-area>span{color:var(--camera-muted);font-size:11px}
@@ -138,7 +135,7 @@ body[data-page="camera"] #publish-photo{width:100%;min-height:52px;border:1px so
 body[data-page="camera"] .camera-studio>.inline-message{order:7;margin:0;padding:0 20px 12px;background:var(--camera-bg);color:var(--camera-muted);font-size:12px;line-height:1.6;text-align:center}
 body[data-page="camera"] .camera-studio>.inline-message:empty{display:none}
 body[data-page="camera"] .camera-studio>.inline-message.error{color:#ffb5b5}
-body[data-page="camera"][data-has-photo="true"] .camera-controls,body[data-page="camera"][data-has-photo="true"] .camera-recorder{display:none}
+body[data-page="camera"][data-has-photo="true"] .camera-controls{display:none}
 body[data-page="camera"]:not([data-has-photo="true"]) :is(.compose-area,.camera-studio>.publish-row){display:none}
 body[data-page="camera"] .camera-studio>.booth-theme-library,body[data-page="camera"] .camera-studio>.booth-review{order:4;background:var(--camera-bg);color:var(--camera-ink);border-color:var(--camera-line)}
 body[data-page="camera"] .booth-theme-heading{display:none}
@@ -223,7 +220,6 @@ body[data-page="camera"] .booth-timer-options select{font-size:16px}
   body[data-page="camera"] .viewfinder{width:calc(100% - 32px);height:auto;aspect-ratio:1;border-radius:26px}
   body[data-page="camera"] .camera-controls{margin-top:auto}
   body[data-page="camera"][data-has-photo="true"] .camera-studio>.publish-row{margin-top:auto}
-  body[data-page="camera"] .camera-recorder{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
   body[data-page="camera"] .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
 }
 @media(max-width:380px){
@@ -238,8 +234,6 @@ body[data-page="camera"] .booth-timer-options select{font-size:16px}
   body[data-page="camera"] .creative-tool small{display:none}
   body[data-page="camera"] .creative-tool{min-height:70px}
   body[data-page="camera"] .creative-tools{padding-top:12px}
-  body[data-page="camera"] .camera-recorder{padding-bottom:calc(8px + env(safe-area-inset-bottom))}
-  body[data-page="camera"] .camera-record-status{display:none}
 }
 @media(max-width:800px) and (orientation:landscape){
   body[data-page="camera"] .camera-studio{min-height:100dvh}

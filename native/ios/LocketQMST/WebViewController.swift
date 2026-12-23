@@ -145,28 +145,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         guard frame.isMainFrame, isTrusted(origin) else { decisionHandler(.deny); return }
-        let media: [AVMediaType]
-        switch type {
-        case .camera: media = [.video]
-        case .microphone: media = [.audio]
-        case .cameraAndMicrophone: media = [.video, .audio]
-        @unknown default: decisionHandler(.deny); return
-        }
-        requestMedia(media) { decisionHandler($0 ? .grant : .deny) }
-    }
-
-    private func requestMedia(_ media: [AVMediaType], completion: @escaping (Bool) -> Void) {
-        guard let first = media.first else { completion(true); return }
-        switch AVCaptureDevice.authorizationStatus(for: first) {
-        case .authorized: requestMedia(Array(media.dropFirst()), completion: completion)
+        guard type == .camera else { decisionHandler(.deny); return }
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: decisionHandler(.grant)
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: first) { [weak self] granted in
-                DispatchQueue.main.async {
-                    guard let self = self, granted else { completion(false); return }
-                    self.requestMedia(Array(media.dropFirst()), completion: completion)
-                }
+            AVCaptureDevice.requestAccess(for: .video) { granted in
+                DispatchQueue.main.async { decisionHandler(granted ? .grant : .deny) }
             }
-        default: completion(false)
+        default: decisionHandler(.deny)
         }
     }
 

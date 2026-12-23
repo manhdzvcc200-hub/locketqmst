@@ -25,7 +25,7 @@ select count(*) as scheduled_with_image from public.luma_scheduled_posts where i
 ## Phiên và quyền truy cập
 
 - Chỉ máy chủ dùng khóa Supabase. RLS và quyền SQL chặn hai vai trò trình duyệt `anon`, `authenticated` truy cập trực tiếp các bảng và RPC nội bộ. Các thao tác ghi từ trình duyệt yêu cầu phiên và mã CSRF cùng origin. Đường dẫn cron yêu cầu `GET` kèm `Authorization: Bearer ${CRON_SECRET}`.
-- Mọi trang và API quản trị kiểm tra `auth.localId` của phiên Locket với `ADMIN_LOCKET_UIDS`. Danh sách trống từ chối mọi người. Tên, UID do trình duyệt khai báo và cookie quản trị kiểu cũ không cấp quyền.
+- Mọi trang và API quản trị kiểm tra `auth.localId` của phiên Locket. Trang chính trên Vercel chỉ cho phép UID chủ sở hữu đã xác minh. Các môi trường khác dùng `ADMIN_LOCKET_UIDS` và từ chối mọi người khi danh sách trống. Tên, UID do trình duyệt khai báo và cookie quản trị kiểu cũ không cấp quyền.
 - `public.profiles` lưu hạng theo UID đã xác minh, thời hạn chuẩn là `tier_expires_at`. `gold_expires_at` duy trì tương thích. `public.user_profiles` giữ tùy chọn hiển thị huy hiệu. Việc tự bật huy hiệu không cấp quyền Gold. Hạng hết hạn mất quyền đã xác minh và tài khoản bị chặn không được dùng dịch vụ. `LOCKET_GOLD_FOR_ALL` chỉ điều khiển quyền thử nghiệm của công cụ cũ trên website.
 - Khi đổi mã, RPC khóa hồ sơ và mã trong cùng giao dịch, giới hạn lượt thử và ngăn một UID nhận cùng mã hai lần. Hạng Diamond còn hiệu lực sẽ giữ nguyên khi thử mã Gold mà không tiêu hao mã. Quyền thành viên trên website không thay đổi thuê bao Locket.
 - Nếu thiếu schema thành viên, các chức năng cơ bản có thể vẫn hoạt động. Khi mất kết nối cơ sở dữ liệu, máy chủ không bỏ qua kiểm tra khóa tài khoản. Đăng nhập thành công chưa xác nhận migration đầy đủ.

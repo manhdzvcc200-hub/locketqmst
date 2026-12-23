@@ -237,13 +237,12 @@ body .camera-studio>.booth-layout-options{border-radius:28px 28px 18px 18px;padd
 body .camera-studio>.booth-review,body .camera-studio>.booth-theme-library{border-radius:var(--soft-radius-lg);margin:8px 0;padding:24px 20px}
 body .camera-studio #studio-editor{border-radius:var(--soft-radius-lg);padding:0 20px;margin:8px 0}
 body .camera-studio .luma-studio{border-radius:var(--soft-radius-lg);padding:24px 0 12px}
-body .camera-studio>.camera-recorder{border-radius:var(--soft-radius-lg);margin:8px 0;padding:20px 16px}
 body .camera-studio>.compose-area{border-radius:var(--soft-radius-md);margin-top:8px;padding:19px 20px}
 body .camera-studio>.publish-row{border-radius:var(--soft-radius-md);margin-top:8px;padding:18px 20px}
 body .camera-studio>.inline-message{border-radius:var(--soft-radius-md);margin-top:8px;padding:16px 20px}
 body .booth-theme-grid{gap:12px}
 body .booth-theme-card,body .booth-cell{border-radius:var(--soft-radius-md);padding:9px;gap:11px}
-body .booth-theme-preview,body .booth-cell-preview,body .camera-record-preview{border-radius:var(--soft-radius-sm)}
+body .booth-theme-preview,body .booth-cell-preview{border-radius:var(--soft-radius-sm)}
 body .booth-theme-selected{border-radius:var(--soft-radius-sm);padding:11px 14px;min-height:44px}
 body .booth-cell-action,body .booth-cell-retake{border-radius:var(--soft-radius-sm)}
 body .luma-studio :is(.studio-caption-template,.studio-choice,.studio-sticker){border-radius:var(--soft-radius-md)}
@@ -270,7 +269,6 @@ body :is(.button,.account-button,.social-button,.booth-theme-card,.studio-captio
   body .camera-studio #studio-editor{padding:0 15px}
   body .camera-studio>.compose-area{padding:18px 16px}
   body .camera-studio>.publish-row{padding:17px 16px calc(20px + env(safe-area-inset-bottom))}
-  body .camera-studio>.camera-recorder{padding:18px 13px calc(19px + env(safe-area-inset-bottom))}
   body .booth-theme-grid,body .luma-studio :is(.studio-caption-templates,.studio-frame-grid,.studio-effect-grid){gap:10px}
   body .booth-theme-card{padding:7px;gap:10px}
   body.mobile-auth #login-dialog[open]{border-radius:0}

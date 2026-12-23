@@ -10,14 +10,14 @@ function harness(fetchImpl) {
   const events = [];
   const state = { session: { authenticated: true, csrfToken: 'original', user: { id: 'owner' } } };
   const document = { visibilityState: 'hidden' };
-  const context = vm.createContext({ state, document, recordingBusy: false, fetch: fetchImpl,
+  const context = vm.createContext({ state, document, fetch: fetchImpl,
     membershipAccess: { refresh: async () => {} },
     clearPrivateAccountData: () => events.push('clear-private-data'),
     renderAccount: () => events.push('account'), renderFriends: () => events.push('friends'),
     renderFeed: () => events.push('feed'), updateRecipients: () => events.push('recipients'),
   });
   vm.runInContext(`${recovery}\nthis.verify = verifySessionAfterUnauthorized; this.resume = refreshSessionOnResume;`, context);
-  return { state, document, events, verify: context.verify, resume: context.resume, setRecording: value => { context.recordingBusy = value; } };
+  return { state, document, events, verify: context.verify, resume: context.resume };
 }
 const response = data => ({ ok: true, json: async () => data });
 
@@ -94,14 +94,28 @@ test('a different account restored from the cookie clears the previous private v
 });
 
 
-test('returning to the camera during a recording defers session refresh until recording stops', async () => {
+test('returning to the camera defers session refresh while processing a post', async () => {
   let reads = 0;
   const h = harness(async () => { reads++; return response({ authenticated: true, csrfToken: 'original', user: { id: 'owner' } }); });
-  h.document.visibilityState = 'visible'; h.setRecording(true);
+  h.document.visibilityState = 'visible'; h.state.processing = true;
   h.resume();
   assert.equal(reads, 0);
-  h.setRecording(false); h.resume();
+  h.state.processing = false; h.resume();
   await h.verify({ required: true });
   assert.equal(reads, 1);
   assert.equal(h.state.session.csrfToken, 'original');
+});
+
+test('only an authenticated owner sees the three direct Admin links after account changes', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const links = [...html.matchAll(/<a [^>]*href="\/admin"[^>]*data-admin-link hidden>/g)].map(() => ({ hidden: true }));
+  assert.equal(links.length, 3);
+  const state = {};
+  const context = vm.createContext({ state, $$: selector => selector === '[data-admin-link]' ? links : [] });
+  vm.runInContext(source.slice(source.indexOf('function syncAdminLinks()'), source.indexOf('function renderAccount()')), context);
+  for (const [authenticated, isAdmin, hidden] of [[false, true, true], [true, true, false], [true, false, true], [true, 'true', true]]) {
+    state.session = { authenticated, isAdmin, membershipTier: 'gold', user: { username: 'qmau' } };
+    context.syncAdminLinks();
+    assert.ok(links.every(link => link.hidden === hidden));
+  }
 });

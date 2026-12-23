@@ -1,6 +1,6 @@
 # LocketQMST Android
 
-Android 8+ APK that opens the production website inside an origin-restricted WebView. Android System WebView or Chrome must be current for native downloads. Login cookies persist between launches. Camera, microphone and location access use Android runtime permissions and only the trusted website can request them. File upload opens the system document/photo picker.
+Android 8+ APK that opens the production website inside an origin-restricted WebView. Android System WebView or Chrome must be current for native downloads. Login cookies persist between launches. Camera and location access use Android runtime permissions and only the trusted website can request them. File upload opens the system picker for photos and videos.
 
 Build using Java 17, Android SDK 35 and Gradle 8.11.1.
 

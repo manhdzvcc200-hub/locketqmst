@@ -14,7 +14,7 @@ function harness(mode) {
   const state = { session: { authenticated: true, csrfToken: 'first' }, stream: {}, page: 'camera', processing: false,
     mode: mode === 'retake' ? 'booth' : mode, boothRetakeIndex: mode === 'retake' ? 1 : null,
     boothFrames: frames, boothDelay: 3, boothInterval: 2, facing: 'user' };
-  const context = vm.createContext({ state, recordingBusy: false, cameraRequestVersion: 1, video: {},
+  const context = vm.createContext({ state, cameraRequestVersion: 1, video: {},
     requireAuthenticatedCapture: () => true, cameraZoom: { ready: async () => {} }, setProcessing() {},
     $: selector => { if (!nodes.has(selector)) nodes.set(selector, {}); return nodes.get(selector); },
     countdown: async (...args) => { countdowns.push(args); }, captureLight: { flash: () => new Promise(resolve => { finishFlash = resolve; }), clearCountdown() {} },
@@ -63,12 +63,12 @@ test('Photo captures immediately without a countdown or cancel overlay; Photoboo
   booth.finish(); await retaking;
 });
 
-test('camera keeps Photo and Photobooth modes and opens recorded videos in a review dialog', async () => {
+test('camera keeps Photo and Photobooth modes and opens imported videos in a review dialog', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.doesNotMatch(html, /data-(?:mode|page)="video"|id="page-video"/);
   assert.match(html, /id="recording-review-dialog"[^>]*aria-labelledby="recording-review-heading"/);
   assert.match(html, /id="publish-recorded-video"[^>]*disabled/);
-  assert.match(source, /cameraRecorder = mountCameraRecorder\(/);
-  assert.match(source, /onTap: \(\) => state\.stream \? capture\(\) : startCamera\(\)/);
-  assert.doesNotMatch(source, /\$\('#shutter'\)\.addEventListener\('click'/);
+  assert.doesNotMatch(source, /cameraRecorder|mountCameraRecorder|giữ để quay/);
+  assert.match(source, /\$\('#shutter'\)\.addEventListener\('click', \(\) => state\.stream \? capture\(\) : startCamera\(\)/);
+  assert.match(source, /await importVideo\(files\[0\]\)/);
 });

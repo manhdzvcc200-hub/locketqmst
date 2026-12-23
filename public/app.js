@@ -5,7 +5,7 @@ import { mountStreakView } from '/components/StreakView.js';
 import { buildFilter, createStudio } from '/studio.js';
 import { mountSocial, orderFriendsForDay, meaningfulName, resolveSocialIdentity } from '/social.js';
 import { mountSettings } from '/settings.js';
-import { mountCameraRecorder } from '/camera-recorder.js';
+import { uploadVideoFiles } from '/direct-video.js';
 import { mountVideoStudio } from '/video-studio.js';
 import { mountCameraZoom, cameraSquareCrop } from '/camera-zoom.js';
 import { mountCameraPixelPreview } from '/camera-preview.js';
@@ -36,9 +36,9 @@ const video = $('#camera-video');
 const cameraPreviewCanvas = $('#camera-preview-canvas');
 const cameraZoom = mountCameraZoom({ video, viewfinder: $('#viewfinder') });
 const cameraPixelPreview = mountCameraPixelPreview({ video, canvas: cameraPreviewCanvas, viewfinder: $('#viewfinder'),
-  getZoom: () => recordingBusy ? 1 : cameraZoom.cropZoom(), getFacing: () => state.facing });
+  getZoom: () => cameraZoom.cropZoom(), getFacing: () => state.facing });
 const captureLight = mountCaptureLight({ video, viewfinder: $('#viewfinder'), countdownNode: $('#capture-countdown'), toggleButton: $('#capture-light-toggle') });
-let cameraRecorder, videoStudio, recordingBusy = false, recordingSessionToken = '', recordingReviewVersion = 0, videoPublishBusy = false;
+let videoStudio, videoUploadController, recordingReviewVersion = 0, videoPublishBusy = false;
 let toastTimer, feedController, feedRequestId = 0, friendsRequestId = 0, friendsPromise, feedSearchTimer;
 const mobileAuthMedia = window.matchMedia('(max-width:800px)');
 let decorationPreviewFrame, selectedBoothAsset = null, selectedBoothImage = null, boothSelectionRevision = 0;
@@ -81,7 +81,7 @@ const settings = mountSettings({ container: $('#settings-root'), notify,
   canApplyUpdate: () => {
     const active = document.activeElement;
     const editing = active?.matches?.('input, textarea, select, [contenteditable="true"], [role="textbox"]') || active?.isContentEditable;
-    return !state.original && state.boothFrames.length === 0 && !recordingBusy && !videoPublishBusy
+    return !state.original && state.boothFrames.length === 0 && !videoPublishBusy
       && !state.processing && !state.loginBusy && !videoStudio?.getPrepared() && !dailyFeatures?.hasWork() && !sharing?.hasWork()
       && !document.querySelector('dialog[open]') && !editing;
   } });
@@ -228,7 +228,7 @@ async function verifySessionAfterUnauthorized({ required = false } = {}) {
 }
 let lastResumeValidationAt = 0;
 function refreshSessionOnResume() {
-  if (document.visibilityState === 'visible' && state.session.authenticated && !state.processing && !recordingBusy) {
+  if (document.visibilityState === 'visible' && state.session.authenticated && !state.processing) {
     if (Date.now() - lastResumeValidationAt < 60_000) return;
     lastResumeValidationAt = Date.now();
     void verifySessionAfterUnauthorized(); void membershipAccess.refresh();
@@ -370,12 +370,12 @@ function resetCameraAfterPublish() {
   boothSelectionRevision++;
   boothPendingFiles = [];
   $('#image-input').value = '';
-  $('#image-input').multiple = false;
   stopCamera();
   video.hidden = true;
   video.classList.remove('back-camera');
   state.original = null;
   state.mode = 'photo';
+  syncMediaPicker();
   state.filter = 'none';
   state.boothFrames = [];
   state.boothRetakeIndex = null;
@@ -1205,7 +1205,7 @@ function requireAuthenticatedCapture() {
 function stopCamera() {
   cameraRequestVersion++;
   state.captureCancelled = true;
-  cameraRecorder?.stop(); cameraZoom.detach(); cameraPixelPreview.stop();
+  cameraZoom.detach(); cameraPixelPreview.stop();
   state.stream?.getTracks().forEach(track => track.stop()); state.stream = null; video.srcObject = null;
   document.body.dataset.cameraActive = 'false';
   captureLight?.clearCountdown();
@@ -1220,7 +1220,7 @@ function restoreCameraPreview() {
   $('#viewfinder-empty').hidden = true; $('#retake').hidden = true;
   $('#switch-camera').disabled = false; $('#shutter').disabled = false;
   $('#viewfinder-label').textContent = state.mode === 'booth' ? `${boothShotCount()} LITTLE MOMENTS` : 'LOCKETQMST';
-  applyFilter(); cameraZoom.refresh(); cameraRecorder?.refresh(); updatePublish(); studioMessage();
+  applyFilter(); cameraZoom.refresh(); updatePublish(); studioMessage();
   return true;
 }
 async function cameraFacing(stream, requested) {
@@ -1239,12 +1239,12 @@ async function cameraFacing(stream, requested) {
   return requested;
 }
 async function toggleCamera() {
-  if (state.cameraOpening || recordingBusy || state.processing) return false;
+  if (state.cameraOpening || state.processing) return false;
   return startCamera(true, state.facing === 'user' ? 'environment' : 'user');
 }
 async function startCamera(restart = false, requestedFacing = state.facing) {
   restart = restart === true;
-  if (state.cameraOpening || recordingBusy || state.processing) return false;
+  if (state.cameraOpening || state.processing) return false;
   if (!requireAuthenticatedCapture()) return false;
   if (!restart && restoreCameraPreview()) return true;
   if (!navigator.mediaDevices?.getUserMedia) { studioMessage('Trình duyệt chưa hỗ trợ camera ở địa chỉ này. Bạn có thể chọn ảnh từ máy.', true); return false; }
@@ -1285,7 +1285,7 @@ async function startCamera(restart = false, requestedFacing = state.facing) {
     $('#shutter-label').textContent = state.boothRetakeIndex !== null
       ? `CHỤP LẠI KHUNG ${state.boothRetakeIndex + 1}`
       : state.mode === 'booth' ? `${boothShotCount()} KHUNG HÌNH, MỘT CÂU CHUYỆN` : 'MỘT LẦN CHẠM, MỘT KỶ NIỆM';
-    cameraRecorder?.refresh(); applyFilter(); updatePublish();
+    applyFilter(); updatePublish();
     studioMessage(restart && facing !== preferredFacing ? `Thiết bị hiện chỉ mở được camera ${facing === 'environment' ? 'sau' : 'trước'}.` : ''); return true;
   } catch (error) {
     pendingStream?.getTracks().forEach(track => track.stop());
@@ -1296,8 +1296,8 @@ async function startCamera(restart = false, requestedFacing = state.facing) {
     studioMessage(errors[error.name] || 'Chưa mở được camera. Bạn có thể chọn ảnh từ máy.', true); return false;
   } finally {
     state.cameraOpening = false;
-    $('#start-camera').disabled = state.processing || recordingBusy;
-    $('#switch-camera').disabled = state.processing || recordingBusy || !state.stream || state.page !== 'camera';
+    $('#start-camera').disabled = state.processing;
+    $('#switch-camera').disabled = state.processing || !state.stream || state.page !== 'camera';
     $('#shutter').disabled = state.processing || !!state.original || state.page !== 'camera';
   }
 }
@@ -1471,7 +1471,7 @@ async function countdown(seconds, shot = 1, total = 1) {
 }
 async function capture() {
   if (!requireAuthenticatedCapture()) return;
-  if (!state.stream || state.cameraOpening || state.processing || recordingBusy) return;
+  if (!state.stream || state.cameraOpening || state.processing) return;
   state.captureCancelled = false; state.processing = true; setProcessing(true);
   const revision = cameraRequestVersion, sessionToken = state.session.csrfToken;
   const currentSession = () => state.session.authenticated && state.session.csrfToken === sessionToken;
@@ -1533,7 +1533,7 @@ async function capture() {
   }
 }
 function setProcessing(active) {
-  const cameraBusy = active || recordingBusy || state.cameraOpening;
+  const cameraBusy = active || state.cameraOpening;
   cameraZoom.setLocked(cameraBusy);
   captureLight.setLocked(cameraBusy);
   $$('.mode-switch button, .filter-chip').forEach(button => { button.disabled = cameraBusy; });
@@ -1551,7 +1551,7 @@ function setProcessing(active) {
   updatePublish(); updateVideoPublish();
 }
 async function importImage(file) {
-  if (!file || recordingBusy) return;
+  if (!file) return;
   state.boothFrames = []; state.boothRetakeIndex = null; renderBoothReview();
   if (file.size > 25 * 1024 * 1024) { studioMessage('Chọn ảnh nhỏ hơn 25 MB để chỉnh sửa mượt hơn.', true); return; }
   state.processing = true; setProcessing(true); studioMessage('Đang mở ảnh…');
@@ -1565,7 +1565,7 @@ async function importImage(file) {
   finally { if (objectUrl) URL.revokeObjectURL(objectUrl); state.processing = false; setProcessing(false); $('#image-input').value = ''; }
 }
 async function importBoothPhotos(files) {
-  if (state.processing || recordingBusy) return;
+  if (state.processing) return;
   const required = boothShotCount();
   const emptySlots = Array.from({ length: required }, (_, i) => i).filter(i => !state.boothFrames[i]);
   // A partial import fills real empty slots, so the next photo can be duplicated, captured, or uploaded.
@@ -1632,7 +1632,7 @@ function updatePublish() {
   document.body.dataset.cameraActive = String(!!state.stream && !video.hidden);
   document.body.dataset.boothFrame = String(!!selectedBoothAsset);
   $('#booth-options').hidden = true;
-  document.body.dataset.cameraBusy = String(state.processing || recordingBusy);
+  document.body.dataset.cameraBusy = String(state.processing);
   const settings = studio.getSettings();
   syncCaption(settings.text);
   $('#tool-frame-value').textContent = state.mode === 'booth' ? selectedBoothAsset?.name || 'Chọn khung PTB' : settings.frame === 'asset' ? settings.frameAsset.name : settings.frame === 'none' ? 'Chọn khung xinh' : 'Đã chọn khung';
@@ -1642,10 +1642,10 @@ function updatePublish() {
     button.classList.toggle('has-selection', tab === 'decorate' ? !!settings.text : tab === 'stickers' ? !!settings.sticker : tab === 'frames' ? state.mode === 'booth' ? !!selectedBoothAsset : settings.frame !== 'none' : tab === 'color' ? settings.preset !== 'none' : settings.zoom !== 1 || settings.rotation !== 0 || settings.flip);
     button.disabled = state.processing;
   });
-  $('#shutter').setAttribute('aria-label', recordingBusy ? 'Dừng quay video' : state.stream ? state.mode === 'booth' ? 'Chụp Photobooth' : 'Chạm để chụp ảnh, giữ để quay video' : 'Bật camera');
+  $('#shutter').setAttribute('aria-label', state.stream ? state.mode === 'booth' ? 'Chụp Photobooth' : 'Chụp ảnh' : 'Bật camera');
   syncDecorationPreview();
   boothWorkspace?.sync();
-  const available = !!state.original && !state.processing && !recordingBusy && (state.mode !== 'booth' || boothWorkspace?.isReady());
+  const available = !!state.original && !state.processing && (state.mode !== 'booth' || boothWorkspace?.isReady());
   $('#download-photo').disabled = !available;
   const supported = !!state.status.capabilities?.publishImage;
   $('#publish-photo').disabled = !available || !state.session.authenticated || !supported;
@@ -1663,24 +1663,24 @@ function clearRecordingReview() {
   updateVideoPublish();
 }
 function resetRecordedVideo() {
-  recordingSessionToken = '';
-  cameraRecorder?.reset();
+  videoUploadController?.abort();
+  videoUploadController = undefined;
   clearRecordingReview();
 }
-async function handleCameraRecording(recording) {
-  if (!recording) { clearRecordingReview(); return; }
-  if (!state.session.authenticated || state.session.csrfToken !== recordingSessionToken || state.page !== 'camera') return;
-  const token = recordingSessionToken, revision = ++recordingReviewVersion;
+async function importVideo(file) {
+  if (!file || !state.session.authenticated || state.page !== 'camera' || state.mode === 'booth' || state.processing) return;
+  const token = state.session.csrfToken, revision = ++recordingReviewVersion;
+  const status = $('#recorded-video-status');
   $('#recorded-video-caption').value = '';
-  $('#recorded-video-status').textContent = 'Đang mở video vừa quay…';
+  status.classList.remove('error');
+  status.textContent = '';
   const dialog = $('#recording-review-dialog');
   if (!dialog.open) dialog.showModal();
   $('#recording-review-heading').focus();
   updateRecipients();
   if (!state.friendsLoaded) void loadFriends();
-  const loaded = await videoStudio.loadRecording(recording.blob, recording.filename, recording.duration);
+  await videoStudio.loadFile(file);
   if (revision !== recordingReviewVersion || !state.session.authenticated || state.session.csrfToken !== token) return;
-  $('#recorded-video-status').textContent = loaded ? 'Chọn đoạn rồi bấm Chuẩn bị video. Chỉ gửi khi bạn bấm Đăng video.' : 'Chưa mở được video. Bạn có thể đóng cửa sổ để quay lại.';
   updateVideoPublish();
 }
 function updateVideoPublish() {
@@ -1689,10 +1689,10 @@ function updateVideoPublish() {
   const size = state.selectedRecipients.size;
   $('#recorded-video-recipient-summary').textContent = state.recipientMode === 'all' ? `Tất cả bạn bè (${size})` : size ? `${size} người bạn` : 'Chọn người nhận';
   const limit = $('#recorded-video-limit');
-  limit.textContent = size > 100 ? `Đang chọn ${size} người. Video hỗ trợ tối đa 100 người nhận; hãy chọn lại.`
-    : !state.status.capabilities?.video ? 'Đăng video chưa được bật trong kết nối hiện tại.' : 'Video tối đa 10 giây, 2,5 MB và 100 người nhận.';
+  limit.textContent = size > 100 ? `Đang chọn ${size} người. Video hỗ trợ tối đa 100 người nhận. Hãy chọn lại.`
+    : !state.status.capabilities?.video ? 'Đăng video chưa được bật trong kết nối hiện tại.' : 'Có thể gửi cho tối đa 100 người bạn.';
   limit.classList.toggle('error', size > 100);
-  button.disabled = !videoStudio?.getPrepared() || state.processing || recordingBusy || videoPublishBusy || !state.session.authenticated || !state.status.capabilities?.video || !size || size > 100;
+  button.disabled = !videoStudio?.getPrepared() || state.processing || videoPublishBusy || !state.session.authenticated || !state.status.capabilities?.video || !size || size > 100;
   $('#video-studio-root').inert = videoPublishBusy;
   $('#recorded-video-recipients').disabled = videoPublishBusy;
   $('#recorded-video-caption').disabled = videoPublishBusy;
@@ -1700,7 +1700,7 @@ function updateVideoPublish() {
 }
 async function publishRecordedVideo() {
   const prepared = videoStudio.getPrepared();
-  if (!prepared || state.processing || recordingBusy || videoPublishBusy) return;
+  if (!prepared || state.processing || videoPublishBusy) return;
   if (!state.session.authenticated) return openLogin();
   if (!state.status.capabilities?.video) return;
   let sessionToken = state.session.csrfToken;
@@ -1724,33 +1724,52 @@ async function publishRecordedVideo() {
     const recipients = [...state.selectedRecipients];
     if (!recipients.length || recipients.length > 100) throw new Error('Chọn từ 1 đến 100 người nhận cho video này.');
     const caption = dailyFeatures.composeCaption($('#recorded-video-caption').value);
-    const [videoData, thumbnail] = await Promise.all([blobDataUrl(prepared.blob), blobDataUrl(prepared.thumbnail)]);
+    const metadata = {
+      videoBytes: prepared.blob.size, thumbnailBytes: prepared.thumbnail.size,
+      duration: prepared.duration, caption, recipients,
+    };
+    const controller = new AbortController();
+    videoUploadController = controller;
+    status.textContent = 'Đang kết nối với Locket…';
+    const upload = await api('/api/video/start', metadata, { signal: controller.signal });
     if (!currentDraft()) return;
-    const payload = { video: videoData, thumbnail, duration: prepared.duration, caption, recipients };
-    if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 4 * 1024 * 1024) throw new Error('Video vượt giới hạn gửi. Hãy chọn đoạn ngắn hơn rồi chuẩn bị lại.');
-    status.textContent = 'Đang gửi video lên Locket…';
-    // A write is sent once. A lost response must never automatically replay it.
+    const deadline = globalThis.AbortSignal?.timeout?.(15 * 60_000);
+    const uploadSignal = deadline && globalThis.AbortSignal?.any
+      ? AbortSignal.any([controller.signal, deadline]) : controller.signal;
+    await uploadVideoFiles(upload, prepared, {
+      signal: uploadSignal,
+      onProgress(percent) {
+        if (!currentDraft()) return;
+        status.textContent = percent === 0 ? 'Đang tải ảnh bìa lên Locket…'
+          : percent < 100 ? 'Đang tải video trực tiếp lên Locket…' : 'Đang xác nhận bài đăng…';
+      },
+    });
+    if (!currentDraft()) return;
+    // Never retry a publication after an uncertain response.
     writeStarted = true;
-    const result = await api('/api/publish-video', payload);
-    if (!sameSession()) return;
+    const result = await api('/api/video/publish', { ...metadata, assetId: upload.assetId });
+    if (!currentDraft()) return;
     if (result?.published !== true || typeof result.id !== 'string' || !result.id.trim()) throw new Error('Chưa nhận được ID xác nhận video đã đăng. Hãy kiểm tra Locket trước khi gửi lại.');
     completed = true;
     resetRecordedVideo();
     const confirmation = `Đã đăng video lên Locket · ID: ${result.id}${result.sessionWarning ? ` · ${result.sessionWarning}` : ''}`;
     notify(confirmation); studioMessage(confirmation);
     const videoUrl = safeUrl(result.videoUrl);
-    if (videoUrl) insertPublishedMoment(result, { image: safeUrl(result.imageUrl) || thumbnail, videoUrl, caption });
+    if (videoUrl) insertPublishedMoment(result, { image: safeUrl(result.imageUrl), videoUrl, caption });
     else { state.feedLoaded = false; if (state.page === 'feed') void loadFeed(true); }
     streak.refresh({ force: true });
   } catch (error) {
-    if (!completed && sameSession()) {
+    if (!completed && currentDraft()) {
       const text = message(error);
       const uncertain = writeStarted && (!Number.isInteger(error.status) || error.code === 'PUBLISH_UNCONFIRMED');
       const feedback = uncertain && !/kiểm tra Locket/i.test(text) ? `${text} Chưa xác nhận được video đã đăng. Hãy kiểm tra Locket trước khi gửi lại.` : text;
-      status.textContent = feedback; status.classList.add('error'); notify(feedback, true);
+      status.textContent = feedback; status.classList.add('error');
+      status.scrollIntoView?.({ block: 'nearest' });
+      notify(feedback, true);
     }
   } finally {
     button.removeAttribute('aria-busy');
+    videoUploadController = undefined;
     videoPublishBusy = false; state.processing = false; setProcessing(false); updateRecipients(); updateVideoPublish();
   }
 }
@@ -1792,7 +1811,7 @@ function updateRecipients() {
   const post = $('#publish-selected');
   if (post) {
     post.hidden = Boolean($('#recipients-dialog')?.dataset?.privateShare) || state.page !== 'camera' || !!$('#recording-review-dialog')?.open;
-    post.disabled = !state.original || state.processing || recordingBusy || !state.session.authenticated || !size || !state.status.capabilities?.publishImage;
+    post.disabled = !state.original || state.processing || !state.session.authenticated || !size || !state.status.capabilities?.publishImage;
   }
   if ($('#recording-review-dialog')?.open) updateVideoPublish();
 }
@@ -1812,7 +1831,7 @@ function insertPublishedMoment(result, { image, caption, videoUrl }) {
   account.addOwnMoment(moment);
 }
 async function publish() {
-  if (!state.original || state.processing || recordingBusy) return;
+  if (!state.original || state.processing) return;
   if (!state.session.authenticated) return openLogin();
   let sessionToken = state.session.csrfToken;
   const accountId = state.session.user?.id;
@@ -1983,7 +2002,16 @@ $('#mobile-logout').addEventListener('click', logout);
 $('#start-camera').addEventListener('click', startCamera);
 function openImagePicker() {
   if (!requireAuthenticatedCapture()) return;
+  syncMediaPicker();
   $('#image-input').click();
+}
+function syncMediaPicker() {
+  const booth = state.mode === 'booth';
+  const input = $('#image-input');
+  input.multiple = booth;
+  input.accept = booth ? 'image/*' : 'image/*,video/*';
+  $('#choose-media-label').textContent = booth ? 'Chọn ảnh từ máy' : 'Chọn ảnh hoặc video';
+  $('#choose-image').setAttribute('aria-label', booth ? 'Chọn ảnh từ thư viện' : 'Chọn ảnh hoặc video từ thư viện');
 }
 $('#choose-image').addEventListener('click', openImagePicker);
 $('#choose-image-empty').addEventListener('click', openImagePicker);
@@ -1992,24 +2020,24 @@ $('#image-input').addEventListener('change', async event => {
   try {
     if (!requireAuthenticatedCapture()) return;
     const files = [...(input.files || [])]; if (!files.length) return;
-    if (state.mode === 'booth') await importBoothPhotos(files); else await importImage(files[0]);
+    const isVideo = file => file.type?.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(file.name || '');
+    if (state.mode === 'booth') {
+      if (files.some(isVideo)) return studioMessage('Photobooth chỉ nhận ảnh. Chuyển sang Chụp thường để chọn video.', true);
+      await importBoothPhotos(files);
+    } else if (isVideo(files[0])) {
+      if (state.stream) {
+        stopCamera(); video.hidden = true; $('#viewfinder-empty').hidden = false;
+        $('#switch-camera').disabled = true; updatePublish();
+      }
+      await importVideo(files[0]);
+    } else await importImage(files[0]);
   } finally { input.value = ''; }
 });
-$('#import-booth-photos').addEventListener('click', () => { if (!requireAuthenticatedCapture()) return; $('#image-input').multiple = true; $('#image-input').click(); });
+$('#import-booth-photos').addEventListener('click', openImagePicker);
 $('#clear-capture-import')?.addEventListener('click', () => { if (!state.processing) $('#clear-booth-import').click(); });
 $('#clear-booth-import').addEventListener('click', () => { clearPendingImport(); studioMessage('Đã xoá các ảnh đang chờ.'); });
 $('#switch-camera').addEventListener('click', toggleCamera);
-cameraRecorder = mountCameraRecorder({
-  shutter: $('#shutter'), video, viewfinder: $('#viewfinder'),
-  getStream: () => !state.session.authenticated || state.cameraOpening || state.processing || state.original || state.page !== 'camera' ? null : state.stream,
-  getMode: () => state.mode, getFacing: () => state.facing,
-  onTap: () => state.stream ? capture() : startCamera(),
-  onBusy(active) {
-    if (active) recordingSessionToken = state.session.csrfToken;
-    recordingBusy = active; cameraZoom.setRecording(active); setProcessing(state.processing);
-  },
-  onStatus: studioMessage, onReady: handleCameraRecording,
-});
+$('#shutter').addEventListener('click', () => state.stream ? capture() : startCamera());
 $('#retake').addEventListener('click', () => {
   boothSelectionRevision++;
   boothPendingFiles = [];
@@ -2020,7 +2048,7 @@ $('#retake').addEventListener('click', () => {
   updatePublish(); studioMessage();
 });
 $$('[data-mode]').forEach(button => button.addEventListener('click', () => {
-  if (state.cameraOpening || state.processing || recordingBusy) return;
+  if (state.cameraOpening || state.processing) return;
   const previousMode = state.mode;
   state.mode = button.dataset.mode === 'booth' ? 'booth' : 'photo';
   if (previousMode === 'booth' && state.mode === 'photo') {
@@ -2040,12 +2068,11 @@ $$('[data-mode]').forEach(button => button.addEventListener('click', () => {
     if (!restoreCameraPreview()) { video.hidden = true; $('#viewfinder-empty').hidden = false; }
   }
   document.body.dataset.captureMode = state.mode;
-  cameraRecorder?.refresh();
   $$('[data-mode]').forEach(node => { const selected = node === button; node.classList.toggle('selected', selected); node.setAttribute('aria-pressed', selected); });
   $('#shutter-label').textContent = state.mode === 'booth' ? `${boothShotCount()} KHUNG HÌNH, MỘT CÂU CHUYỆN` : 'MỘT LẦN CHẠM, MỘT KỶ NIỆM';
   $('#booth-layout-options').hidden = state.mode !== 'booth';
   $('#booth-theme-library').hidden = state.mode !== 'booth';
-  $('#image-input').multiple = state.mode === 'booth';
+  syncMediaPicker();
   if (state.mode === 'booth') renderBoothThemes();
   updatePublish(); renderBoothReview();
   if (state.mode === 'booth' && !state.original) studioMessage(`Photobooth sẽ chụp ${boothShotCount()} ảnh theo khung bạn chọn.`); else studioMessage();
@@ -2253,7 +2280,6 @@ function renderProfileSettings() {
       } catch(error) { if (state.session.csrfToken === token) notify(message(error),true); }
       finally { reload.disabled = false; }
     });
-    if (state.session.isAdmin === true) { const adminLink = element('a', 'settings-admin-link', 'Trang quản trị'); adminLink.href = '/admin'; adminLink.prepend(icon('grid')); card.append(adminLink); }
     const signout = element('button', 'text-button', 'Đăng xuất'); signout.type = 'button'; signout.addEventListener('click', logout); card.append(reload,signout,badges.createToggle());
   } else { const connect = element('button','button primary','Kết nối tài khoản'); connect.type='button'; connect.addEventListener('click',openLogin); card.append(element('p','','Bạn chưa kết nối tài khoản Locket.'),connect); }
   target.replaceChildren(card);

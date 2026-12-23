@@ -15,17 +15,17 @@ export function mountCameraZoom({ video, viewfinder } = {}) {
   const output = document.createElement('output'); output.textContent = '1×';
   const reset = document.createElement('button'); reset.type = 'button'; reset.textContent = '1×'; reset.setAttribute('aria-label', 'Đặt lại thu phóng camera về 1 lần');
   label.append(range); panel.append(label, output, reset); viewfinder.append(panel);
-  let track, hardware = false, zoom = 1, nativeZoom = 1, min = 1, max = 3, step = .1, locked = false, recording = false, pending, operation;
+  let track, hardware = false, zoom = 1, nativeZoom = 1, min = 1, max = 3, step = .1, locked = false, pending, operation;
   const digitalZoom = () => hardware ? 1 : Math.max(1, zoom / nativeZoom);
   function refresh() {
-    panel.hidden = !track || video.hidden || recording;
+    panel.hidden = !track || video.hidden;
     range.min = String(min); range.max = String(max); range.step = String(step); range.value = String(zoom);
     reset.textContent = `${Number(min.toFixed(1))}×`; reset.setAttribute('aria-label', `Đặt lại thu phóng camera về ${min} lần`);
-    range.disabled = reset.disabled = locked || recording;
+    range.disabled = reset.disabled = locked;
     range.setAttribute('aria-valuetext', `${zoom.toFixed(1)} lần`);
     output.textContent = `${Number(zoom.toFixed(1))}×`;
-    video.style.transform = `scale(${recording ? 1 : digitalZoom()})`;
-    video.style.objectFit = recording ? 'contain' : 'cover';
+    video.style.transform = `scale(${digitalZoom()})`;
+    video.style.objectFit = 'cover';
   }
   function applyPending() {
     if (operation) return operation;
@@ -53,7 +53,7 @@ export function mountCameraZoom({ video, viewfinder } = {}) {
     return operation;
   }
   function setZoom(value) {
-    if (!track || locked || recording) return;
+    if (!track || locked) return;
     zoom = clamp(value, min, max);
     zoom = Number((min + Math.round((zoom - min) / step) * step).toFixed(3));
     zoom = clamp(zoom, min, max); refresh();
@@ -69,7 +69,7 @@ export function mountCameraZoom({ video, viewfinder } = {}) {
       hardware = !!(track?.applyConstraints && capability?.min <= 1 && capability?.max > 1);
       min = 1; max = hardware ? Math.min(4, capability.max) : 3;
       step = hardware && capability.step > 0 ? capability.step : .1;
-      zoom = nativeZoom = 1; pending = undefined; recording = false; refresh();
+      zoom = nativeZoom = 1; pending = undefined; refresh();
       if (hardware) { pending = 1; return applyPending(); }
     },
     detach() { track = undefined; pending = undefined; zoom = nativeZoom = 1; hardware = false; refresh(); },
@@ -77,7 +77,6 @@ export function mountCameraZoom({ video, viewfinder } = {}) {
     cropZoom: digitalZoom,
     ready: () => operation || Promise.resolve(),
     setLocked(value) { locked = !!value; refresh(); },
-    setRecording(value) { recording = !!value; refresh(); },
     dispose() { track = undefined; pending = undefined; range.removeEventListener('input', onInput); reset.removeEventListener('click', onReset); panel.remove(); },
   };
 }

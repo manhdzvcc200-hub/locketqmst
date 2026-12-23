@@ -7,10 +7,24 @@ import { composeLiveCaption } from '../public/daily-features.js';
 const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const flow = source.split('// RECORDED_VIDEO_BEGIN')[1]?.split('// RECORDED_VIDEO_END')[0];
 assert.ok(flow);
-const tick = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const start = '/api/video/start', publish = '/api/video/publish';
+const target = { assetId: '1234567890abcdef1234', videoUploadUrl: 'https://storage.googleapis.com/video', thumbnailUploadUrl: 'https://storage.googleapis.com/cover' };
+const confirmed = { published: true, id: 'confirmed', videoUrl: 'https://locket/video.mp4', imageUrl: 'https://locket/thumb.jpg' };
+const clip = new File(['local-video'], 'sample.mov', { type: 'video/quicktime' });
+const draft = {
+  blob: new Blob([new Uint8Array(5 * 1024 * 1024)], { type: 'video/mp4' }),
+  thumbnail: new Blob(['jpeg'], { type: 'image/jpeg' }),
+  duration: 30, width: 1080, height: 1080, contentType: 'video/mp4',
+};
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+}
+const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ write, restore, loadRecording } = {}) {
-  const nodes = new Map(), calls = { writes: [], recordings: [], inserts: [], notices: [], resets: 0, friendReads: 0, refresh: 0 };
+function harness({ begin, finish, upload, restore, loadFile } = {}) {
+  const nodes = new Map(), calls = { requests: [], uploads: [], files: [], inserts: [], notices: [], refresh: 0 };
   const node = selector => {
     if (!nodes.has(selector)) nodes.set(selector, { open: false, value: '', disabled: false, textContent: '', attributes: {},
       classList: { toggle() {}, remove() {}, add() {} },
@@ -19,74 +33,104 @@ function harness({ write, restore, loadRecording } = {}) {
     });
     return nodes.get(selector);
   };
-  let prepared = { blob: 'video-bytes', thumbnail: 'jpeg-bytes', duration: 3 };
+  let prepared = draft;
   const state = { session: { authenticated: true, csrfToken: 'session-one', user: { id: 'owner' } }, page: 'camera', processing: false,
     status: { capabilities: { video: true } }, friendsLoaded: true, friendsError: '', recipientMode: 'custom', selectedRecipients: new Set(['friend']) };
-  const context = vm.createContext({ dailyFeatures: { composeCaption: value => String(value || '').trim(), refresh() {} }, state, TextEncoder, recordingReviewVersion: 0, recordingSessionToken: 'session-one', videoPublishBusy: false, recordingBusy: false,
-    $: node, videoStudio: { getPrepared: () => prepared, reset() { prepared = null; calls.resets++; },
-      async loadRecording(...args) { calls.recordings.push(args); return loadRecording ? loadRecording(...args) : true; } },
-    cameraRecorder: { reset() { calls.resets++; } },
+  const context = vm.createContext({
+    dailyFeatures: { composeCaption: value => String(value || '').trim() }, state, AbortController, Blob, File,
+    recordingReviewVersion: 0, videoPublishBusy: false, videoUploadController: undefined,
+    $: node, videoStudio: {
+      getPrepared: () => prepared,
+      reset() { prepared = null; },
+      async loadFile(file) {
+        calls.files.push(file);
+        if (loadFile) return loadFile(file);
+        prepared = draft;
+        return true;
+      },
+    },
     setProcessing() {}, updateRecipients() {},
-    loadFriends: async () => { calls.friendReads++; state.friendsLoaded = true; },
-    openLogin() { calls.notices.push('login'); }, notify: (...args) => calls.notices.push(args), studioMessage() {}, message: error => error.message,
-    blobDataUrl: async value => `data:${value}`, safeUrl: value => value || '',
+    loadFriends: async () => { state.friendsLoaded = true; },
+    openLogin() { calls.notices.push('login'); }, notify: (...args) => calls.notices.push(args),
+    studioMessage() {}, message: error => error.message, safeUrl: value => value || '',
     insertPublishedMoment: (...args) => calls.inserts.push(args), loadFeed: async () => {}, streak: { refresh() { calls.refresh++; } },
     verifySessionAfterUnauthorized: async () => restore ? restore(state) : state.session,
-    api: async (path, body) => { calls.writes.push({ path, body }); return write ? write(path, body) : { published: true, id: 'confirmed', videoUrl: 'https://locket/video.mp4', imageUrl: 'https://locket/thumb.jpg' }; },
+    uploadVideoFiles: async (destination, files, options) => {
+      calls.uploads.push({ destination, files, options });
+      options.onProgress(25);
+      if (upload) await upload(options);
+      options.onProgress(100);
+    },
+    api: async (path, body) => {
+      calls.requests.push({ path, body: JSON.parse(JSON.stringify(body)) });
+      if (path === start) return begin ? begin(body) : target;
+      if (path === publish) return finish ? finish(body) : confirmed;
+      throw new Error('Unexpected endpoint: ' + path);
+    },
   });
-  vm.runInContext(`${flow}\nthis.actions = { handleCameraRecording, resetRecordedVideo, publishRecordedVideo, updateVideoPublish };`, context);
+  vm.runInContext(`${flow}\nthis.actions = { importVideo, resetRecordedVideo, publishRecordedVideo, updateVideoPublish };`, context);
   node('#recording-review-dialog').open = true;
   node('#recorded-video-caption').value = 'Hello';
   return { ...context.actions, context, state, node, calls, getPrepared: () => prepared };
 }
 
-test('a completed hold opens a local review with the measured duration and never sends video automatically', async () => {
+test('import opens a local preview and does not upload until explicitly published', async () => {
   const h = harness();
   h.node('#recording-review-dialog').open = false;
-  await h.handleCameraRecording({ blob: 'local-recording', filename: 'camera.webm', duration: 4.2 });
+  await h.importVideo(clip);
   assert.equal(h.node('#recording-review-dialog').open, true);
-  assert.deepEqual(h.calls.recordings, [['local-recording', 'camera.webm', 4.2]]);
-  assert.equal(h.calls.writes.length, 0);
-  assert.match(h.node('#recorded-video-status').textContent, /Chỉ gửi khi/);
+  assert.deepEqual(h.calls.files, [clip]);
+  assert.equal(h.calls.requests.length, 0);
+  assert.equal(h.calls.uploads.length, 0);
+  assert.equal(h.node('#publish-recorded-video').disabled, false);
 });
 
-test('recording reset discards the local draft and a late recording from a cleared session cannot reopen review', async () => {
+test('reset drops a local draft and a signed-out user cannot open another one', async () => {
   const h = harness();
   h.resetRecordedVideo();
   assert.equal(h.getPrepared(), null);
   assert.equal(h.node('#recording-review-dialog').open, false);
-  await h.handleCameraRecording({ blob: 'late-recording', filename: 'late.mp4', duration: 1 });
-  assert.equal(h.calls.recordings.length, 0);
-  assert.equal(h.calls.writes.length, 0);
+  h.state.session = { authenticated: false, csrfToken: 'guest' };
+  await h.importVideo(clip);
+  assert.equal(h.calls.files.length, 0);
+  assert.equal(h.calls.requests.length, 0);
 });
 
-test('session change while a recording loads cannot restore the old review status', async () => {
-  let finishLoad;
-  const h = harness({ loadRecording: () => new Promise(resolve => { finishLoad = resolve; }) });
-  const opening = h.handleCameraRecording({ blob: 'recording', filename: 'camera.mp4', duration: 2 });
+test('a session change while a file loads cannot restore the old review status', async () => {
+  const gate = deferred(), h = harness({ loadFile: () => gate.promise });
+  const opening = h.importVideo(clip);
+  await tick();
+  assert.equal(h.calls.files.length, 1);
   h.state.session = { authenticated: false, csrfToken: 'guest' }; h.resetRecordedVideo();
-  finishLoad(true); await opening;
+  gate.resolve(true); await opening;
   assert.equal(h.node('#recording-review-dialog').open, false);
   assert.equal(h.node('#recorded-video-status').textContent, '');
 });
 
-test('explicit video publication refreshes the same owner session, sends once and inserts the confirmed video', async () => {
-  let finishWrite;
+test('publishing sends only metadata, awaits both direct uploads and confirms the same asset once', async () => {
+  const files = deferred(), confirmation = deferred();
   const h = harness({
     restore: state => (state.session = { ...state.session, csrfToken: 'session-fresh' }),
-    write: () => new Promise(resolve => { finishWrite = resolve; }),
+    upload: () => files.promise, finish: () => confirmation.promise,
   });
   const first = h.publishRecordedVideo(); await tick();
   await h.publishRecordedVideo();
-  assert.equal(h.calls.writes.length, 1);
+  const metadata = { videoBytes: draft.blob.size, thumbnailBytes: draft.thumbnail.size, duration: 30, caption: 'Hello', recipients: ['friend'] };
+  assert.deepEqual(h.calls.requests, [{ path: start, body: metadata }]);
+  assert.equal(h.calls.uploads.length, 1);
+  const { destination, files: actual, options } = h.calls.uploads[0];
+  assert.equal(destination.assetId, target.assetId);
+  assert.equal(destination.videoUploadUrl, target.videoUploadUrl);
+  assert.equal(destination.thumbnailUploadUrl, target.thumbnailUploadUrl);
+  assert.equal(actual.blob, draft.blob); assert.equal(actual.thumbnail, draft.thumbnail);
+  assert.equal(options.signal.aborted, false);
   assert.equal(h.node('#video-studio-root').inert, true);
-  const request = h.calls.writes[0];
-  assert.equal(request.path, '/api/publish-video');
-  assert.deepEqual(JSON.parse(JSON.stringify(request.body)), { video: 'data:video-bytes', thumbnail: 'data:jpeg-bytes', duration: 3, caption: 'Hello', recipients: ['friend'] });
-  finishWrite({ published: true, id: 'real-id', videoUrl: 'https://locket/video.mp4', imageUrl: 'https://locket/thumb.jpg' });
-  await first;
+  files.resolve(); await tick();
+  assert.deepEqual(h.calls.requests, [{ path: start, body: metadata }, { path: publish, body: { ...metadata, assetId: target.assetId } }]);
+  assert.equal(h.calls.inserts.length, 0);
+  confirmation.resolve(confirmed); await first;
   assert.equal(h.calls.inserts.length, 1);
-  assert.equal(h.calls.inserts[0][1].videoUrl, 'https://locket/video.mp4');
+  assert.equal(h.calls.inserts[0][1].videoUrl, confirmed.videoUrl);
   assert.equal(h.getPrepared(), null);
   assert.equal(h.node('#recording-review-dialog').open, false);
   assert.equal(h.state.processing, false);
@@ -101,22 +145,34 @@ test('video recipient counts outside 1 to 100 are shown and blocked without trun
     assert.equal(h.node('#publish-recorded-video').disabled, true);
     if (count > 100) assert.match(h.node('#recorded-video-limit').textContent, /tối đa 100/);
     await h.publishRecordedVideo();
-    assert.equal(h.calls.writes.length, 0);
+    assert.equal(h.calls.requests.length, 0); assert.equal(h.calls.uploads.length, 0);
     assert.equal(h.state.selectedRecipients.size, count);
     assert.match(h.node('#recorded-video-status').textContent, /1 đến 100/);
   }
 });
 
-test('an uncertain or rejected video response never retries the write or clears the editable draft', async () => {
-  for (const failure of [new Error('Không kết nối được với máy chủ. Hãy thử lại.'), Object.assign(new Error('Expired token'), { status: 401 }), null]) {
-    const h = harness({ write: async () => { if (failure) throw failure; return { published: true }; } });
+test('failure at start or during a direct upload preserves the draft and never invokes publish', async () => {
+  for (const stage of ['begin','upload']) {
+    const h = harness({ [stage]: async () => { throw new Error('Lỗi khi tải tệp'); } });
     await h.publishRecordedVideo();
-    assert.equal(h.calls.writes.length, 1);
+    assert.deepEqual(h.calls.requests.map(call => call.path), [start]);
+    assert.equal(h.calls.uploads.length, stage === 'upload' ? 1 : 0);
+    assert.equal(h.getPrepared(), draft); assert.equal(h.state.processing, false);
+    assert.match(h.node('#recorded-video-status').textContent, /Lỗi khi tải tệp/);
+    assert.doesNotMatch(h.node('#recorded-video-status').textContent, /kiểm tra Locket trước khi gửi lại/i);
+  }
+});
+
+test('an uncertain or rejected publish never retries the write or clears the editable draft', async () => {
+  for (const failure of [new Error('Không kết nối được với máy chủ.'), Object.assign(new Error('Expired token'), { status: 401 }), null]) {
+    const h = harness({ finish: async () => { if (failure) throw failure; return { published: true }; } });
+    await h.publishRecordedVideo();
+    assert.deepEqual(h.calls.requests.map(call => call.path), [start, publish]);
+    assert.equal(h.calls.uploads.length, 1);
     assert.notEqual(h.getPrepared(), null);
-    assert.equal(h.calls.inserts.length, 0);
-    assert.equal(h.state.processing, false);
+    assert.equal(h.calls.inserts.length, 0); assert.equal(h.state.processing, false);
     assert.ok(h.node('#recorded-video-status').textContent);
-    if (!failure?.status) assert.match(h.node('#recorded-video-status').textContent, /kiểm tra Locket trước khi gửi lại/);
+    if (!failure?.status) assert.match(h.node('#recorded-video-status').textContent, /kiểm tra Locket trước khi gửi lại/i);
   }
 });
 
@@ -128,30 +184,40 @@ test('restoring another owner or clearing the review during preparation prevents
       return state.session;
     } });
     await h.publishRecordedVideo();
-    assert.equal(h.calls.writes.length, 0);
+    assert.equal(h.calls.requests.length, 0); assert.equal(h.calls.uploads.length, 0);
     assert.equal(h.state.processing, false);
   }
 });
 
-test('a late confirmed video response cannot insert media into a different account', async () => {
-  let finishWrite;
-  const h = harness({ write: () => new Promise(resolve => { finishWrite = resolve; }) });
+test('reset aborts an in-flight upload and prevents late upload callbacks from publishing', async () => {
+  const gate = deferred(), h = harness({ upload: () => gate.promise });
   const pending = h.publishRecordedVideo(); await tick();
-  h.state.session = { authenticated: true, csrfToken: 'new-account', user: { id: 'new-owner' } }; h.resetRecordedVideo();
-  finishWrite({ published: true, id: 'old-post', videoUrl: 'https://locket/private.mp4' }); await pending;
-  assert.equal(h.calls.inserts.length, 0);
-  assert.equal(h.calls.notices.length, 0);
+  assert.equal(h.calls.uploads.length, 1);
+  h.resetRecordedVideo();
+  assert.equal(h.calls.uploads[0].options.signal.aborted, true);
+  gate.resolve(); await pending;
+  assert.deepEqual(h.calls.requests.map(call => call.path), [start]);
+  assert.equal(h.calls.inserts.length, 0); assert.equal(h.node('#recorded-video-status').textContent, '');
 });
 
+test('a late confirmed video response cannot insert media into a different account', async () => {
+  const confirmation = deferred(), h = harness({ finish: () => confirmation.promise });
+  const pending = h.publishRecordedVideo(); await tick();
+  assert.deepEqual(h.calls.requests.map(call => call.path), [start, publish]);
+  h.state.session = { authenticated: true, csrfToken: 'new-account', user: { id: 'new-owner' } }; h.resetRecordedVideo();
+  confirmation.resolve(confirmed); await pending;
+  assert.equal(h.calls.inserts.length, 0); assert.equal(h.calls.notices.length, 0);
+});
 
-test('recorded video sends the selected live widget intact in its native caption', async () => {
+test('an imported video keeps the complete music widget in both metadata requests and the feed', async () => {
   const h = harness();
   const suffix = 'Đang phát 🎵 Đêm muộn https://www.youtube.com/watch?v=abcDEF12345';
   h.node('#recorded-video-caption').value = 'Hôm nay '.repeat(40);
   h.context.dailyFeatures.composeCaption = value => composeLiveCaption(value, suffix);
   await h.publishRecordedVideo();
-  assert.equal(h.calls.writes.length, 1);
-  assert.equal(h.calls.writes[0].body.caption.length, 200);
-  assert.ok(h.calls.writes[0].body.caption.endsWith(suffix));
-  assert.equal(h.calls.inserts[0][1].caption, h.calls.writes[0].body.caption);
+  assert.equal(h.calls.requests.length, 2);
+  const caption = h.calls.requests[0].body.caption;
+  assert.equal(caption.length, 200); assert.ok(caption.endsWith(suffix));
+  assert.equal(h.calls.requests[1].body.caption, caption);
+  assert.equal(h.calls.inserts[0][1].caption, caption);
 });

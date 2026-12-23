@@ -168,7 +168,6 @@
 :root[data-luma-theme] body .account-settings>.text-button{grid-column:1/-1;justify-self:start;font-size:12px;min-height:42px;color:var(--error)}
 :root[data-luma-theme] body .account-settings>.gold-preference{grid-column:1/-1}
 :root[data-luma-theme] body .gold-preference-status:empty{display:none}
-:root[data-luma-theme] body .gold-avatar.has-gold-badge:after{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2349340c' d='m3 7 5 4 4-7 4 7 5-4-2 12H5Z'/%3E%3C/svg%3E")}
 @media(max-width:500px){:root[data-luma-theme] body .account-settings{padding:18px;grid-template-columns:40px minmax(0,1fr) auto;column-gap:9px}:root[data-luma-theme] body .account-settings>.avatar{width:40px;height:40px}:root[data-luma-theme] body .account-settings>.button.secondary{padding:7px;font-size:10px}}
 /* Native helper dialogs inherit both cream and dark palettes. */
 :root[data-luma-theme] body :is(.social-activity-dialog,.social-reaction-dialog,.account-edit-dialog,.account-post-dialog){background:var(--bg-surface);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:22px;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));box-shadow:0 24px 80px #0004}

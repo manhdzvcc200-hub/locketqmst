@@ -29,7 +29,7 @@ for (const facing of ['user', 'environment']) {
       const state = { session: { authenticated: true }, stream: {}, page: 'camera', facing, mode: mode.startsWith('booth') ? 'booth' : 'photo', processing: false,
         boothFrames: mode === 'booth-retake' ? Array.from({ length: 4 }, raster) : [], boothRetakeIndex: mode === 'booth-retake' ? 1 : null, boothDelay: 3, boothInterval: 3 };
       const photos = [], capturedFacing = [];
-      const context = vm.createContext({ state, video, recordingBusy: false, cameraRequestVersion: 1, cameraSquareCrop,
+      const context = vm.createContext({ state, video, cameraRequestVersion: 1, cameraSquareCrop,
         captureLight: { flash: async () => {}, clearCountdown() {} },
         cameraZoom: { ready: async () => {}, cropZoom: () => 1 }, document: { createElement: raster },
         countdown: async () => {
