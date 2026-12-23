@@ -18,12 +18,19 @@ export function effectiveMembershipTier(profile) {
   const tier = ['free','gold','diamond'].includes(profile?.tier) ? profile.tier : profile?.tier === undefined && profile?.isGold === true ? 'gold' : 'free';
   const expires = profile?.tierExpiresAt ?? profile?.tier_expires_at ?? profile?.goldExpiresAt ?? profile?.gold_expires_at;
   if (expires != null && (!Number.isFinite(Date.parse(expires)) || Date.parse(expires) <= Date.now())) return 'free';
-  return tier;
+  return tier === 'diamond' ? 'gold' : tier;
+}
+export function sessionMembershipTier(session) {
+  if (session?.authenticated !== true) return 'free';
+  return effectiveMembershipTier({
+    tier: session.verifiedMembershipTier ?? session.membershipTier,
+    tierExpiresAt: session.verifiedTierExpiresAt ?? null,
+  });
 }
 const effectiveTier = effectiveMembershipTier;
 function expiryText(profile) {
-  const tier = effectiveTier(profile), name = tier === 'diamond' ? 'Diamond' : 'Gold';
-  if (tier === 'free') return 'Nhập mã quà tặng để kích hoạt Gold hoặc Diamond trên LocketQMST.';
+  const tier = effectiveTier(profile), name = 'Gold';
+  if (tier === 'free') return 'Đăng nhập Locket để kiểm tra quyền Gold.';
   const expiry = Object.hasOwn(profile, 'verifiedTier') ? profile.verifiedTierExpiresAt : profile.tierExpiresAt ?? profile.tier_expires_at ?? profile.goldExpiresAt ?? profile.gold_expires_at;
   const date = expiry ? new Date(expiry) : null;
   return date && Number.isFinite(date.getTime()) ? name + ' có hiệu lực đến ' + new Intl.DateTimeFormat('vi-VN',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}).format(date) + '.' : 'Bạn đang sở hữu ' + name + ' vĩnh viễn.';
@@ -47,26 +54,25 @@ export function mountMembership({container,api,getSession,badges,onRedeemed = ()
   const retry = element('button','membership-retry','Thử tải lại'); retry.type = 'button'; retry.hidden = true;
   form.append(label,submit);
   const manage = element('button','membership-retry membership-manage','Quản lý thành viên'); manage.type = 'button'; manage.addEventListener('click',()=>{ if (typeof navigate === 'function') navigate('settings'); else window.dispatchEvent(new CustomEvent('luma:navigate',{detail:{page:'settings'}})); });
-  const guide = element('a','membership-guide-link','Hướng dẫn quyền lợi Diamond và cách kiểm tra hạng'); guide.href = '/diamond.html';
+  const guide = element('a','membership-guide-link','Hướng dẫn quyền lợi Gold và cách kiểm tra hạng'); guide.href = '/diamond.html';
   form.hidden = compact; manage.hidden = !compact;
-  if (!compact) section.append(element('h2', 'membership-title', 'Gói thành viên & Giftcode VIP'));
+  if (!compact) section.append(element('h2', 'membership-title', 'Quyền lợi Gold và mã quà tặng'));
   section.append(heading,detail,form,manage,status,retry,guide); container.replaceChildren(section);
   const currentSession = () => { const session = getSession(); const id = session?.user?.id || session?.user?.uid; return session?.authenticated === true && typeof id === 'string' && id && typeof session.csrfToken === 'string' && session.csrfToken ? `${id}|${session.csrfToken}` : ''; };
   const active = (version,key) => !destroyed && version === revision && currentSession() === key;
   function setBusy(value) { busy = value; input.disabled = submit.disabled = value || !sessionKey; section.setAttribute('aria-busy',String(value)); submit.textContent = value ? 'Đang kiểm tra…' : 'Kích hoạt'; syncInvite(); }
   function updateTierSummary(profile) {
-    const tier = effectiveTier(profile), diamond = tier === 'diamond';
-    section.classList.toggle('is-gold',tier !== 'free'); section.classList.toggle('is-diamond',diamond);
-    titles.querySelector('h2').textContent = tier === 'free' ? 'Thành viên LocketQMST' : diamond ? 'Locket Diamond' : 'Locket Gold';
+    const tier = effectiveTier(profile);
+    section.classList.toggle('is-gold',tier !== 'free');
+    titles.querySelector('h2').textContent = tier === 'free' ? 'Thành viên LocketQMST' : 'Locket Gold';
     section.dataset.membershipTier = tier;
-    titles.querySelector('.membership-subtitle').textContent = tier === 'diamond'
+    titles.querySelector('.membership-subtitle').textContent = tier === 'gold'
       ? '2 khiên mỗi tháng · Mưa cảm xúc · Ghim 4 khoảnh khắc'
-      : tier === 'gold' ? '1 khiên mỗi tháng · Mở khóa khung ảnh · Ghim 2 khoảnh khắc' : 'Thành viên cơ bản';
+      : 'Thành viên cơ bản';
     clearTimeout(expiryTimer); expiryTimer = undefined;
     const expires = profile && Object.hasOwn(profile, 'verifiedTier') ? profile.verifiedTierExpiresAt : profile?.tierExpiresAt ?? profile?.tier_expires_at ?? profile?.goldExpiresAt ?? profile?.gold_expires_at;
     const expiryAt = expires == null ? NaN : Date.parse(expires);
     if (tier !== 'free' && Number.isFinite(expiryAt) && expiryAt > Date.now()) { expiryTimer = setTimeout(()=>{ updateTierSummary(profile); detail.textContent = expiryText(profile); badges?.refreshDecorations?.(); },Math.min(2_147_483_647,expiryAt-Date.now()+1)); expiryTimer?.unref?.(); }
-    mark.querySelector('path').setAttribute('d',diamond ? 'm3 8 4-5h10l4 5-9 13Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5' : 'm3 6 5 4 4-7 4 7 5-4-2 12H5ZM6 21h12');
   }
   function report(message,error = false) { status.textContent = message; status.classList.toggle('error',error); status.setAttribute('role',error ? 'alert' : 'status'); }
   async function refresh({force = false} = {}) {
@@ -89,9 +95,9 @@ export function mountMembership({container,api,getSession,badges,onRedeemed = ()
       const profile = result.profile || result;
       if (effectiveTier(profile) === 'free') throw new Error('Chưa xác nhận được gói thành viên đã kích hoạt. Hãy tải lại trước khi nhập mã lần nữa.');
       updateTierSummary(profile); detail.textContent = expiryText(profile); input.value = ''; loaded = true;
-      const tier = effectiveTier(profile); report(`Đã kích hoạt ${tier === 'diamond' ? 'Diamond' : tier === 'gold' ? 'Gold' : 'mã quà tặng'} thành công!`);
+      report('Đã kích hoạt Gold thành công!');
       if (inviteCode === code) {
-        inviteCopy.textContent = `Đã nhận ${tier === 'diamond' ? 'Diamond' : 'Gold'}. ${expiryText(profile)}`;
+        inviteCopy.textContent = `Đã nhận Gold. ${expiryText(profile)}`;
         inviteAction.hidden = true; clearInviteUrl(); inviteCode = '';
       }
       window.dispatchEvent(new CustomEvent('luma:goldchanged',{detail:{profile}}));

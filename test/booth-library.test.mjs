@@ -65,7 +65,7 @@ test('Free keeps PTB frames locked and revocation cancels a pending Gold selecti
   const h = setup(() => { selections++; return new Promise(resolve => { accepted = resolve; }); }, null, false);
   h.picker.setFrames([frame('gold-frame', 4, 'Basic', { imageUrl: '/api/photobooth-library/image/gold-frame.webp' })]);
   assert.equal(h.frameButtons().length, 0);
-  assert.match(h.status().textContent, /Gold.*khung PTB/);
+  assert.match(h.status().textContent, /Đăng nhập.*khung Photobooth/);
   h.picker.setAccess(true);
   assert.equal(h.frameButtons().length, 1);
   const button = h.frameButtons()[0], pending = button.fire('click');

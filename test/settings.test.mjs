@@ -10,9 +10,9 @@ test('legacy theme and accent preferences migrate to Obsidian & Gold without los
   }
 });
 
-test('appearance imports lock dark theme while preserving valid saved preferences', () => {
+test('appearance imports convert the previous premium accent to Gold while rejecting invalid preferences', () => {
   assert.deepEqual(normalizePreferences({ version: 1, theme: 'system', accent: 'diamond' }), {
-    version: 1, theme: 'dark', accent: 'diamond', motion: 'system',
+    version: 1, theme: 'dark', accent: 'gold', motion: 'system',
   });
   for (const change of [{ accent: 'blue' }, { theme: 'other' }, { motion: 'fast' }, { version: 2 }]) {
     assert.throws(() => normalizePreferences({ version: 1, theme: 'dark', accent: 'gold', motion: 'system', ...change }));

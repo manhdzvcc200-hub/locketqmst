@@ -65,20 +65,62 @@ function fixture(options = {}) {
   return { request, records, sessionCalls, adapterCalls: () => adapterCalls };
 }
 
-const PRIVATE_PAGES = ['/admin', '/admin/', '/admin.html', '/admin/login', '/admin-login.html', '/api/admin/page'];
+const PRIVATE_PAGES = ['/admin', '/admin/', '/admin.html', '/admin/users', '/admin-login.html', '/api/admin/page'];
+const LOGIN_PAGES = ['/admin/login', '/api/admin/login-page'];
 const PRIVATE_APIS = ['/api/admin/overview', '/api/admin/users', '/api/admin/gift-codes', '/api/admin/banner', '/api/admin/session', '/api/admin/setup', '/api/admin/login', '/api/admin/accounts', '/api/admin/content', '/api/admin/nonexistent'];
 
-test('all admin page aliases redirect guests and ordinary members to the home page', async () => {
+test('private admin aliases redirect guests and ordinary members to the login screen', async () => {
   const { request, sessionCalls } = fixture({ adminUids: OWNER });
   for (const path of PRIVATE_PAGES) for (const as of ['guest', 'member', 'forged', 'missingUid']) {
     const result = await request(path, { as });
     assert.equal(result.status, 302, `${as}: ${path}`);
-    assert.equal(result.headers.location, '/', `${as}: ${path}`);
+    assert.equal(result.headers.location, '/admin/login', `${as}: ${path}`);
     assert.doesNotMatch(result.body, /admin-shell|gift-code|SUPABASE|never-return-private/);
     assert.match(result.headers['cache-control'], /(?:^|,\s*)no-store(?:,|$)/);
   }
   assert.equal(sessionCalls.filter(([kind]) => kind === 'open').length,
     sessionCalls.filter(([kind]) => kind === 'finish').length, 'redirects release shared-session leases');
+});
+
+test('external admin links open the public entry screen without replacing a Strict session', async () => {
+  const { request, sessionCalls } = fixture({ adminUids: OWNER });
+  const headers = { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+  for (const path of ['/admin', '/api/admin/page']) {
+    const result = await request(path, { headers });
+    assert.equal(result.status, 302);
+    assert.equal(result.headers.location, '/admin/login');
+  }
+  for (const path of LOGIN_PAGES) {
+    const result = await request(path, { headers });
+    assert.equal(result.status, 200);
+    assert.match(result.body, /id="admin-access-form"/);
+    assert.doesNotMatch(result.body, /admin-dashboard/);
+    assert.equal(result.headers['set-cookie'], undefined);
+  }
+  assert.equal((await request('/api/session', { headers })).status, 403);
+  assert.equal((await request('/api/admin/overview', { headers })).status, 403);
+  assert.equal((await request('/admin', { headers: { ...headers, 'sec-fetch-dest': 'iframe' } })).status, 403);
+  assert.equal(sessionCalls.length, 0);
+});
+
+test('only login HTML is public, with no cache or authenticated dashboard data', async () => {
+  const { request, sessionCalls } = fixture({ adminUids: OWNER });
+  for (const path of LOGIN_PAGES) for (const as of ['guest', 'member', 'forged', 'missingUid']) {
+    for (const method of ['GET', 'HEAD']) {
+      const result = await request(path, { as, method });
+      assert.equal(result.status, 200, method + ' ' + path);
+      assert.match(result.headers['content-type'], /^text\/html/);
+      assert.equal(result.headers['cache-control'], 'private, no-store');
+      if (method === 'HEAD') assert.equal(result.body, '');
+      else {
+        assert.match(result.body, /id="admin-access-form"/);
+        assert.match(result.body, /data-admin-available="true"/);
+        assert.doesNotMatch(result.body, /admin-dashboard|admin-user-list|stat-members|admin-gift-form|never-return-private/);
+      }
+    }
+  }
+  assert.equal(sessionCalls.filter(([kind]) => kind === 'open').length,
+    sessionCalls.filter(([kind]) => kind === 'finish').length, 'login pages release shared-session leases');
 });
 
 test('admin APIs reject unauthenticated and unauthorized callers before routing any endpoint', async () => {
@@ -103,11 +145,14 @@ test('forged UID headers, query parameters, and legacy admin cookies do not conf
 
 test('only trusted localId grants the allowlisted owner access to server-rendered admin HTML', async () => {
   const { request } = fixture({ adminUids: OWNER });
-  for (const path of PRIVATE_PAGES) {
+  for (const path of [...PRIVATE_PAGES, ...LOGIN_PAGES]) {
     const result = await request(path);
     assert.equal(result.status, 200, path);
     assert.match(result.headers['content-type'], /^text\/html/);
     assert.match(result.body, /<!doctype html>/i);
+    assert.match(result.body, /id="admin-dashboard"/);
+    assert.match(result.body, /id="stat-members"/);
+    assert.doesNotMatch(result.body, /id="admin-access-form"/);
     assert.doesNotMatch(result.body, /never-return-private|sb_secret|service_role|SUPABASE_SERVICE_ROLE_KEY/);
     assert.match(result.headers['cache-control'], /(?:^|,\s*)no-store(?:,|$)/);
   }
@@ -122,10 +167,17 @@ test('an omitted admin allowlist denies the owner as well as ordinary members', 
   assert.equal((await request('/admin', { as: 'member' })).status, 302);
 });
 
-test('an explicit empty admin allowlist denies everybody, including the fallback owner', async () => {
+test('an empty admin allowlist disables sign-in and denies every account', async () => {
   const { request } = fixture({ adminUids: '' });
   assert.equal((await request('/admin')).status, 302);
   assert.equal((await request('/api/admin/overview')).status, 403);
+  for (const path of LOGIN_PAGES) {
+    const result = await request(path, { as: 'guest' });
+    assert.equal(result.status, 200);
+    assert.match(result.body, /data-admin-available="false"/);
+    assert.match(result.body, /id="admin-unconfigured" class="admin-error">/);
+    assert.doesNotMatch(result.body, /admin-dashboard|admin-user-list|stat-members/);
+  }
 });
 
 test('the allowlist parses multiple exact UIDs and does not use substring matches', async () => {
@@ -194,6 +246,7 @@ test('authenticated admin reads use the server store and search strips @ without
   const { request } = fixture({ adminUids: OWNER, adminStore: store, adapter: { checkAuthConfiguration: async () => ({ state: 'blocked', code: 'AUTH_SERVICE_DENIED', loginVerified: false, message: 'Kết nối đăng nhập bị từ chối.' }) } });
   const overview = await request('/api/admin/overview');
   assert.equal(overview.status, 200);
+  assert.equal(overview.data.stats.members, 3);
   assert.equal(overview.data.stats.successfulUploads, 7);
   assert.equal(overview.data.health.login.state, 'blocked');
   assert.equal(overview.data.health.login.loginVerified, false);
@@ -208,13 +261,14 @@ test('authenticated admin reads use the server store and search strips @ without
   assert.doesNotMatch(overview.body + users.body, /never-return-private|service_role|SUPABASE_SERVICE_ROLE_KEY/);
 });
 
-test('Diamond help page and its stylesheet are served as public static assets', async () => {
+test('Gold guide and stylesheet work at the original public URLs', async () => {
   const { request } = fixture();
   const page = await request('/diamond.html');
   const style = await request('/diamond-guide.css');
   assert.equal(page.status, 200);
   assert.match(page.headers['content-type'], /text\/html/);
-  assert.match(page.body, /Diamond tự cấp qua đăng nhập/);
+  assert.match(page.body, /<title>[^<]*Gold/);
+  assert.match(page.body, /đăng nhập/i);
   assert.equal(style.status, 200);
   assert.match(style.headers['content-type'], /text\/css/);
 });
@@ -258,14 +312,14 @@ test('Gold grants are validated, server-bound, and support the three plan durati
   assert.equal(members.get('ordinary-user').isGold, false);
 });
 
-test('Diamond gift codes use the server generated Diamond prefix and reject unsupported tiers', async () => {
+test('Gold gift codes use the server generated Gold prefix and reject unsupported tiers', async () => {
   const { store, calls } = fakeAdminStore();
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
-  const result = await request('/api/admin/gift-codes', { method: 'POST', body: { tier: 'diamond', maxUses: 3, plan: '30d', expiresAt: null } });
-  assert.equal(result.status, 201); assert.equal(result.data.code.tier, 'diamond');
-  assert.match(result.data.code.code, /^QMST-DIAMOND-[A-F0-9]{20}$/);
-  assert.equal(calls.find(call => call[0] === 'createGiftCode')[1].tier, 'diamond');
-  for (const tier of ['admin', 'free', 'DIAMOND', null]) {
+  const result = await request('/api/admin/gift-codes', { method: 'POST', body: { tier: 'gold', maxUses: 3, plan: '30d', expiresAt: null } });
+  assert.equal(result.status, 201); assert.equal(result.data.code.tier, 'gold');
+  assert.match(result.data.code.code, /^QMST-GOLD-[A-F0-9]{20}$/);
+  assert.equal(calls.find(call => call[0] === 'createGiftCode')[1].tier, 'gold');
+  for (const tier of ['admin', 'free', 'DIAMOND', 'diamond', null]) {
     assert.equal((await request('/api/admin/gift-codes', { method: 'POST', body: { tier, maxUses: 1, plan: '30d' } })).status, 400);
   }
 });
@@ -347,6 +401,9 @@ test('blocking takes effect in existing sessions and protects every allowlisted 
   for (const path of ['/api/feed', '/api/friends', '/api/profile', '/api/gold', '/api/profile-preferences', '/api/user-profiles?ids=ordinary-user', '/api/session']) {
     assert.equal((await request(path, { as: 'member' })).status, 403, path);
   }
+  const session = await request('/api/session', { as: 'member' });
+  assert.equal(session.data.csrfToken, CSRF, 'the blocked session can sign out');
+  assert.equal(session.data.user, undefined);
   assert.equal(adapterCalls(), before, 'blocked requests never reach the Locket adapter');
   for (const uid of [OWNER, 'second-admin']) {
     const result = await request(`/api/admin/users/${uid}`, { method: 'POST', body: { isBlocked: true } });
@@ -457,7 +514,13 @@ test('Vercel Function rewrites retain the same page and API authorization gates'
   for (const as of ['guest', 'member', 'forged']) {
     const page = await request('/api/index?__luma_path=admin/page', { as, viaVercel: true });
     assert.equal(page.status, 302);
-    assert.equal(page.headers.location, '/');
+    assert.equal(page.headers.location, '/admin/login');
+    assert.match(page.headers['cache-control'], /no-store/);
+    const login = await request('/api/index?__luma_path=admin/login-page', { as, viaVercel: true });
+    assert.equal(login.status, 200);
+    assert.equal(login.headers['cache-control'], 'private, no-store');
+    assert.match(login.body, /id="admin-access-form"/);
+    assert.doesNotMatch(login.body, /admin-dashboard|admin-gift-form|admin-user-list/);
     const api = await request(`/api/index?__luma_path=admin/users&uid=${OWNER}`, { as, viaVercel: true });
     assert.equal(api.status, 403);
   }
@@ -472,7 +535,7 @@ test('tier changes require a trusted admin session, exact Origin and CSRF before
   const { store, calls } = fakeAdminStore();
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
   const path = '/api/admin/users/ordinary-user/tier';
-  const body = { tier: 'diamond', durationType: '30days', customDate: null, note: 'Đã xác nhận đăng ký' };
+  const body = { tier: 'gold', durationType: '30days', customDate: null, note: 'Đã xác nhận đăng ký' };
   for (const [as, status] of [['guest', 403], ['member', 403], ['forged', 403], ['missingUid', 403]]) {
     assert.equal((await request(path, { as, method: 'POST', body })).status, status, as);
   }
@@ -485,7 +548,8 @@ test('tier changes require a trusted admin session, exact Origin and CSRF before
 test('tier grants preserve duration and note while deriving their actor UID from the server session', async () => {
   const { store, calls } = fakeAdminStore();
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
-  for (const tier of ['gold', 'diamond']) for (const durationType of ['30days', '1year', 'forever', 'custom']) {
+  const tier = 'gold';
+  for (const durationType of ['30days', '1year', 'forever', 'custom']) {
     const customDate = durationType === 'custom' ? '2027-03-31' : null;
     const body = { tier, durationType, customDate, note: 'Đã xác nhận qua QM STORE' };
     const result = await request('/api/admin/users/ordinary-user/tier', { method: 'POST', body });
@@ -496,7 +560,7 @@ test('tier grants preserve duration and note while deriving their actor UID from
   }
   const gold = await request('/api/gold', { as: 'member' });
   assert.equal(gold.status, 200);
-  assert.equal(gold.data.tier, 'diamond');
+  assert.equal(gold.data.tier, 'gold');
   assert.equal(gold.data.tierExpiresAt, '2027-03-31T16:59:59.999Z');
 });
 
@@ -504,7 +568,7 @@ test('custom tier dates use the end of the selected Vietnam day and reject elaps
   const { store, calls } = fakeAdminStore();
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
   const path = '/api/admin/users/ordinary-user/tier';
-  const valid = { tier: 'diamond', durationType: 'custom', customDate: '2026-12-11', note: '' };
+  const valid = { tier: 'gold', durationType: 'custom', customDate: '2026-12-11', note: '' };
   const today = await request(path, { method: 'POST', body: valid });
   assert.equal(today.status, 200, '23:00 Vietnam still allows an entitlement through the end of today');
   assert.equal(today.data.profile.tierExpiresAt, '2026-12-11T16:59:59.999Z');
@@ -521,7 +585,7 @@ test('tier grants reject unsupported values, oversize notes and client-controlle
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
   const valid = { tier: 'gold', durationType: '30days', customDate: null, note: '' };
   const attacks = [
-    { ...valid, tier: 'admin' }, { ...valid, tier: 'GOLD' }, { ...valid, durationType: '999days' },
+    { ...valid, tier: 'admin' }, { ...valid, tier: 'diamond' }, { ...valid, tier: 'GOLD' }, { ...valid, durationType: '999days' },
     { ...valid, durationType: null }, { ...valid, tier: null }, { ...valid, note: 'x'.repeat(501) }, { ...valid, note: { reason: 'x' } },
     { ...valid, uid: OWNER }, { ...valid, userId: OWNER }, { ...valid, actorUid: 'second-admin' },
     { ...valid, tierExpiresAt: null }, { ...valid, isGold: true }, { ...valid, role: 'admin' },
@@ -537,7 +601,7 @@ test('tier grants reject unsupported values, oversize notes and client-controlle
 test('downgrading to free ignores hidden duration fields but still rejects unknown keys', async () => {
   const { store, calls } = fakeAdminStore();
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
-  await request('/api/admin/users/ordinary-user/tier', { method: 'POST', body: { tier: 'diamond', durationType: 'forever', customDate: null, note: '' } });
+  await request('/api/admin/users/ordinary-user/tier', { method: 'POST', body: { tier: 'gold', durationType: 'forever', customDate: null, note: '' } });
   for (const duration of [{ durationType: 'custom', customDate: '2020-01-01' }, { durationType: 'invalid-hidden-duration', customDate: null }]) {
     const result = await request('/api/admin/users/ordinary-user/tier', { method: 'POST', body: { tier: 'free', ...duration, note: 'Thu hồi hạng' } });
     assert.equal(result.status, 200);
@@ -569,17 +633,57 @@ test('paid features fail closed for missing, unknown, blocked and expired member
   }
 });
 
+test('bootstrap restores an old session with lifetime Gold once, without changing admin access', async () => {
+  const { store, calls, members } = fakeAdminStore();
+  const { request } = fixture({ adminUids: OWNER, adminStore: store });
+  const grants = () => calls.filter(([action]) => action === 'setTier');
+  const guest = await request('/api/bootstrap', { as: 'guest' });
+  assert.equal(guest.data.authenticated, false);
+  assert.equal(guest.data.tier, 'free');
+  assert.equal(grants().length, 0);
+
+  const member = members.get('ordinary-user');
+  assert.equal(member.tier, 'free');
+  const restore = await request('/api/bootstrap', { as: 'member' });
+  assert.equal(restore.status, 200);
+  assert.equal(restore.data.isAdmin, false);
+  assert.equal(restore.data.verifiedMembershipTier, 'gold');
+  assert.equal(restore.data.membership.verifiedTier, 'gold');
+  assert.equal(restore.data.membership.tierExpiresAt, null);
+  assert.deepEqual(restore.data.features, PAID_FEATURES);
+  assert.equal(member.tier, 'gold');
+  assert.equal(member.tierExpiresAt, null);
+  assert.equal(grants().length, 1);
+  assert.equal(grants()[0][1], 'ordinary-user');
+  assert.equal(grants()[0][2].durationType, 'forever');
+  assert.equal((await request('/api/admin/overview', { as: 'member' })).status, 403);
+  assert.equal((await request('/api/bootstrap', { as: 'member' })).data.tier, 'gold');
+  assert.equal(grants().length, 1);
+});
+
+test('bootstrap denies blocked accounts before any automatic grant', async () => {
+  const { store, calls, members } = fakeAdminStore();
+  members.get('ordinary-user').isBlocked = true;
+  const { request } = fixture({ adminStore: store });
+  const result = await request('/api/bootstrap', { as: 'member' });
+  assert.equal(result.status, 403);
+  assert.equal(result.data.error.code, 'ACCOUNT_BLOCKED');
+  assert.equal(calls.some(([action]) => action === 'setTier'), false);
+});
+
 test('session and Gold features reflect admin changes immediately in an existing member session', async () => {
   const { store, members } = fakeAdminStore();
   const { request } = fixture({ adminUids: OWNER, adminStore: store });
   const member = members.get('ordinary-user');
-  for (const tier of ['free', 'gold', 'diamond', 'free']) {
+  assert.equal((await request('/api/bootstrap', { as: 'member' })).data.tier, 'gold');
+  for (const tier of ['free', 'gold', 'free']) {
     const changed = await request('/api/admin/users/ordinary-user/tier', {
       method: 'POST', body: { tier, durationType: 'forever', customDate: null, note: '' },
     });
     assert.equal(changed.status, 200);
     const expected = tier === 'free' ? FREE_FEATURES : PAID_FEATURES;
     assert.deepEqual((await request('/api/session', { as: 'member' })).data.features, expected);
+    assert.deepEqual((await request('/api/bootstrap', { as: 'member' })).data.features, expected);
     assert.deepEqual((await request('/api/gold', { as: 'member' })).data.features, expected);
   }
   member.tier = 'gold'; member.isGold = true;
@@ -588,10 +692,29 @@ test('session and Gold features reflect admin changes immediately in an existing
   assert.deepEqual((await fixture({ adminStore: undefined }).request('/api/session', { as: 'member' })).data.features, FREE_FEATURES);
 });
 
+test('Gold and legacy paid accounts can read recent profile visitors, Free only receives the count', async () => {
+  const { store, members } = fakeAdminStore();
+  const { request } = fixture({ adminStore: store, autoGoldOnLogin: false, adapter: {
+    friends: async auth => ({ friends: [{ uid: auth.localId === OWNER ? 'ordinary-user' : OWNER }] }),
+  } });
+  const visit = await request('/api/profile-views', { method: 'POST', body: { userId: 'ordinary-user' } });
+  assert.equal(visit.status, 200);
+  const member = members.get('ordinary-user');
+  for (const tier of ['free', 'gold', 'diamond', 'free']) {
+    Object.assign(member, { tier, isGold: tier !== 'free' });
+    const result = await request('/api/profile-views', { as: 'member' });
+    assert.equal(result.status, 200);
+    assert.equal(result.data.count, 1);
+    assert.deepEqual(result.data.viewers, tier === 'free' ? [] : [{ id: OWNER, viewedAt: new Date(NOW).toISOString() }]);
+    const session = (await request('/api/session', { as: 'member' })).data;
+    assert.equal(session.verifiedMembershipTier, tier === 'free' ? 'free' : 'gold');
+  }
+});
+
 test('temporary Gold access enables all authenticated unblocked accounts without changing admin membership records', async () => {
   const { store, members } = fakeAdminStore();
   const viewers = [{ uid: 'viewer', name: 'Viewer' }];
-  const { request } = fixture({ adminStore: store, grantGoldToAll: true,
+  const { request } = fixture({ adminStore: store, autoGoldOnLogin: false, grantGoldToAll: true,
     adapter: { momentActivity: async () => ({ count: 1, viewers, reactions: [] }) } });
   const session = await request('/api/session', { as: 'member' });
   assert.equal(session.data.membershipTier, 'gold');

@@ -43,7 +43,7 @@ test('live captions preserve the complete music URL while fitting the caption bu
   assert.equal(composeLiveCaption('  chào bạn  ', ''), 'chào bạn');
 });
 
-function mountTools(t, state = { tier: 'diamond', available: true }) {
+function mountTools(t, state = { tier: 'gold', available: true }) {
   const previous = { document: globalThis.document, window: globalThis.window, localStorage: globalThis.localStorage };
   const body = new FakeElement('body'), camera = new FakeElement('div'), publish = new FakeElement('div'), feed = new FakeElement('section'), content = new FakeElement('div'), filters = new FakeElement('details'), account = new FakeElement('section'), streak = new FakeElement('section'), settings = new FakeElement('div');
   publish.className = 'publish-row'; camera.append(publish); feed.append(filters, content); body.append(camera, feed, account, streak, settings);
@@ -118,17 +118,18 @@ test('schedule controls honor tier changes, server availability and the seven-da
   await tools.refresh();
   assert.equal(submit.disabled, true); assert.equal(start.parentElement.hidden, true);
   state.tier = 'gold'; await tools.refresh();
-  assert.equal(submit.disabled, false); assert.equal(count.textContent, 'Chọn 1–3 ảnh');
-  assert.equal(start.disabled, true); assert.equal(start.parentElement.hidden, true);
-  state.tier = 'diamond'; tools.syncSchedule();
+  assert.equal(submit.disabled, false); assert.equal(start.disabled, false);
   assert.equal(count.textContent, 'Chọn 1–5 ảnh'); assert.equal(start.parentElement.hidden, false);
   assert.ok(new Date(start.min) > Date.now() - 1000);
   assert.ok(Math.abs(new Date(start.max).getTime() - Date.now() - 7 * 86400_000) <= 61000);
-  start.value = start.max;
-  state.tier = 'gold'; tools.syncSchedule();
-  assert.equal(start.value, ''); assert.equal(start.disabled, true);
-  state.available = false; await tools.refresh({ force: true });
+  const scheduled = start.max;
+  start.value = scheduled;
   state.tier = 'diamond'; tools.syncSchedule();
+  assert.equal(start.value, scheduled); assert.equal(start.disabled, false);
+  assert.equal(count.textContent, 'Chọn 1–5 ảnh');
+  state.tier = 'free'; tools.syncSchedule();
+  assert.equal(start.value, ''); assert.equal(start.disabled, true);
+  state.tier = 'gold'; state.available = false; await tools.refresh({ force: true });
   assert.equal(submit.disabled, true); assert.equal(start.disabled, true);
   state.available = true; await tools.refresh({ force: true });
   assert.equal(submit.disabled, false);
@@ -194,4 +195,30 @@ test('caption tools request location only on demand and keep one compact pane op
   logout();
   assert.equal(weather.hidden, true);
   assert.equal(music.hidden, true);
+});
+
+test('Free keeps manual music captions without requesting location or automatic metadata', async t => {
+  const { camera, requests, button, tools } = mountTools(t, { tier: 'free', available: true });
+  const [weather, music] = camera.querySelectorAll('.daily-widget-pane');
+  await button('Lấy thời tiết tại đây').fire('click');
+  assert.match(weather.querySelector('.daily-status').textContent, /Gold/);
+  music.querySelector('input').value = 'https://youtu.be/abcDEF12345';
+  await button('Gắn nhạc').fire('click');
+  assert.match(tools.getCaptionSuffix(), /Bài hát của tôi .*youtu.be/);
+  assert.deepEqual(requests, []);
+});
+
+test('Gold enables the six-hour reminder by default and honors an explicit opt-out', async t => {
+  const state = { tier: 'free', available: true };
+  const { body, tools } = mountTools(t, state);
+  const reminder = body.querySelector('.daily-shield').querySelector('.daily-checkbox');
+  const checkbox = reminder.querySelector('input');
+  assert.equal(checkbox.checked, false);
+  assert.match(reminder.querySelector('span').textContent, /3 giờ/);
+  state.tier = 'gold'; tools.syncSchedule();
+  assert.equal(checkbox.checked, true);
+  assert.match(reminder.querySelector('span').textContent, /6 giờ/);
+  checkbox.checked = false; await checkbox.fire('change');
+  await tools.refresh();
+  assert.equal(checkbox.checked, false);
 });

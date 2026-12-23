@@ -110,8 +110,8 @@ test('bootstrap uses one signed-in read per source and shares the first pages wi
   assert.equal(res.status, 200);
   assert.equal(data.authenticated, true);
   assert.equal(data.user.name, 'Sample');
-  assert.equal(data.tier, 'diamond');
-  assert.equal(data.membership.verifiedTier, 'diamond');
+  assert.equal(data.tier, 'gold');
+  assert.equal(data.membership.verifiedTier, 'gold');
   assert.deepEqual(data.streak, { today: '2026-12-13', currentCount: 3, isPartial: true, shield });
   assert.equal(data.feed.moments.length, 18);
   assert.equal(data.history.moments.length, 30);
@@ -239,7 +239,7 @@ test('admin API shares account sessions, records only public login data, and ser
   assert.equal((await request('/api/session')).data.authenticated, false);
 });
 
-test('successful login persistently grants lifetime Diamond once through the audited tier path', async t => {
+test('successful login persistently grants lifetime Gold once through the audited tier path', async t => {
   const grants = [];
   let member = { uid: 'self', tier: 'free', configuredTier: 'free', isGold: false, isBlocked: false,
     tierExpiresAt: null, goldExpiresAt: null };
@@ -248,28 +248,54 @@ test('successful login persistently grants lifetime Diamond once through the aud
     getMember: async () => member,
     setTier: async (uid, payload) => {
       grants.push({ uid, ...payload });
-      member = { ...member, tier: 'diamond', configuredTier: 'diamond', isGold: true };
+      member = { ...member, tier: 'gold', configuredTier: 'gold', isGold: true };
       return member;
     },
   };
   const { request } = await browser(t, undefined, { adminStore });
   const first = await request('/api/login', { email: 'owner@example.com', password: 'test-password' });
   assert.equal(first.res.status, 200, JSON.stringify(first.data));
-  assert.equal(first.data.membershipTier, 'diamond');
-  assert.equal(first.data.verifiedMembershipTier, 'diamond');
-  assert.deepEqual(grants, [{ uid: 'self', tier: 'diamond', durationType: 'forever',
-    actorUid: 'system_auto_diamond', note: 'Tự động cấp Diamond vĩnh viễn sau khi đăng nhập Locket thành công.' }]);
+  assert.equal(first.data.membershipTier, 'gold');
+  assert.equal(first.data.verifiedMembershipTier, 'gold');
+  assert.deepEqual(grants, [{ uid: 'self', tier: 'gold', durationType: 'forever',
+    actorUid: 'system_auto_gold', note: 'Tự động cấp Gold vĩnh viễn sau khi đăng nhập Locket thành công.' }]);
 
   const second = await request('/api/login', { email: 'owner@example.com', password: 'test-password' });
   assert.equal(second.res.status, 200);
-  assert.equal(second.data.membershipTier, 'diamond');
-  assert.equal(grants.length, 1, 'lifetime Diamond members should not receive duplicate history entries');
+  assert.equal(second.data.membershipTier, 'gold');
+  assert.equal(grants.length, 1, 'lifetime Gold members should not receive duplicate history entries');
 });
 
-test('automatic login grant leaves blocked and existing lifetime Diamond accounts unchanged', async t => {
+test('login migrates existing legacy and expiring memberships to permanent Gold', async t => {
+  const expiry = new Date(Date.now() + 86_400_000).toISOString();
+  for (const profile of [
+    { tier: 'diamond', tierExpiresAt: null },
+    { tier: 'gold', tierExpiresAt: null, needsGoldMigration: true },
+    { tier: 'gold', tierExpiresAt: expiry },
+  ]) {
+    const grants = [];
+    const { request } = await browser(t, undefined, { adminStore: {
+      upsertMember: async () => ({ ...profile, uid: 'self', isBlocked: false, isGold: true }),
+      setTier: async (uid, payload) => {
+        grants.push({ uid, ...payload });
+        return { uid, tier: payload.tier, isGold: true, tierExpiresAt: null };
+      },
+    } });
+    const login = await request('/api/login', { email: 'owner@example.com', password: 'test-password' });
+    assert.equal(login.res.status, 200);
+    assert.equal(login.data.verifiedMembershipTier, 'gold');
+    assert.equal(login.data.verifiedTierExpiresAt, null);
+    assert.doesNotMatch(JSON.stringify(login.data), /needsGoldMigration|diamond/);
+    assert.equal(grants.length, 1);
+    assert.equal(grants[0].tier, 'gold');
+    assert.equal(grants[0].durationType, 'forever');
+  }
+});
+
+test('automatic login grant leaves blocked and existing lifetime Gold accounts unchanged', async t => {
   for (const member of [
     { uid: 'self', tier: 'free', isGold: false, isBlocked: true, tierExpiresAt: null },
-    { uid: 'self', tier: 'diamond', isGold: true, isBlocked: false, tierExpiresAt: null },
+    { uid: 'self', tier: 'gold', isGold: true, isBlocked: false, tierExpiresAt: null },
   ]) {
     let grants = 0;
     const { request } = await browser(t, undefined, { adminStore: {
@@ -277,7 +303,11 @@ test('automatic login grant leaves blocked and existing lifetime Diamond account
       setTier: async () => { grants++; return member; },
     } });
     const login = await request('/api/login', { email: 'owner@example.com', password: 'test-password' });
-    assert.equal(login.res.status, 200);
+    assert.equal(login.res.status, member.isBlocked ? 403 : 200);
+    if (member.isBlocked) {
+      assert.equal(login.data.error.code, 'ACCOUNT_BLOCKED');
+      assert.equal((await request('/api/session')).data.authenticated, false);
+    }
     assert.equal(grants, 0);
   }
 });

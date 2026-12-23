@@ -1,5 +1,5 @@
 import { mountAccount } from '/account.js';
-import { mountMembership, mountSystemBanner } from '/membership.js';
+import { mountMembership, mountSystemBanner, sessionMembershipTier } from '/membership.js';
 import { createMembershipAccess } from '/membership-access.js';
 import { mountStreakView } from '/components/StreakView.js';
 import { buildFilter, createStudio } from '/studio.js';
@@ -74,11 +74,7 @@ const studio = createStudio({ canvas, mount: $('#studio-editor'), deferControls:
 }, onTabChange: presentDecorationTab, onPreview: syncDecorationPreview, notify, getStreak: () => currentStreakSnapshot });
 const social = mountSocial({ api, getSession: () => state.session, getFriends: () => state.friends, openLogin, notify, navigate, openProfile: person => account.openProfile(person), onFriendsChanged: () => loadFriends(true), onMomentDeleted: removeOwnMoment, badges });
 function currentMembershipTier() {
-  if (!state.session.authenticated) return 'free';
-  const expiry = state.session.verifiedTierExpiresAt;
-  if (expiry != null && !(Date.parse(expiry) > Date.now())) return 'free';
-  const tier = state.session.verifiedMembershipTier ?? state.session.membershipTier;
-  return ['free', 'gold', 'diamond'].includes(tier) ? tier : badges.getTier(state.session.user?.id);
+  return sessionMembershipTier(state.session);
 }
 const settings = mountSettings({ container: $('#settings-root'), notify,
   getMembershipTier: currentMembershipTier, getSession: () => state.session, getCapabilities: () => state.status?.capabilities, onLogout: logout, openLogin,
@@ -450,7 +446,7 @@ function navigate(page, updateHash = true) {
   const moreActive = ['streak', 'chat', 'rollcall', 'settings'].includes(page);
   $('#more-navigation').classList.toggle('active', moreActive);
   if (moreActive) $('#more-navigation').setAttribute('aria-current', 'page'); else $('#more-navigation').removeAttribute('aria-current');
-  $('#breadcrumb').textContent = { camera: 'CAMERA', feed: 'KHOẢNH KHẮC BẠN BÈ', friends: 'BẠN BÈ', streak: 'CHUỖI NGÀY & THÁCH THỨC', chat: 'TIN NHẮN', rollcall: 'ROLLCALL', settings: 'CÀI ĐẶT & THÀNH VIÊN VIP', profile: 'LOCKET CỦA BẠN', notifications: 'THÔNG BÁO & HOẠT ĐỘNG' }[page];
+  $('#breadcrumb').textContent = { camera: 'CAMERA', feed: 'KHOẢNH KHẮC BẠN BÈ', friends: 'BẠN BÈ', streak: 'CHUỖI NGÀY & THÁCH THỨC', chat: 'TIN NHẮN', rollcall: 'ROLLCALL', settings: 'CÀI ĐẶT & THÀNH VIÊN GOLD', profile: 'LOCKET CỦA BẠN', notifications: 'THÔNG BÁO & HOẠT ĐỘNG' }[page];
   const scrollOptions = { top: 0, left: 0, behavior: 'instant' };
   window.scrollTo?.(scrollOptions);
   $('.main-area')?.scrollTo?.(scrollOptions);
@@ -601,12 +597,12 @@ function syncCreativeAccess() {
   const tier = currentMembershipTier();
   const features = { fancyCaptions: tier !== 'free' && state.session.features?.fancyCaptions === true,
     photoboothFrames: tier !== 'free' && state.session.features?.photoboothFrames === true };
-  studio.setFeatures({ ...features, basicCaptions: authenticated, diamond: tier === 'diamond' });
+  studio.setFeatures({ ...features, basicCaptions: authenticated });
   boothPicker?.setAccess(features.photoboothFrames);
   const label = $('#booth-frame-access');
   if (label) label.textContent = features.photoboothFrames ? 'Chọn khung Photobooth' : 'Khung Photobooth · Gold';
   const frameStatus = $('#booth-frame-status');
-  if (frameStatus && !selectedBoothAsset) frameStatus.textContent = features.photoboothFrames ? 'Chọn mẫu để bắt đầu' : 'Mở khóa với Gold hoặc Diamond';
+  if (frameStatus && !selectedBoothAsset) frameStatus.textContent = features.photoboothFrames ? 'Chọn mẫu để bắt đầu' : 'Đăng nhập để dùng toàn bộ khung ảnh';
   const key = `${authenticated ? state.session.user?.id + '|' + state.session.csrfToken : ''}|${features.fancyCaptions}|${features.photoboothFrames}`;
   // Invalidate old access immediately, including while another page is open.
   if (key !== creativeAccessKey) {
@@ -653,23 +649,27 @@ function renderMembership() {
   settings.refreshMembership?.();
   const connected = !!state.session.authenticated;
   const tier = currentMembershipTier();
-  const paid = tier !== 'free', name = tier === 'diamond' ? 'Diamond' : 'Gold';
+  const gold = tier === 'gold';
   const side = $('.sidebar-user');
   if (side) side.hidden = !connected;
   $('#sidebar-logout').hidden = !connected;
-  $('#sidebar-tier').textContent = tier === 'diamond' ? 'Hạng Diamond 💎' : tier === 'gold' ? 'Hạng Gold' : 'Hạng Free';
+  $('#sidebar-tier').textContent = gold ? 'Locket Gold' : 'Tài khoản Locket';
   const label = $('#member-label'), footer = $('#member-footer');
-  if (label) label.textContent = paid ? `Premium Locket ${name} Member` : 'Locket của bạn';
-  if (footer) footer.textContent = connected ? `Đã kết nối Locket${paid ? ` · ${name}` : ''}` : 'Chưa kết nối Locket';
+  if (label) label.textContent = gold ? 'Thành viên Locket Gold' : 'Locket của bạn';
+  if (footer) footer.textContent = connected ? `Đã kết nối Locket${gold ? ' · Gold' : ''}` : 'Chưa kết nối Locket';
   const edition = $('#sidebar-edition');
   if (edition) edition.dataset.tier = tier;
   const editionLabel = $('#sidebar-edition-label'), editionIcon = $('#sidebar-edition-icon');
-  if (editionLabel) editionLabel.textContent = paid ? `Locket ${name}` : 'Locket của bạn';
-  if (editionIcon) editionIcon.textContent = tier === 'diamond' ? '💎' : tier === 'gold' ? '♥' : '♡';
-  $('#account-card')?.classList.toggle('is-gold', tier === 'gold');
-  $('#account-card')?.classList.toggle('is-diamond', tier === 'diamond');
+  if (editionLabel) editionLabel.textContent = gold ? 'Locket Gold' : 'Locket của bạn';
+  if (editionIcon) editionIcon.textContent = gold ? '♥' : '♡';
+  $('#account-card')?.classList.toggle('is-gold', gold);
+}
+function syncAdminLinks() {
+  const allowed = state.session.authenticated === true && state.session.isAdmin === true;
+  $$('[data-admin-link]').forEach(link => { link.hidden = !allowed; });
 }
 function renderAccount() {
+  syncAdminLinks();
   void membershipAccess.refresh();
   const connected = !!state.session.authenticated;
   if (connected && $('#studio-message').textContent === 'Đăng nhập Locket để chụp hoặc tải ảnh lên.') studioMessage();
@@ -1360,7 +1360,7 @@ function renderBoothThemes() {
       button.dataset.theme = theme.id; button.setAttribute('aria-label', `Khung PTB ${theme.name}`);
       button.append(element('span', 'booth-theme-name', theme.name));
       button.addEventListener('click', () => {
-        if (theme.id !== 'original' && state.session.features?.photoboothFrames !== true) return notify('Khung PTB dành cho Gold hoặc Diamond.');
+        if (theme.id !== 'original' && state.session.features?.photoboothFrames !== true) return notify('Đăng nhập để dùng khung Photobooth.');
         state.boothTheme = theme.id;
         for (const entry of boothThemePreviews.values()) entry.button.setAttribute('aria-pressed', String(entry.button === button));
         updateBoothThemeStatus(); updatePhotoboothPreview();
@@ -1402,7 +1402,7 @@ function updateBoothThemeStatus() {
   if (frameButton) frameButton.classList.toggle('has-selection', !!selectedBoothAsset);
   if (frameStatus) frameStatus.textContent = selectedBoothAsset
     ? `${selectedBoothAsset.name} · ${boothShotCount()} ảnh`
-    : state.session.features?.photoboothFrames === true ? 'Chọn mẫu để bắt đầu' : 'Mở khóa với Gold hoặc Diamond';
+    : state.session.features?.photoboothFrames === true ? 'Chọn mẫu để bắt đầu' : 'Đăng nhập để dùng toàn bộ khung ảnh';
   const required = boothShotCount(), selected = typeof boothPendingFiles === 'undefined' ? 0 : boothPendingFiles.length;
   $('#import-booth-photos').lastChild.textContent = selected
     ? `Thêm ảnh · ${selected}/${required}`
@@ -2130,7 +2130,7 @@ function clearBoothFrame() {
 $('#clear-booth-frame').addEventListener('click', clearBoothFrame);
 boothPicker = mountBoothLibrary({ mount: $('#booth-frame-picker'), notify, onSelect: async frame => {
   if (state.processing) return false;
-  if (currentMembershipTier() === 'free' || state.session.features?.photoboothFrames !== true) { notify('Khung PTB dành cho Gold hoặc Diamond.'); return false; }
+  if (currentMembershipTier() === 'free' || state.session.features?.photoboothFrames !== true) { notify('Đăng nhập để dùng khung Photobooth.'); return false; }
   const revision = ++boothSelectionRevision;
   const image = new Image(); image.src = frame.imageUrl; await image.decode();
   if (revision !== boothSelectionRevision || state.processing || state.mode !== 'booth' || currentMembershipTier() === 'free' || state.session.features?.photoboothFrames !== true) return false;
@@ -2253,7 +2253,7 @@ function renderProfileSettings() {
       } catch(error) { if (state.session.csrfToken === token) notify(message(error),true); }
       finally { reload.disabled = false; }
     });
-    if (state.session.isAdmin === true) { const adminLink = element('a', 'text-button settings-admin-link', 'Trang Quản trị'); adminLink.href = '/admin'; card.append(adminLink); }
+    if (state.session.isAdmin === true) { const adminLink = element('a', 'settings-admin-link', 'Trang quản trị'); adminLink.href = '/admin'; adminLink.prepend(icon('grid')); card.append(adminLink); }
     const signout = element('button', 'text-button', 'Đăng xuất'); signout.type = 'button'; signout.addEventListener('click', logout); card.append(reload,signout,badges.createToggle());
   } else { const connect = element('button','button primary','Kết nối tài khoản'); connect.type='button'; connect.addEventListener('click',openLogin); card.append(element('p','','Bạn chưa kết nối tài khoản Locket.'),connect); }
   target.replaceChildren(card);

@@ -101,18 +101,24 @@ test('admin HTML is server protected across direct paths, cold instances, expiry
   };
   const cold = () => createApp({ adapter, publicOrigin: origin, adminStateStore, sessionStore, adminUids: ownerUid, allowLocalAdminSetup: false });
   const app = cold();
-  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/login', '/admin-login.html', '/api/admin/page']) {
+  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/users', '/admin-login.html', '/api/admin/page']) {
     for (const method of ['GET', 'HEAD']) {
       const denied = await request(app, path, { method });
       assert.equal(denied.status, 302, path);
-      assert.equal(denied.headers.location, '/');
+      assert.equal(denied.headers.location, '/admin/login');
+      assert.match(denied.headers['cache-control'], /no-store/);
       assert.doesNotMatch(denied.body, /admin-dashboard/);
     }
   }
-  const loginPage = await request(app, '/admin/login');
-  assert.equal(loginPage.status, 302);
-  assert.equal(loginPage.headers.location, '/');
-  assert.doesNotMatch(loginPage.body, /admin-dashboard|caption-form|admin-account-list/);
+  for (const method of ['GET', 'HEAD']) {
+    const loginPage = await request(app, '/api/index?__luma_path=admin/login-page', { method, handler: createVercelHandler(cold()) });
+    assert.equal(loginPage.status, 200);
+    assert.equal(loginPage.headers['cache-control'], 'private, no-store');
+    assert.match(loginPage.headers['content-type'], /^text\/html/);
+    if (method === 'HEAD') assert.equal(loginPage.body, '');
+    else assert.match(loginPage.body, /id="admin-access-form"/);
+    assert.doesNotMatch(loginPage.body, /admin-dashboard|caption-form|admin-account-list/);
+  }
   const guest = await request(app, '/api/admin/session');
   assert.equal(guest.status, 403);
   const cookie = `luma_session=${id}`;
@@ -129,6 +135,7 @@ test('admin HTML is server protected across direct paths, cold instances, expiry
   assert.equal(head.status, 200); assert.equal(head.body, '');
   const ordinaryUser = await request(app, '/admin', { headers: { cookie: `luma_session=${ordinaryId}` } });
   assert.equal(ordinaryUser.status, 302);
+  assert.equal(ordinaryUser.headers.location, '/admin/login');
   for (const legacyName of ['luma_admin', 'luma_admin_v2']) {
     const legacyCookie = await request(app, '/admin', { headers: { cookie: `${legacyName}=${id}` } });
     assert.equal(legacyCookie.status, 302);
@@ -141,6 +148,39 @@ test('admin HTML is server protected across direct paths, cold instances, expiry
   assert.equal((await request(cold(), '/api/admin/accounts', { headers: { cookie } })).status, 403);
   assert.equal((await request(cold(), '/admin', { headers: { cookie: `luma_session=${expiredId}` } })).status, 302);
   assert.equal((await request(cold(), '/api/admin/accounts', { headers: { cookie: `luma_session=${expiredId}` } })).status, 403);
+});
+
+test('a restored session keeps subsequent admin changes across cold instances', async () => {
+  const id = '9'.repeat(64), headers = { cookie: 'luma_session=' + id };
+  let record = memberSession(id, 'ordinary-user');
+  let member = { uid: 'ordinary-user', isGold: false, tier: 'free', tierExpiresAt: null };
+  let grants = 0;
+  const adminStore = {
+    async getMember(uid) { assert.equal(uid, member.uid); return member; },
+    async setTier(uid, value) {
+      assert.equal(uid, member.uid);
+      assert.equal(value.tier, 'gold');
+      assert.equal(value.durationType, 'forever');
+      grants++;
+      member = { ...member, tier: 'gold', isGold: true };
+      return member;
+    },
+  };
+  const cold = () => {
+    const { store } = sharedSessions(new Map([[id, structuredClone(record)]]));
+    store.finish = async handle => { record = structuredClone(handle.record); };
+    return createApp({ adapter, publicOrigin: origin, adminStore, sessionStore: store, adminUids: ownerUid });
+  };
+  const session = await request(cold(), '/api/session', { headers });
+  assert.equal(session.status, 200);
+  assert.equal(session.data.verifiedMembershipTier, 'gold');
+  assert.equal(session.data.isAdmin, false);
+  assert.equal(grants, 1);
+  member = { ...member, tier: 'free', isGold: false };
+  const bootstrap = await request(cold(), '/api/bootstrap', { headers });
+  assert.equal(bootstrap.status, 200);
+  assert.equal(bootstrap.data.verifiedMembershipTier, 'free');
+  assert.equal(grants, 1);
 });
 
 test('Vercel function asset patterns fit the 256-character deployment limit', async () => {
@@ -160,10 +200,14 @@ test('Vercel admin routes invoke the authenticated function and no dashboard is 
     source: '/admin-login.html', destination: '/admin', statusCode: 302,
   }, 'Vercel redirects run before serving the legacy public login asset');
   assert.equal(config.rewrites.some(route => route.source === '/admin-login.html'), false);
-  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/login', '/admin/:path*']) {
+  const loginRule = config.rewrites.findIndex(route => route.source === '/admin/login');
+  assert.ok(loginRule >= 0 && loginRule < config.rewrites.findIndex(route => route.source === '/admin/:path*'));
+  assert.equal(config.rewrites[loginRule].destination, '/api/index?__luma_path=admin/login-page');
+  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/:path*']) {
     assert.equal(config.rewrites.find(route => route.source === path)?.destination, '/api/index?__luma_path=admin/page');
   }
   assert.match(config.functions['api/index.mjs'].includeFiles, /src\/admin\.html/);
+  assert.match(config.functions['api/index.mjs'].includeFiles, /public\/admin-login\.html/);
   await assert.rejects(access(new URL('../public/admin.html', import.meta.url)), { code: 'ENOENT' });
   assert.match(await readFile(new URL('../src/admin.html', import.meta.url), 'utf8'), /admin-dashboard/);
 });

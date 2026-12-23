@@ -1,22 +1,29 @@
 const lockedFeatures = () => ({ momentViewers: false, photoboothFrames: false, fancyCaptions: false });
 const MEMBERSHIP_REFRESH_MS = 5 * 60_000;
+const isGold = tier => tier === 'gold' || tier === 'diamond';
 
 // Access follows the server's membership record, independently of badge visibility.
 export function createMembershipAccess({ api, getSession, onChange = () => {}, now = Date.now,
   schedule = setTimeout, cancel = clearTimeout } = {}) {
   let key = '', request, timer, expiryTimer, loadedAt = null, expiresAt = null, revision = 0;
-  let verifiedFeatures = lockedFeatures();
+  let verifiedFeatures = lockedFeatures(), verifiedTier = 'free';
   const sessionKey = () => {
     const session = getSession();
-    return session?.authenticated ? `${session.user?.id || session.user?.uid || ''}|${session.csrfToken || ''}` : '';
+    const id = session?.user?.id || session?.user?.uid;
+    return session?.authenticated === true && id && session.csrfToken ? `${id}|${session.csrfToken}` : '';
   };
-  function apply(features, membershipTier) {
+  function apply(features, membershipTier = verifiedTier) {
     const session = getSession();
     const next = Object.fromEntries(Object.keys(lockedFeatures()).map(name => [name, features?.[name] === true]));
     verifiedFeatures = next;
-    const changed = (membershipTier && session.membershipTier !== membershipTier) || Object.keys(next).some(name => session.features?.[name] !== next[name]);
-    session.features = next;
-    if (membershipTier === 'free' || membershipTier === 'gold' || membershipTier === 'diamond') session.membershipTier = membershipTier;
+    verifiedTier = membershipTier;
+    const expiry = expiresAt === null ? null : new Date(expiresAt).toISOString();
+    const changed = session.membershipTier !== membershipTier || session.verifiedMembershipTier !== membershipTier
+      || session.verifiedTierExpiresAt !== expiry || Object.keys(next).some(name => session.features?.[name] !== next[name]);
+    session.features = { ...next };
+    session.membershipTier = membershipTier;
+    session.verifiedMembershipTier = membershipTier;
+    session.verifiedTierExpiresAt = expiry;
     if (changed) onChange();
   }
   function armExpiry() {
@@ -43,7 +50,7 @@ export function createMembershipAccess({ api, getSession, onChange = () => {}, n
     const current = sessionKey();
     if (current !== key) {
       key = current; revision++; request = undefined; loadedAt = null; expiresAt = null;
-      verifiedFeatures = lockedFeatures();
+      verifiedFeatures = lockedFeatures(); verifiedTier = 'free';
       cancel(timer); cancel(expiryTimer); timer = undefined; expiryTimer = undefined;
     }
     if (!key) { apply(lockedFeatures(), 'free'); return; }
@@ -57,17 +64,16 @@ export function createMembershipAccess({ api, getSession, onChange = () => {}, n
       try {
         const result = await api('/api/gold');
         if (!active()) return;
-        const expiry = result?.tierExpiresAt ?? result?.goldExpiresAt;
-        const parsed = expiry == null ? null : Date.parse(expiry);
-        const paid = result?.isGold === true && ['gold', 'diamond'].includes(result.tier)
-          && (parsed === null || Number.isFinite(parsed) && parsed > now());
-        if (result?.verifiedTier) {
-          const session = getSession();
-          session.verifiedMembershipTier = result.verifiedTier;
-          session.verifiedTierExpiresAt = result.verifiedTierExpiresAt ?? null;
-        }
-        expiresAt = paid ? parsed : null;
-        apply(paid ? result.features : lockedFeatures(), paid ? result.tier : 'free');
+        // During the upgrade both legacy and current expiry fields may be present.
+        // Use the earliest deadline and reject malformed or unverified grants.
+        const deadlines = [result?.tierExpiresAt, result?.goldExpiresAt, result?.verifiedTierExpiresAt]
+          .filter(value => value != null).map(value => typeof value === 'string' ? Date.parse(value) : NaN);
+        const deadline = deadlines.length ? Math.min(...deadlines) : null;
+        const paid = result?.isGold === true && result.isBlocked !== true && isGold(result.tier)
+          && (!Object.hasOwn(result, 'verifiedTier') || isGold(result.verifiedTier))
+          && (deadline === null || deadline > now());
+        expiresAt = paid ? deadline : null;
+        apply(paid ? result.features : lockedFeatures(), paid ? 'gold' : 'free');
       } catch {
         if (!active()) return;
         expiresAt = null; apply(lockedFeatures(), 'free');

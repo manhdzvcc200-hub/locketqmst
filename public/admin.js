@@ -273,10 +273,10 @@ $('#frame-form').addEventListener('submit', async event => {
 
 const number = value => new Intl.NumberFormat('vi-VN').format(Number(value) || 0);
 const errorMessage = error => error?.message || 'Chưa hoàn tất thao tác. Hãy thử lại.';
-const userTier = user => ['free','gold','diamond'].includes(user?.tier) ? user.tier : user?.isGold ? 'gold' : 'free';
-const tierLabel = tier => ({free:'Thường',gold:'Locket Gold',diamond:'Diamond'})[tier] || 'Thường';
+const userTier = user => user?.tier === 'diamond' ? 'gold' : ['free','gold'].includes(user?.tier) ? user.tier : user?.isGold ? 'gold' : 'free';
+const tierLabel = tier => ({free:'Thường',gold:'Locket Gold'})[tier] || 'Thường';
 const tierExpiry = user => user?.tierExpiresAt ?? user?.goldExpiresAt ?? null;
-const configuredTier = user => ['free','gold','diamond'].includes(user?.configuredTier) ? user.configuredTier : userTier(user);
+const configuredTier = user => user?.configuredTier === 'diamond' ? 'gold' : ['free','gold'].includes(user?.configuredTier) ? user.configuredTier : userTier(user);
 const planLabel = plan => ({ '3d':'3 ngày dùng thử', '30d':'30 ngày', '1y':'1 năm', lifetime:'Vĩnh viễn' })[plan] || '30 ngày';
 function status(message, error = false) {
   const live = $('#admin-status'); live.textContent = message; live.classList.toggle('error', error);
@@ -292,7 +292,7 @@ async function api(path, options = {}) {
     signal:typeof globalThis.AbortSignal?.timeout === 'function' ? globalThis.AbortSignal.timeout(20_000) : undefined, ...(options.body === undefined ? {} : {body:JSON.stringify(options.body)}) });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 || /ADMIN_REQUIRED|ADMIN_FORBIDDEN|AUTH_REQUIRED/.test(data.error?.code || '')) location.replace('/');
+    if (response.status === 401 || /ADMIN_REQUIRED|ADMIN_FORBIDDEN|AUTH_REQUIRED/.test(data.error?.code || '')) location.replace('/admin/login');
     throw new Error(data.error?.message || 'Chưa kết nối được bảng quản trị. Hãy thử lại.');
   }
   return data;
@@ -385,11 +385,11 @@ function renderUser(user) {
   copy.append(make('small','admin-uid-inline',user.uid)); member.append(avatar,copy); identity.append(member);
   const uidCell = make('td'), uid = make('code','admin-uid',user.uid); uid.title = user.uid; uidCell.append(uid);
   const goldCell = make('td'), goldLabel = make('label','admin-gold-cell'), toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.className = 'admin-switch'; toggle.setAttribute('role','switch'); toggle.checked = paid;
-  toggle.setAttribute('aria-label', 'Đặc quyền trả phí của ' + (user.displayName || user.uid)); goldLabel.append(toggle,make('span','admin-user-tier',tierLabel(tier))); goldCell.append(goldLabel,make('small','admin-gold-detail',paid ? (tierExpiry(user) ? 'Đến ' + when(tierExpiry(user)) : 'Vĩnh viễn') : 'Chưa có gói trả phí'));
+  toggle.setAttribute('aria-label', 'Quyền Gold của ' + (user.displayName || user.uid)); goldLabel.append(toggle,make('span','admin-user-tier',tierLabel(tier))); goldCell.append(goldLabel,make('small','admin-gold-detail',paid ? (tierExpiry(user) ? 'Đến ' + when(tierExpiry(user)) : 'Vĩnh viễn') : 'Chưa có Gold'));
   const planCell = make('td'), planControls = make('div','admin-user-plan'), plan = document.createElement('select');
   for (const value of ['30d','1y','lifetime']) { const option = make('option','',planLabel(value)); option.value = value; plan.append(option); }
   plan.value = paid && !tierExpiry(user) ? 'lifetime' : '30d';
-  const apply = actionButton('Chỉnh sửa hạng'); apply.classList.add('admin-edit-tier'); apply.title = 'Chọn hạng Thường, Gold hoặc Diamond'; planControls.append(planPicker(plan,user),apply); planCell.append(planControls);
+  const apply = actionButton('Chỉnh sửa hạng'); apply.classList.add('admin-edit-tier'); apply.title = 'Chọn hạng Thường hoặc Gold'; planControls.append(planPicker(plan,user),apply); planCell.append(planControls);
   const accessCell = make('td'), block = actionButton(user.isBlocked ? 'Mở khóa' : 'Khóa',user.isBlocked ? 'admin-button secondary' : 'admin-button danger');
   const ownAccount = user.uid === (state.user?.id || state.user?.uid);
   if (ownAccount) { block.disabled = true; block.title = 'Tài khoản quản trị hiện tại'; }
@@ -404,7 +404,6 @@ function renderUser(user) {
   };
   toggle.addEventListener('change', async () => {
     const enabled = toggle.checked; toggle.checked = paid;
-    if (!enabled && tier === 'diamond' && !await confirmAction({heading:'Thu hồi hạng Diamond?',copy:'Chuyển ' + (user.displayName || user.uid) + ' về hạng Thường và thu hồi đặc quyền Diamond.',action:'Chuyển về Thường'})) return;
     await goldChange(enabled);
   });
   apply.addEventListener('click', () => openTierEditor(user,plan.value));
@@ -412,7 +411,7 @@ function renderUser(user) {
     const shouldBlock = !user.isBlocked;
     if (!await confirmAction({heading:shouldBlock ? 'Khóa thành viên?' : 'Mở khóa thành viên?',copy:shouldBlock ? (user.displayName || user.uid) + ' sẽ không thể truy cập ứng dụng hoặc gửi khoảnh khắc cho đến khi được mở khóa.' : 'Cho phép ' + (user.displayName || user.uid) + ' truy cập lại LocketQMST.',action:shouldBlock ? 'Khóa truy cập' : 'Mở khóa'})) return;
     setRowPending(row,true);
-    try { await api('/api/admin/users/' + encodeURIComponent(user.uid),{method:'POST',body:{isBlocked:shouldBlock}}); status(shouldBlock ? 'Đã khóa truy cập của thành viên.' : 'Đã mở khóa thành viên.'); await loadUsers(); }
+    try { await api('/api/admin/users/' + encodeURIComponent(user.uid),{method:'POST',body:{isBlocked:shouldBlock}}); status(shouldBlock ? 'Đã khóa truy cập của thành viên.' : 'Đã mở khóa thành viên.'); await Promise.all([loadUsers(),loadOverview(false)]); }
     catch(error) { status(errorMessage(error),true); setRowPending(row,false); apply.disabled = false; block.disabled = ownAccount; }
   });
   [identity,uidCell,goldCell,planCell,accessCell].forEach((cell,index)=>{ if(index > 0) cell.dataset.label = ['','UID Locket','Hạng thành viên','Thời hạn','Truy cập'][index]; });
@@ -431,7 +430,7 @@ function updateTierEditor() {
   $('#admin-tier-custom-label').hidden = !custom; $('#admin-tier-custom-date').required = custom;
   $('#admin-tier-custom-date').disabled = !custom || tierEditorBusy; $('#admin-tier-custom-date').min = vietnamDate();
   $('#admin-tier-note-count').textContent = $('#admin-tier-note').value.length + ' / 500 ký tự';
-  $('#admin-tier-submit').textContent = tierEditorBusy ? 'Đang xử lý…' : 'Cấp hạng ' + tierLabel(tier);
+  $('#admin-tier-submit').textContent = tierEditorBusy ? 'Đang xử lý…' : isFree ? 'Chuyển về Thường' : 'Cấp Gold';
 }
 function tierEditorPending(pending) {
   tierEditorBusy = pending; const form = $('#admin-tier-form'); form.setAttribute('aria-busy',String(pending));
@@ -452,7 +451,7 @@ function openTierEditor(user,plan = '30d') {
   if (avatarUrl) { const image = document.createElement('img'); image.src = avatarUrl; image.alt = ''; image.referrerPolicy = 'no-referrer'; avatar.append(image); }
   else avatar.textContent = (user.displayName || user.username || '?').trim().slice(0,1).toLocaleUpperCase('vi-VN');
   const copy = make('div','admin-member-copy'), name = make('strong','',user.displayName || 'Thành viên Locket');
-  if (userTier(user) !== 'free') name.append(make('span','admin-tier-badge' + (userTier(user) === 'diamond' ? ' diamond' : ''),tierLabel(userTier(user))));
+  if (userTier(user) !== 'free') name.append(make('span','admin-tier-badge',tierLabel(userTier(user))));
   copy.append(name,make('small','',user.username ? '@' + user.username.replace(/^@/,'') : 'Chưa có username'),make('code','admin-uid',user.uid));
   if (tier !== 'free' && userTier(user) === 'free') copy.append(make('small','admin-tier-expired','Hạng ' + tierLabel(tier) + ' đã hết hạn.'));
   root.append(avatar,copy); tierEditorPending(false); dialog.showModal();
@@ -467,7 +466,7 @@ $('#admin-tier-form').addEventListener('submit',async event=>{
   event.preventDefault(); if(tierEditorBusy || !tierEditorUser) return;
   const form = event.currentTarget, error = $('#admin-tier-error'), tier = form.elements.tier.value, durationType = tier === 'free' ? 'forever' : form.elements.durationType.value;
   const customDate = tier !== 'free' && durationType === 'custom' ? form.elements.customDate.value : null, note = form.elements.note.value.trim(); error.textContent = '';
-  if(!['free','gold','diamond'].includes(tier)) {error.textContent = 'Chọn hạng thành viên hợp lệ.';error.focus();return;}
+  if(!['free','gold'].includes(tier)) {error.textContent = 'Chọn hạng thành viên hợp lệ.';error.focus();return;}
   if(customDate && (!/^\d{4}-\d{2}-\d{2}$/.test(customDate) || customDate < vietnamDate() || Date.parse(customDate + 'T23:59:59.999+07:00') <= Date.now())) {error.textContent = 'Chọn ngày hết hạn ở tương lai theo giờ Việt Nam.';$('#admin-tier-custom-date').focus();return;}
   if(durationType === 'custom' && !customDate) {error.textContent = 'Chọn ngày hết hạn cho hạng thành viên.';$('#admin-tier-custom-date').focus();return;}
   if(note.length > 500) {error.textContent = 'Ghi chú tối đa 500 ký tự.';$('#admin-tier-note').focus();return;}
@@ -517,7 +516,7 @@ async function loadOverview(updateForm = true) {
   const revision = ++state.overviewVersion;
   const result = await api('/api/admin/overview');
   if (revision !== state.overviewVersion) return result;
-  for (const key of ['members','goldMembers','diamondMembers','activeGiftCodes','successfulUploads']) $('#stat-' + key).textContent = number(result.stats[key]);
+  for (const key of ['members','goldMembers','activeGiftCodes','successfulUploads']) $('#stat-' + key).textContent = number(result.stats[key]);
   renderSystemHealth(result.health);
   if (updateForm && !state.bannerDirty) {
     $('#banner-enabled').checked = result.banner.enabled === true; $('#banner-message').value = result.banner.message || ''; state.bannerLoaded = true; bannerPreview();
@@ -549,10 +548,10 @@ async function copyCode(code, button, message = 'Đã sao chép mã kích hoạt
 }
 function renderCodes() {
   const root = $('#admin-gift-list'); root.replaceChildren(); $('#admin-gift-count').textContent = number(state.codes.length) + ' mã';
-  if (!state.codes.length) { root.append(make('p','admin-empty','Chưa có giftcode. Tạo món quà Gold hoặc Diamond đầu tiên của bạn.')); return; }
+  if (!state.codes.length) { root.append(make('p','admin-empty','Chưa có giftcode. Tạo món quà Gold đầu tiên của bạn.')); return; }
   for (const code of state.codes) {
     const expired = code.expiresAt && new Date(code.expiresAt).getTime() <= Date.now(), exhausted = code.usedCount >= code.maxUses;
-    const tier = code.tier === 'diamond' ? 'diamond' : 'gold';
+    const tier = 'gold';
     const card = make('article','admin-gift-card ' + tier), heading = make('div','admin-gift-card-heading'), badge = make('span','admin-badge' + (code.enabled && !expired && !exhausted ? ' online' : ''), !code.enabled ? 'Đã tắt' : expired ? 'Hết hạn' : exhausted ? 'Hết lượt' : 'Hoạt động');
     heading.append(make('code','admin-gift-code',code.code),badge); card.append(heading);
     const meta = make('div','admin-gift-meta'); meta.append(make('span','admin-gift-tier ' + tier,tierLabel(tier)),make('span','',planLabel(code.plan)),make('span','',number(code.usedCount) + ' / ' + number(code.maxUses) + ' lượt đã dùng'),make('span','','Hạn mã: ' + when(code.expiresAt))); card.append(meta);
@@ -575,10 +574,10 @@ async function loadCodes() {
 }
 let giftCreating = false;
 function updateGiftTier() {
-  const tier = $('#gift-tier').value === 'diamond' ? 'diamond' : 'gold';
+  const tier = 'gold';
   $('#admin-gift-form').dataset.tier = tier;
   $('#gift-prefix-preview').textContent = 'Mã dạng QMST-' + tier.toUpperCase() + '-XXXX được tạo sau khi lưu, hoặc nhập tên chiến dịch bên dưới.';
-  $('#admin-gift-submit').textContent = giftCreating ? 'Đang tạo mã…' : 'Tạo Giftcode ' + (tier === 'diamond' ? 'Diamond' : 'Gold');
+  $('#admin-gift-submit').textContent = giftCreating ? 'Đang tạo mã…' : 'Tạo Giftcode Gold';
 }
 $('#gift-tier').addEventListener('change',updateGiftTier);
 $('#admin-gift-form').addEventListener('submit',async event=>{
@@ -587,7 +586,7 @@ $('#admin-gift-form').addEventListener('submit',async event=>{
   const tier = form.elements.tier.value, maxUses = Number(form.elements.maxUses.value), plan = form.elements.plan.value, expiry = form.elements.expiresAt.value;
   const customCode = (form.elements.customCode?.value || '').trim().toUpperCase();
   if (customCode && !/^[A-Z0-9][A-Z0-9-]{3,63}$/.test(customCode)) { error.textContent = 'Mã gồm 4–64 chữ cái, số hoặc dấu gạch ngang.'; $('#gift-custom-code').focus(); return; }
-  if (!['gold','diamond'].includes(tier)) { error.textContent = 'Chọn hạng Gold hoặc Diamond.'; $('#gift-tier').focus(); return; }
+  if (tier !== 'gold') { error.textContent = 'Chỉ hỗ trợ tạo mã Gold.'; $('#gift-tier').focus(); return; }
   if (!Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > 100000) { error.textContent = 'Số lượt dùng phải từ 1 đến 100.000.'; $('#gift-uses').focus(); return; }
   let expiresAt;
   if (expiry) { const date = new Date(expiry); if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) { error.textContent = 'Hạn sử dụng mã phải ở tương lai.'; $('#gift-expiry').focus(); return; } expiresAt = date.toISOString(); }
@@ -599,7 +598,7 @@ $('#admin-gift-form').addEventListener('submit',async event=>{
     if (typeof code !== 'string' || (customCode ? code !== customCode || result.code?.tier !== tier || result.code?.plan !== plan : !code.startsWith('QMST-' + tier.toUpperCase() + '-'))) throw new Error('Máy chủ chưa trả về mã kích hoạt đúng hạng. Hãy làm mới danh sách trước khi tạo lại.');
     $('#admin-new-code-text').textContent = code; $('#admin-new-code').hidden = false;
     $('#admin-new-code-link').href = giftInviteUrl(code, location.origin);
-    status('Đã tạo Giftcode ' + (tier === 'diamond' ? 'Diamond' : 'Gold') + '.'); await Promise.all([loadCodes(),loadOverview(false)]);
+    status('Đã tạo Giftcode Gold.'); await Promise.all([loadCodes(),loadOverview(false)]);
   } catch(reason) { error.textContent = errorMessage(reason); error.focus(); }
   finally { giftCreating = false; form.setAttribute('aria-busy','false'); controls.forEach(control=>{control.disabled = false;}); updateGiftTier(); }
 });
@@ -676,7 +675,7 @@ async function loadDashboard() {
   const refresh = $('#admin-refresh'); refresh.disabled = true; $('#admin-load-error').hidden = true;
   try {
     const session = await api('/api/session');
-    if (!session.authenticated || !session.isAdmin) { location.replace('/'); return; }
+    if (!session.authenticated || !session.isAdmin) { location.replace('/admin/login'); return; }
     state.csrfToken = session.csrfToken; state.user = session.user;
     state.dashboardAuthenticated = true;
     $('#admin-identity').textContent = session.user?.username ? '@' + session.user.username.replace(/^@/,'') : session.user?.name || 'Quản trị viên';

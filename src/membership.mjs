@@ -1,9 +1,13 @@
+// Existing subscriptions keep their original expiry while sharing Gold access.
+export const isGoldTier = tier => tier === 'gold' || tier === 'diamond';
+export const shieldAllowance = tier => isGoldTier(tier) ? 2 : 0;
+
 /** Paid features depend only on membership verified by the server. */
 export function membershipFeatures(member, now = Date.now()) {
   const tier = member?.tier ?? (member?.isGold === true ? 'gold' : 'free');
   const expiresAt = member?.tierExpiresAt ?? member?.goldExpiresAt ?? null;
   const paid = member?.isGold === true && member?.isBlocked !== true
-    && ['gold', 'diamond'].includes(tier)
+    && isGoldTier(tier)
     && (expiresAt === null || (typeof expiresAt === 'string' && Date.parse(expiresAt) > now));
   return { momentViewers: paid, photoboothFrames: paid, fancyCaptions: paid };
 }

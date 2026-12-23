@@ -243,7 +243,10 @@ html{scroll-padding-bottom:100px}
 :root[data-luma-theme] body .member-card .member-footer{border-radius:0 0 22px 22px}
 :root[data-luma-theme] body .member-card.is-diamond{border-color:#66c9ee70;background:radial-gradient(ellipse at top left,#60bff317,transparent 80%),var(--bg-surface);box-shadow:0 0 20px #58c7f00d}
 :root[data-luma-theme] body .member-card.is-diamond :is(.member-label,.member-footer){color:var(--diamond-text,#7dd3fc)}
-:root[data-luma-theme] body .settings-admin-link{grid-column:1/-1;font-size:12px;min-height:44px;display:flex;align-items:center;justify-self:start}
+:root[data-luma-theme] body .settings-admin-link{grid-column:1/-1;display:inline-flex;align-items:center;justify-self:start;gap:9px;margin-top:10px;min-height:44px;padding:10px 14px;border:1px solid var(--border-gold);border-radius:12px;background:var(--gold-wash);color:var(--gold-text);font-size:14px;font-weight:650;text-decoration:none}
+:root[data-luma-theme] body .settings-admin-link .icon{width:18px;height:18px}
+:root[data-luma-theme] body .settings-admin-link:hover{border-color:currentColor}
+:root[data-luma-theme] body .settings-admin-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 :root[data-luma-theme] body .membership-card{border:1px solid var(--border-gold);border-radius:20px;background:var(--bg-surface);box-shadow:none}
 :root[data-luma-theme] body .system-banner{background:var(--bg-elevated);color:var(--text-primary);border-bottom:1px solid var(--border-gold)}
 

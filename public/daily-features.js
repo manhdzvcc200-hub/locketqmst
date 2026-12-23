@@ -1,4 +1,5 @@
 import { prepareImageForUpload } from './locket-image.js';
+import { effectiveMembershipTier, sessionMembershipTier } from './membership.js';
 
 const el = (tag, className = '', content) => { const node = document.createElement(tag); node.className = className; if (content !== undefined) node.textContent = content; return node; };
 const text = value => typeof value === 'string' ? value : '';
@@ -51,9 +52,10 @@ export function enhanceMusicWidget(card, moment) {
   const link = el('a', 'daily-playing', 'Đang phát 🎵 · Mở bài hát'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; card.append(link);
 }
 /** Extra web tools keep their own state; native camera and Locket publishing stay owned by app.js. */
-export function mountDailyFeatures({ api, getSession, getTier = () => getSession()?.verifiedMembershipTier || 'free', getFriends = () => [], notify = () => {}, navigate = () => {}, getCaption = () => '', onShieldChanged = () => {} } = {}) {
+export function mountDailyFeatures({ api, getSession, getTier = () => sessionMembershipTier(getSession()), getFriends = () => [], notify = () => {}, navigate = () => {}, getCaption = () => '', onShieldChanged = () => {} } = {}) {
+  const hasGold = () => effectiveMembershipTier({ tier: getTier() }) === 'gold';
   let activeOperations = 0, revision = 0, sessionKey = '', loadedAt = 0, pending;
-  let snapshot = null, shield = null, jobs = [], selectedFiles = [], reminderEnabled = false;
+  let snapshot = null, shield = null, jobs = [], selectedFiles = [], reminderEnabled;
   let timeCaption = '', weatherCaption = '', musicCaption = '', batchRequestId = crypto.randomUUID();
   const payloadIds = new Map();
   async function requestFor(kind, payload) {
@@ -103,7 +105,7 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
   const city = input('text'); city.maxLength = 50; city.placeholder = 'Hà Nội';
   let weatherRevision = 0;
   const weatherButton = button('Lấy thời tiết tại đây', () => act(weatherButton, weatherStatus, async selected => {
-    if (getTier() !== 'diamond') throw new Error('Lấy thời tiết tự động cần hạng Diamond.');
+    if (!hasGold()) throw new Error('Lấy thời tiết tự động cần hạng Gold.');
     const request = ++weatherRevision;
     if (!navigator.geolocation) throw new Error('Trình duyệt chưa hỗ trợ vị trí.');
     notice(weatherStatus, 'Cho phép vị trí để lấy thời tiết hiện tại…');
@@ -117,7 +119,6 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
     notice(weatherStatus, ''); updateWidgetPreview();
   }), true);
   weatherPane.append(field('Địa điểm (tuỳ chọn)', city), weatherButton, weatherStatus);
-  if (getTier() !== 'diamond') weatherButton.title = 'Tự động cập nhật thời tiết với Diamond';
 
   const music = input('url'); music.placeholder = 'Dán liên kết bài hát'; music.maxLength = 300;
   const mood = el('select');
@@ -127,7 +128,7 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
       const request = ++musicRevision;
       const url = normalizeMusicLink(music.value);
       let title = mood.value;
-      if (url && !title && getTier() === 'diamond') {
+      if (url && !title && hasGold()) {
         notice(musicStatus, 'Đang lấy tên bài hát…');
         const result = await api('/api/live-music?track=' + encodeURIComponent(url)).catch(() => null);
         if (request !== musicRevision || !current(selected)) return;
@@ -164,7 +165,7 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
   const batch = schedule.body;
   let schedulerReady = false;
   const batchNote = el('p', 'daily-note');
-  const batchLimit = () => getTier() === 'diamond' ? 5 : getTier() === 'gold' ? 3 : 0;
+  const batchLimit = 5;
   const week = 7 * 86400_000;
   const recipient = el('select');
   recipient.multiple = true;
@@ -188,11 +189,10 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
   startAt.addEventListener('focus', updateStartRange);
   schedule.node.addEventListener('toggle', syncSchedule);
   const batchSubmit = button('Xếp hàng đăng ảnh', () => act(batchSubmit, batchStatus, async selected => {
-    const limit = batchLimit();
     const queuedFiles = [...selectedFiles], queuedInterval = Number(interval.value), batchRequest = batchRequestId;
-    if (!limit) throw new Error('Hẹn giờ đăng ảnh dành cho Gold và Diamond.');
-    if (!queuedFiles.length || queuedFiles.length > limit) throw new Error(`Chọn từ 1 đến ${limit} ảnh trong một lượt.`);
-    const start = getTier() === 'diamond' && startAt.value ? new Date(startAt.value) : null;
+    if (!hasGold()) throw new Error('Hẹn giờ đăng ảnh dành cho thành viên Gold.');
+    if (!queuedFiles.length || queuedFiles.length > batchLimit) throw new Error(`Chọn từ 1 đến ${batchLimit} ảnh trong một lượt.`);
+    const start = startAt.value ? new Date(startAt.value) : null;
     if (start && (!Number.isFinite(start.getTime()) || start.getTime() <= Date.now() || start.getTime() > Date.now() + week)) throw new Error('Chọn giờ bắt đầu trong vòng 7 ngày tới.');
     const recipients = [...recipient.selectedOptions].map(item => item.value); if (!recipients.length) throw new Error('Chọn ít nhất một bạn nhận ảnh trong lịch đăng.');
     const images = [], caption = composeCaption(getCaption()); for (let index = 0; index < queuedFiles.length; index++) { notice(batchStatus, `Đang nén ảnh ${index + 1}/${queuedFiles.length}…`); images.push({ image: await dataUrl(await prepareImageForUpload(queuedFiles[index], { maxBytes: 299999 })), caption }); }
@@ -205,17 +205,20 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
   const refreshJobs = button('Làm mới lịch đăng', () => act(refreshJobs, batchStatus, async selected => { const result = await api('/api/scheduled-posts'); if (current(selected)) { applyJobs(result); if (result.available !== false) notice(batchStatus, 'Đã cập nhật lịch đăng.'); } }));
   batch.append(batchNote, fileField, filesLabel, field('Bạn nhận ảnh', recipient), field('Giãn cách', interval), startField, batchSubmit, refreshJobs, batchStatus, jobsRoot);
   function syncSchedule() {
-    const limit = batchLimit();
-    const disabled = !getSession()?.authenticated || !schedulerReady || !limit;
+    const gold = hasGold();
+    const disabled = !getSession()?.authenticated || !schedulerReady || !gold;
     files.disabled = recipient.disabled = interval.disabled = disabled;
     batchSubmit.disabled = disabled || !!batchSubmit.hasAttribute?.('aria-busy');
-    startField.hidden = getTier() !== 'diamond';
+    startField.hidden = !gold;
     startAt.disabled = disabled || startField.hidden;
     if (startField.hidden) startAt.value = '';
     else updateStartRange();
-    fileField.querySelector('span').textContent = limit ? `Chọn 1–${limit} ảnh` : 'Chọn ảnh';
-    batchNote.hidden = getTier() === 'diamond';
-    batchNote.textContent = limit ? 'Gold xếp hàng ngay. Chọn giờ bắt đầu với Diamond.' : 'Free đăng từng ảnh trực tiếp. Gold và Diamond hỗ trợ xếp hàng.';
+    fileField.querySelector('span').textContent = gold ? `Chọn 1–${batchLimit} ảnh` : 'Chọn ảnh';
+    batchNote.hidden = gold;
+    batchNote.textContent = 'Hẹn giờ đăng ảnh dành cho thành viên Gold. Bạn vẫn có thể đăng từng ảnh ngay.';
+    weatherButton.title = gold ? '' : 'Tự động cập nhật thời tiết với Gold';
+    reminderLabel.querySelector('span').textContent = `Nhắc trong trang khi còn dưới ${gold ? 6 : 3} giờ`;
+    reminder.checked = reminderEnabled ?? gold;
   }
   function applyJobs(result) {
     jobs = result.jobs || []; renderJobs();
@@ -229,7 +232,16 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
   }
 
   const shieldCard = panel('Chuỗi ngày & Thách thức'); shieldCard.classList.add('daily-shield'); const countdown = el('p', 'daily-countdown'); countdown.setAttribute('aria-live', 'off'); const shieldCount = el('p', 'daily-note'), shieldStatus = statusNode();
-  const reminder = input('checkbox'); const reminderLabel = field('Nhắc trong trang khi còn dưới 3 giờ', reminder); reminderLabel.classList.add('daily-checkbox'); reminder.addEventListener('change', () => { reminderEnabled = reminder.checked; try { localStorage.setItem('luma-daily-reminder', reminderEnabled ? 'yes' : 'no'); } catch {} }); try { reminderEnabled = localStorage.getItem('luma-daily-reminder') === 'yes'; reminder.checked = reminderEnabled; } catch {}
+  const reminder = input('checkbox'), reminderLabel = field('', reminder);
+  reminderLabel.classList.add('daily-checkbox');
+  reminder.addEventListener('change', () => {
+    reminderEnabled = reminder.checked;
+    try { localStorage.setItem('luma-daily-reminder', reminderEnabled ? 'yes' : 'no'); } catch {}
+  });
+  try {
+    const saved = localStorage.getItem('luma-daily-reminder');
+    if (saved === 'yes' || saved === 'no') reminderEnabled = saved === 'yes';
+  } catch {}
   const restore = button('Dùng khiên cho hôm qua', restoreYesterday);
   function restoreYesterday() { return act(restore, shieldStatus, async selected => { notice(shieldStatus, 'Đang kiểm tra chuỗi của bạn…'); const result = await api('/api/streak-shield/restore', {}); if (!current(selected)) return; shield = result.shield || result; renderShield(); onShieldChanged(); notice(shieldStatus, 'Đã bảo vệ ngày hôm qua trong chuỗi LocketQMST.'); }).finally(renderShield); }
   const goStreak = button('Xem chuỗi', () => navigate('streak'));
@@ -248,7 +260,17 @@ export function mountDailyFeatures({ api, getSession, getTier = () => getSession
     dial.setAttribute('aria-label',`Chuỗi ${count} ngày, mốc ${dial.max} ngày`);
     const signedIn = !!getSession()?.authenticated; shieldCard.hidden = !signedIn; shieldMobileCopy.hidden = !signedIn; mobileShield.hidden = !signedIn; countdown.textContent = streakReminder(snapshot); shieldCount.textContent = shield ? `${shield.remaining ?? 0}/${shield.allowance ?? 0} khiên còn lại tháng ${shield.month || ''}${shield.protectedDays?.length ? ` · Đã giữ: ${shield.protectedDays.join(', ')}` : ''}` : 'Đang kiểm tra khiên…'; mobileShieldText.textContent = `${streakReminder(snapshot)} · ${shieldCount.textContent}`; restore.disabled = !shield || !(shield.remaining > 0); mobileRestore.disabled = restore.disabled; }
   let reminderDay = '';
-  const countdownTimer = setInterval(() => { renderShield(); if ((!reminderEnabled && getTier() !== 'diamond') || !getSession()?.authenticated || !snapshot?.currentCount || snapshot.status === 'active_today') return; const left = Number(snapshot.dayEnd) - Date.now(), day = text(snapshot.today); if (left > 0 && left <= (getTier() === 'diamond' ? 6 : 3) * 3600000 && day !== reminderDay) { reminderDay = day; notify(streakReminder(snapshot)); } }, 60000); countdownTimer?.unref?.();
+  const countdownTimer = setInterval(() => {
+    renderShield();
+    const gold = hasGold();
+    if (!(reminderEnabled ?? gold) || !getSession()?.authenticated || !snapshot?.currentCount || snapshot.status === 'active_today') return;
+    const left = Number(snapshot.dayEnd) - Date.now(), day = text(snapshot.today);
+    if (left > 0 && left <= (gold ? 6 : 3) * 3600000 && day !== reminderDay) {
+      reminderDay = day;
+      notify(streakReminder(snapshot));
+    }
+  }, 60000);
+  countdownTimer?.unref?.();
 
   function getCaptionSuffix() {
     const reserved = musicCaption.length + (musicCaption ? 3 : 0);

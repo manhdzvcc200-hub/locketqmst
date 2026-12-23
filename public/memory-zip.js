@@ -1,3 +1,5 @@
+import { effectiveMembershipTier } from './membership.js';
+
 const encoder = new TextEncoder();
 const MAX_BYTES = 150 * 1024 * 1024;
 const crcTable = new Uint32Array(256).map((_, value) => {
@@ -64,9 +66,9 @@ async function addCaption(blob, caption) {
     return await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Chưa giữ được caption trên ảnh.')), 'image/jpeg', .94));
   } finally { decoded.release(); }
 }
-export async function exportMemories({ api, year, month, tier = 'diamond', preserveCaption = false, onProgress = () => {}, signal, fetchImpl = fetch } = {}) {
+export async function exportMemories({ api, year, month, tier, preserveCaption = false, onProgress = () => {}, signal, fetchImpl = fetch } = {}) {
   if (!Number.isInteger(year) || year < 2015 || year > 2100 || month != null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new Error('Chọn tháng hoặc năm hợp lệ.');
-  if (tier === 'free' || (tier !== 'diamond' && month == null)) throw new Error('Gold xuất theo tháng, Diamond xuất theo tháng hoặc năm.');
+  if (effectiveMembershipTier({ tier }) !== 'gold') throw new Error('Album ZIP dành cho thành viên Gold.');
   const moments = [], ids = new Set(), cursors = new Set(); let cursor, complete = false;
   for (let page = 0; page < 100; page++) {
     abort(signal);
@@ -76,7 +78,6 @@ export async function exportMemories({ api, year, month, tier = 'diamond', prese
     if (!Array.isArray(result?.moments)) throw new Error('Lịch sử ảnh chưa đúng định dạng.');
     if (result.warning) throw new Error('Locket chưa trả đầy đủ lịch sử. Album chưa được xuất; thử lại sau.');
     for (const moment of result.moments) if (moment?.id && !ids.has(moment.id)) { ids.add(moment.id); moments.push(moment); }
-    if (tier !== 'diamond' && moments.length > 300) throw new Error('Gói Gold xuất tối đa 300 ảnh mỗi lượt.');
     if (moments.length > 1000) throw new Error('Album vượt 1.000 ảnh. Hãy xuất từng tháng.');
     if (!result.hasMore) { if (result.complete === false) throw new Error('Locket chưa trả đầy đủ lịch sử. Album chưa được xuất; thử lại sau.'); complete = true; break; }
     const next = result.cursor;

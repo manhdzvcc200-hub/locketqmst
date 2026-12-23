@@ -121,31 +121,35 @@ test('late writes cannot decorate or notify a different account, and hidden badg
   await assert.rejects(h.badges.updateOwn('true'), /không hợp lệ/);
 });
 
-test('verified Diamond decorates the shared name, avatar and membership label and can be hidden', async () => {
+test('legacy Diamond shows a Gold badge on the shared name, avatar and membership label and can be hidden', async () => {
   let show = true;
   const h = harness((_path, body) => body ? ownRow(show = body.show_gold_badge, 'diamond') : { profiles: [ownRow(show, 'diamond')] });
   await h.badges.load(['owner']);
-  assert.equal(h.badges.getTier('owner'), 'diamond'); assert.equal(h.badges.get('owner'), true);
+  assert.equal(h.badges.getTier('owner'), 'gold'); assert.equal(h.badges.get('owner'), true);
   const avatar = h.badges.decorateAvatar(h.doc.createElement('span'), 'owner');
   const name = h.badges.decorateName(h.doc.createElement('strong'), 'owner');
   const member = h.badges.createBadge('owner', { label: true, size: 'md' }); h.root.append(avatar, name, member);
-  assert.equal(avatar.dataset.membershipTier, 'diamond'); assert.equal(avatar.classList.contains('has-diamond-badge'), true);
-  assert.equal(name.children[0].attrs['aria-label'], 'Huy hiệu Locket Diamond');
-  assert.equal(member.children[1].textContent, 'Locket Diamond Member');
+  assert.equal(avatar.dataset.membershipTier, 'gold'); assert.equal(avatar.classList.contains('has-gold-badge'), true);
+  assert.equal(avatar.classList.contains('has-diamond-badge'), false);
+  assert.equal(name.children[0].attrs['aria-label'], 'Huy hiệu Locket Gold');
+  assert.equal(member.children[1].textContent, 'Locket Gold Member');
   const toggle = h.badges.createToggle(); h.root.append(toggle);
-  assert.equal(toggle.children[0].children[0].children[0].textContent, 'Huy hiệu Locket Diamond');
-  await h.badges.updateOwn(false);
-  assert.equal(h.badges.getTier('owner'), 'diamond', 'hiding a badge does not remove entitlement');
+  assert.equal(toggle.children[0].children[0].children[0].textContent, 'Huy hiệu Locket Gold');
+  assert.equal((await h.badges.updateOwn(false)).tier, 'gold');
+  assert.equal(h.badges.getTier('owner'), 'gold', 'hiding a badge does not remove entitlement');
   assert.equal(h.badges.get('owner'), false); assert.equal(name.children.length, 0); assert.equal(member.hidden, true);
   assert.equal(avatar.classList.contains('has-diamond-badge'), false);
 });
 
 test('Free, expired, malformed expiry and unverified raw profile values never create membership', async () => {
-  for (const row of [ownRow(true, 'free'), ownRow(true, 'diamond', '2020-01-01T00:00:00Z'), ownRow(true, 'gold', 'invalid'), { user_id: 'owner', show_gold_badge: true }]) {
+  for (const row of [ownRow(true, 'free'), ownRow(true, 'diamond', '2020-01-01T00:00:00Z'), ownRow(true, 'gold', 'invalid'),
+    ownRow(true, 'gold', ['2099-01-01']), { ...ownRow(true), is_gold: false }, { ...ownRow(true), is_blocked: true },
+    { ...ownRow(true), gold_expires_at: '2020-01-01T00:00:00Z' },
+    { ...ownRow(true, 'gold', '2099-01-01T00:00:00Z'), gold_expires_at: 'invalid' }, { user_id: 'owner', show_gold_badge: true }]) {
     const h = harness(() => ({ profiles: [row] })); await h.badges.load(['owner']);
     assert.equal(h.badges.getTier('owner'), 'free'); assert.equal(h.badges.get('owner'), false); assert.equal(h.badges.createBadge('owner'), null);
     const toggle = h.badges.createToggle(); assert.equal(toggleParts(toggle).input.disabled, true);
-    await assert.rejects(h.badges.updateOwn(true), /Gold hoặc Diamond/);
+    await assert.rejects(h.badges.updateOwn(true), /cần Gold để bật huy hiệu/);
   }
   const h = harness(() => ({ profiles: [] }));
   assert.equal(h.badges.getTier({ id: 'owner', tier: 'diamond', is_gold: true, show_gold_badge: true }), 'free');
@@ -157,7 +161,7 @@ test('a membership expiring after a verified read is hidden independently of cac
   Date.now = () => now;
   try {
     const h = harness(() => ({ profiles: [ownRow(true, 'diamond', new Date(now + 60_000).toISOString())] }));
-    await h.badges.load(['owner']); assert.equal(h.badges.getTier('owner'), 'diamond');
+    await h.badges.load(['owner']); assert.equal(h.badges.getTier('owner'), 'gold');
     const name = h.badges.decorateName(h.doc.createElement('strong'), 'owner'); h.root.append(name);
     now += 60_001; h.badges.refreshDecorations();
     assert.equal(h.badges.getTier('owner'), 'free'); assert.equal(name.children.length, 0);
@@ -175,4 +179,19 @@ test('tab visits reuse badge profiles for sixty seconds before revalidating', as
   assert.equal(h.calls.length, 1); assert.equal(h.badges.get('owner'), true);
   now++; await h.badges.load(['owner']);
   assert.equal(h.calls.length, 2);
+});
+
+test('malformed and conflicting profile reads remove a previous badge until verification succeeds', async () => {
+  let profiles = [ownRow(true)];
+  const h = harness(() => ({ profiles }));
+  const reload = () => h.badges.load(['owner'], { force: true });
+  for (const invalid of [null, [ownRow(true), ownRow(false)], [ownRow('yes')]]) {
+    profiles = [ownRow(true)];
+    await reload();
+    assert.equal(h.badges.get('owner'), true);
+    profiles = invalid;
+    await reload();
+    assert.equal(h.badges.getTier('owner'), 'free');
+    assert.equal(h.badges.get('owner'), false);
+  }
 });

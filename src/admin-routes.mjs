@@ -37,7 +37,7 @@ export function requireAdminStore(store) {
 
 function validateTierChange(body, now) {
   keys(body, ['tier', 'durationType', 'customDate', 'note']);
-  if (!['free', 'gold', 'diamond'].includes(body.tier)) fail(400, 'INVALID_INPUT', 'Hạng thành viên không hợp lệ.');
+  if (!['free', 'gold'].includes(body.tier)) fail(400, 'INVALID_INPUT', 'Hạng thành viên không hợp lệ.');
   if (typeof body.note !== 'string' || body.note.length > 500 || /[\u0000-\u001f\u007f]/u.test(body.note)) fail(400, 'INVALID_INPUT', 'Ghi chú tối đa 500 ký tự, không có ký tự điều khiển.');
   if (body.tier === 'free') return { tier: 'free', durationType: 'forever', customDate: null, note: body.note.trim() };
   if (!['30days', '1year', 'forever', 'custom'].includes(body.durationType)) fail(400, 'INVALID_INPUT', 'Chọn thời hạn sử dụng hợp lệ.');
@@ -85,13 +85,13 @@ export async function adminRequest({ req, url, store, readBody, adminUids, actor
     const giftPlan = body.plan ?? '3d';
     if (!GIFT_PLANS.has(giftPlan)) fail(400, 'INVALID_INPUT', 'Chọn gói 3 ngày, 30 ngày, 1 năm hoặc vĩnh viễn.');
     const tier = body.tier === undefined ? 'gold' : body.tier;
-    if (!['gold', 'diamond'].includes(tier)) fail(400, 'INVALID_INPUT', 'Chọn loại mã Gold hoặc Diamond.');
+    if (tier !== 'gold') fail(400, 'INVALID_INPUT', 'Chỉ hỗ trợ tạo mã Gold.');
     if (!Number.isSafeInteger(body.maxUses) || body.maxUses < 1 || body.maxUses > 100_000) fail(400, 'INVALID_INPUT', 'Số lượt dùng phải từ 1 đến 100.000.');
     const expiresAt = body.expiresAt == null || body.expiresAt === '' ? null : body.expiresAt;
     if (expiresAt !== null && (typeof expiresAt !== 'string' || !Number.isFinite(Date.parse(expiresAt)) || Date.parse(expiresAt) <= now())) fail(400, 'INVALID_INPUT', 'Hạn đổi mã phải ở thời điểm tương lai.');
     const customCode = body.customCode == null || body.customCode === '' ? '' : typeof body.customCode === 'string' ? body.customCode.trim().toUpperCase() : null;
-    if (customCode === null || (customCode && (!/^[A-Z0-9][A-Z0-9-]{3,63}$/.test(customCode) || (/^QMST-(?:GOLD|DIAMOND)-/.test(customCode) && !customCode.startsWith(`QMST-${tier.toUpperCase()}-`))))) fail(400, 'INVALID_INPUT', 'Mã gồm 4–64 chữ cái, số hoặc dấu gạch ngang; tiền tố phải đúng hạng.');
-    const code = customCode || `QMST-${tier.toUpperCase()}-${randomBytes(10).toString('hex').toUpperCase()}`;
+    if (customCode === null || (customCode && (!/^[A-Z0-9][A-Z0-9-]{3,63}$/.test(customCode) || customCode.startsWith('QMST-DIAMOND-')))) fail(400, 'INVALID_INPUT', 'Mã gồm 4–64 chữ cái, số hoặc dấu gạch ngang. Tiền tố phải đúng hạng.');
+    const code = customCode || `QMST-GOLD-${randomBytes(10).toString('hex').toUpperCase()}`;
     return { status: 201, body: { code: await requireAdminStore(store).createGiftCode({ code, tier, maxUses: body.maxUses, plan: giftPlan, expiresAt }) } };
   }
   const gift = /^\/api\/admin\/gift-codes\/([A-Za-z0-9_-]{1,128})$/.exec(path);

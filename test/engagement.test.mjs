@@ -114,10 +114,11 @@ test('secret unlocks are idempotent and only accept a single real reaction or sh
   const owner=await h.call('/api/community/feed');assert.equal(owner.body.moments[0].interactions.length,1);
 });
 
-test('Gold allows three shared photos per Vietnam day and expires previous media after 30 days',async()=>{
+test('Gold removes the daily shared-photo cap and expires previous media after 30 days',async()=>{
   const h=harness();
   for(let i=0;i<3;i++) await h.call('/api/community/moments',{method:'POST',payload:photo()});
-  await assert.rejects(h.call('/api/community/moments',{method:'POST',payload:photo()}),{code:'ENGAGEMENT_LIMIT'});
+  const fourth=await h.call('/api/community/moments',{method:'POST',payload:photo({mode:'coop'})});
+  assert.equal(fourth.status,200);
   h.setTime(now+86400000);
   await h.call('/api/community/moments',{method:'POST',payload:photo()});
   h.setTime(now+32*86400000);
@@ -129,7 +130,7 @@ test('a shield proves the missed day from ordered own history and consumes once 
   const pages=[{moments:[posted('2026-12-13')],hasMore:true,cursor:'p2'},{moments:[posted('2026-12-11'),posted('2026-12-10')],hasMore:true,cursor:'p3'}];
   const h=harness({pages});
   const response=await h.call('/api/streak-shield/restore',{method:'POST'});
-  assert.equal(h.historyCalls(),2);assert.equal(response.body.protectedDay,'2026-12-12');assert.equal(response.body.remaining,0);
+  assert.equal(h.historyCalls(),2);assert.equal(response.body.protectedDay,'2026-12-12');assert.equal(response.body.remaining,1);
   const repeats=await Promise.all(Array.from({length:6},()=>h.call('/api/streak-shield/restore',{method:'POST'})));
   assert.ok(repeats.every(r=>r.body.used===1));assert.equal(h.historyCalls(),2);
   const free=await h.call('/api/streak-shield',{memberTier:'free'});assert.equal(free.body.allowance,0);
@@ -153,7 +154,7 @@ test('shield refuses partial, foreign, future and unordered history rather than 
   }
 });
 
-test('shield month boundaries follow Vietnam midnight and Gold/Diamond quota is atomic',async()=>{
+test('shield month boundaries follow Vietnam midnight and Gold quota is atomic',async()=>{
   const h=harness({clock:Date.parse('2026-12-31T17:01:00Z'),pages:[{moments:[posted('2026-12-30')],hasMore:false}]});
   const saved=await h.call('/api/streak-shield/restore',{method:'POST'});
   assert.equal(saved.body.month,'2027-01');assert.equal(saved.body.protectedDay,'2026-12-31');
@@ -171,8 +172,13 @@ test('Supabase store uses service-only RPC, strips unexpected fields, and fails 
     captured={url,options,body:JSON.parse(options.body)};
     return new Response(JSON.stringify({...own,privateToken:'nope',recipients:['secret']}));
   }});
-  const dto=await store.createMoment('alice',{mode:'secret',caption:'Bí mật',userName:'Alice',recipients:['bob'],requestId:randomUUID(),
-    imageRef:own.imageRef});
+  const data={mode:'secret',caption:'Bí mật',userName:'Alice',recipients:['bob'],requestId:randomUUID(),tier:'gold',imageRef:own.imageRef};
+  const dto=await store.createMoment('alice',data);
+  assert.equal(captured.body.p_payload.tier,'diamond','older RPCs require the legacy unrestricted quota key');
+  assert.equal(data.tier,'gold');
+  assert.equal(dto.tier,undefined);
+  await store.createMoment('alice',{...data,tier:'free'});
+  assert.equal(captured.body.p_payload.tier,'free');
   assert.equal(dto.privateToken,undefined);assert.equal(dto.recipients,undefined);
   assert.equal(captured.url,'https://dedicated.supabase.co/rest/v1/rpc/luma_engagement');
   assert.equal(captured.options.redirect,'error');assert.equal(captured.options.headers.Authorization,'Bearer secret.service.key');
@@ -196,7 +202,7 @@ test('migration denies direct browser access and protects secret DTO, joins and 
 
 
 test('community feed paginates a bounded three-image response without losing moments',async()=>{
-  const h=harness({tier:'diamond'});
+  const h=harness();
   for(let i=0;i<8;i++)await h.call('/api/community/moments',{method:'POST',payload:photo()});
   const ids=[];let cursor='';
   for(let page=0;page<4;page++){

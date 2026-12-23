@@ -106,7 +106,7 @@ export function mountBoothLibrary({ mount, onSelect = async () => true, notify =
   function render(reset = false) {
     if (disposed) return;
     for (const control of [searchField, countTabs, themeField, selection, grid]) control.hidden = !allowed;
-    if (!allowed) { grid.replaceChildren(); more.hidden = true; status.textContent = 'Gold · Mở toàn bộ khung PTB với Gold hoặc Diamond. Photobooth không khung vẫn miễn phí.'; return; }
+    if (!allowed) { grid.replaceChildren(); more.hidden = true; status.textContent = 'Đăng nhập để dùng toàn bộ khung Photobooth. Bạn vẫn có thể chụp không khung.'; return; }
     if (reset) { visibleCount = PAGE_SIZE; resetScroll(); }
     const matches = filteredCards();
     const limit = Math.min(visibleCount, matches.length);

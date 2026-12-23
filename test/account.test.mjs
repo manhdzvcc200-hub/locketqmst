@@ -257,7 +257,7 @@ test('Free and missing membership never render photo viewer identities while rea
   await h.app.refresh('profile'); buttons(h.profile).find(node => node.className === 'account-post-media').click(); await tick();
   assert.equal(copy(h.body).includes('Private viewer'), false);
   assert.equal(copy(h.body).includes('Visible reaction'), true);
-  assert.equal(copy(h.body).includes('Nâng cấp Gold'), true);
+  assert.equal(copy(h.body).includes('Đăng nhập để xem ai đã xem ảnh'), true);
   assert.equal(walk(h.body).some(node => node.tagName === 'img' && node.src === 'https://example.com/secret.jpg'), false);
   assert.equal(buttons(h.body).some(node => node.className === 'account-viewers-trigger'), false);
 });
@@ -530,10 +530,10 @@ test('profile pins stay account-specific and the verified tier caps visible pins
   h.session.verifiedMembershipTier = 'gold';
   await h.app.refresh('profile');
   const pins = () => buttons(h.profile).filter(node => node.className === 'account-pin');
-  for (let index = 0; index < 3; index++) pins().find(node => node.attrs['aria-pressed'] === 'false').click();
-  assert.equal(pins().filter(node => node.attrs['aria-pressed'] === 'true').length, 2);
+  for (let index = 0; index < 5; index++) pins().find(node => node.attrs['aria-pressed'] === 'false').click();
+  assert.equal(pins().filter(node => node.attrs['aria-pressed'] === 'true').length, 4);
   buttons(h.profile).find(node => node.dataset.accountTab === 'pinned').click();
-  assert.equal(pins().length, 2);
+  assert.equal(pins().length, 4);
   h.session.verifiedMembershipTier = 'free'; h.app.refreshMembership();
   assert.equal(pins().length, 0);
   h.app.openProfile({ id: 'friend', name: 'Bạn thân' }); await tick();
@@ -541,9 +541,9 @@ test('profile pins stay account-specific and the verified tier caps visible pins
   assert.equal(h.calls.filter(path => path === '/api/profile-views').length, 2);
 });
 
-test('profile viewer details are Diamond only and removed on downgrade, with count retained', async () => {
+test('profile viewer details are available for Gold and removed on downgrade, with count retained', async () => {
   const h = harness(path => path === '/api/profile-views' ? { count: 1, viewers: [{ id: 'friend', viewedAt: new Date().toISOString() }] } : { moments: [], hasMore: false });
-  h.session.verifiedMembershipTier = 'diamond'; h.app.refreshMembership();
+  h.session.verifiedMembershipTier = 'gold'; h.app.refreshMembership();
   await h.app.refresh('profile');
   h.profile.querySelector('.account-profile-visits').click();
   assert.match(copy(h.body), /Bạn thân/);

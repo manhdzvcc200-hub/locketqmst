@@ -11,10 +11,10 @@ import { createApp } from '../src/server.mjs';
 const origin = 'https://locketqmst.vercel.app';
 const photoBytes = await readFile(new URL('./fixtures/tiny.jpg', import.meta.url));
 const image = `data:image/jpeg;base64,${photoBytes.toString('base64')}`;
-async function fixture(t, { tier = 'gold', grantGoldToAll = false, fetchImpl, history, verifiedOwnMoment, secret = 'cron-test-secret' } = {}) {
+async function fixture(t, { tier = 'gold', tierExpiresAt = null, grantGoldToAll = false, fetchImpl, history, verifiedOwnMoment, secret = 'cron-test-secret' } = {}) {
   let clock = Date.parse('2026-12-13T03:00:00Z'), cookie = '', csrf = '';
   const calls = [], uploads = [], deletes = [], folder = await mkdtemp(join(tmpdir(), 'creative-server-'));
-  const member = { uid: 'owner', isGold: tier !== 'free', tier, tierExpiresAt: null, isBlocked: false };
+  const member = { uid: 'owner', isGold: tier !== 'free', tier, tierExpiresAt, isBlocked: false };
   const adapter = {
     login: async () => ({ localId: 'owner', idToken: 'PRIVATE-TOKEN', refreshToken: 'PRIVATE-REFRESH', expiresAt: clock + 3600000 }),
     refresh: async auth => ({ ...auth, expiresAt: clock + 3600000 }),
@@ -29,7 +29,7 @@ async function fixture(t, { tier = 'gold', grantGoldToAll = false, fetchImpl, hi
     history: history || (async () => ({ moments: [], hasMore: false })), verifiedOwnMoment,
   };
   const scheduleStore = createMemoryScheduleStore({ now: () => clock });
-  const app = createApp({ adapter, scheduleStore, now: () => clock, publicOrigin: origin, adminDataDir: folder, grantGoldToAll,
+  const app = createApp({ adapter, scheduleStore, now: () => clock, publicOrigin: origin, adminDataDir: folder, grantGoldToAll, autoGoldOnLogin: false,
     adminStore: { getMember: async () => member, upsertMember: async () => member }, schedulerSecret: secret, fetchImpl });
   t.after(async () => { app.emit('close'); await rm(folder, { recursive: true, force: true }); });
   async function request(path, body, headers = {}) {
@@ -104,7 +104,7 @@ test('image proxy resolves ownership and known storage host before fetching byte
 
 test('weather uses bounded approximate coordinates and a fixed provider, caching real readings', async t => {
   let calls = 0;
-  const f = await fixture(t, { tier: 'diamond', fetchImpl: async url => { calls++; const parsed = new URL(url); assert.equal(parsed.hostname, 'api.open-meteo.com'); assert.equal(parsed.searchParams.get('latitude'), '21.03'); return Response.json({ current: { temperature_2m: 21.4, weather_code: 2, time: '2026-12-13T10:00' } }); } }); await f.login();
+  const f = await fixture(t, { tier: 'gold', fetchImpl: async url => { calls++; const parsed = new URL(url); assert.equal(parsed.hostname, 'api.open-meteo.com'); assert.equal(parsed.searchParams.get('latitude'), '21.03'); return Response.json({ current: { temperature_2m: 21.4, weather_code: 2, time: '2026-12-13T10:00' } }); } }); await f.login();
   const result = await f.request('/api/live-weather?latitude=21.03452&longitude=105.83'); assert.equal(result.data.temperature, 21); assert.equal(result.data.weatherCode, 2);
   await f.request('/api/live-weather?latitude=21.03452&longitude=105.83'); assert.equal(calls, 1);
   assert.equal((await f.request('/api/live-weather?latitude=NaN&longitude=0')).status, 400);
@@ -121,26 +121,22 @@ test('verified tier controls queue size and start time before any file upload', 
   assert.equal(free.uploads.length, 0);
   const gold = await fixture(t); await gold.login();
   const startAt = '2026-12-20T03:00:00.000Z';
-  assert.equal((await gold.request(path, { ...scheduledBatch(1), startAt })).status, 403);
-  assert.equal((await gold.request(path, scheduledBatch(4))).status, 403);
+  for (const invalid of ['2026-12-20T03:00:00.001Z', '2026-12-13T02:59:59.999Z', 'bad']) {
+    assert.equal((await gold.request(path, { ...scheduledBatch(1), startAt: invalid })).status, 400);
+  }
+  assert.equal((await gold.request(path, scheduledBatch(6))).status, 400);
   assert.equal((await gold.request(path, { ...scheduledBatch(1), intervalMinutes: 7 })).status, 400);
   assert.equal(gold.uploads.length, 0);
-  for (const count of [1, 2]) {
+  for (const count of [1, 2, 4]) {
     const response = await gold.request(path, { ...scheduledBatch(count), intervalMinutes: 10 });
     assert.equal(response.status, 200); assert.equal(response.data.jobs.length, count);
     assert.equal(response.data.jobs[0].scheduledAt, '2026-12-13T03:01:00.000Z');
     if (count === 2) assert.equal(response.data.jobs[1].scheduledAt, '2026-12-13T03:11:00.000Z');
   }
-  const diamond = await fixture(t, { tier: 'diamond' }); await diamond.login();
-  for (const invalid of ['2026-12-20T03:00:00.001Z', '2026-12-13T02:59:59.999Z', 'bad']) {
-    assert.equal((await diamond.request(path, { ...scheduledBatch(1), startAt: invalid })).status, 400);
-  }
-  assert.equal((await diamond.request(path, scheduledBatch(6))).status, 400);
-  assert.equal(diamond.uploads.length, 0);
-  const response = await diamond.request(path, { ...scheduledBatch(5), startAt });
+  const response = await gold.request(path, { ...scheduledBatch(5), startAt });
   assert.equal(response.status, 200); assert.equal(response.data.jobs.length, 5);
   assert.equal(response.data.jobs[0].scheduledAt, startAt);
-  assert.equal((await diamond.request(path, scheduledBatch(1))).status, 200);
+  assert.equal((await gold.request(path, scheduledBatch(1))).status, 200);
 });
 
 test('scheduled upload validates every JPEG and strict 300 KB boundary before storing files', async t => {
@@ -207,18 +203,24 @@ test('loss of enqueue acknowledgment never removes already committed media and r
   assert.equal(f.calls[0].downloadUrl, f.uploads[0].downloadUrl);
 });
 
-test('automatic weather and music metadata and whole-year ZIP require Diamond', async t => {
-  const gold = await fixture(t); await gold.login();
+test('automatic metadata and whole-year exports require active Gold, including legacy subscriptions', async t => {
   const music = '/api/live-music?track=' + encodeURIComponent('https://youtu.be/abcDEF12345');
-  for (const path of [music, '/api/live-weather?latitude=0&longitude=1', '/api/memories?year=2026']) {
-    assert.equal((await gold.request(path)).status, 403);
+  for (const options of [{ tier: 'free' }, { tier: 'diamond', tierExpiresAt: '2026-12-13T03:00:00Z' }]) {
+    const free = await fixture(t, options); await free.login();
+    for (const path of [music, '/api/live-weather?latitude=0&longitude=1', '/api/memories?year=2026']) {
+      const result = await free.request(path);
+      assert.equal(result.status, 403);
+      assert.equal(result.data.error.code, 'GOLD_REQUIRED');
+    }
   }
-  const diamond = await fixture(t, {tier:'diamond',fetchImpl:async url=>{
-    assert.equal(new URL(url).hostname, 'www.youtube.com');
-    return Response.json({title: 'Một bài hát'});
-  }});
-  await diamond.login();
-  assert.equal((await diamond.request(music)).data.title, 'Một bài hát');
-  assert.equal((await diamond.request('/api/live-music?track=unknown')).status, 400);
-  assert.equal((await diamond.request('/api/memories?year=2026')).status,200);
+  for (const tier of ['gold', 'diamond']) {
+    const gold = await fixture(t, { tier, fetchImpl: async url => {
+      assert.equal(new URL(url).hostname, 'www.youtube.com');
+      return Response.json({ title: 'Một bài hát' });
+    } });
+    await gold.login();
+    assert.equal((await gold.request(music)).data.title, 'Một bài hát');
+    assert.equal((await gold.request('/api/live-music?track=unknown')).status, 400);
+    assert.equal((await gold.request('/api/memories?year=2026')).status, 200);
+  }
 });

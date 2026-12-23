@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { createSupabaseEngagementStore } from '../src/engagement-store.mjs';
+import { shieldAllowance } from '../src/membership.mjs';
 
 // Execute the real RPC and policies; isolated database only, no live credentials.
 test('PostgreSQL engagement: secret permissions, atomic reveal/join and monthly shield consumption', { skip: !process.env.PGLITE_MODULE_PATH }, async () => {
@@ -41,6 +43,14 @@ test('PostgreSQL engagement: secret permissions, atomic reveal/join and monthly 
     }
     await db.exec('set role service_role');
     await db.exec('begin');
+    // Exercise the deployed RPC through the same tier translation as production.
+    const store = createSupabaseEngagementStore({
+      url: 'https://test.invalid', serviceRoleKey: 'fixture',
+      async fetchImpl(_url, options) {
+        const { p_action, p_uid, p_payload } = JSON.parse(options.body);
+        return Response.json(await rpc(p_action, p_uid, p_payload));
+      },
+    });
     for (let i = 0; i < 4; i++) {
       const imageRef = media('quota', 'abcd'[i]);
       assert.equal(await stage('quota', ownerSessionId, imageRef), true);
@@ -49,7 +59,8 @@ test('PostgreSQL engagement: secret permissions, atomic reveal/join and monthly 
       if (i < 3) assert.ok(result.id);
       else {
         assert.equal(result.error, 'ENGAGEMENT_LIMIT');
-        assert.ok((await rpc('create', 'quota', { ...item, tier: 'diamond' })).id);
+        assert.ok((await store.createMoment('quota', item)).id);
+        assert.equal(item.tier, 'gold');
       }
     }
     await db.exec('rollback');
@@ -118,10 +129,11 @@ test('PostgreSQL engagement: secret permissions, atomic reveal/join and monthly 
     assert.ok(protectedResults.every(r => r.used === 1 && r.remaining === 0 && r.protectedDay === yesterday));
     assert.deepEqual((await rpc('shield', 'gold', { month, allowance: 1 })).protectedDays, [yesterday]);
     assert.equal((await db.query("select count(*)::int as n from public.streak_shield_uses where uid='gold'")).rows[0].n, 1);
-    // A prior restoration in this same consumption month exhausts Gold but leaves Diamond one.
-    await db.query('insert into public.streak_shield_uses(uid,protected_day,consumed_month) values($1,$2::date,$3),($4,$2::date,$3)', ['gold-exhausted', previous, month, 'diamond']);
-    assert.equal((await rpc('protect', 'gold-exhausted', { month, allowance: 1, date: yesterday })).error, 'SHIELD_EMPTY');
-    const diamond = await rpc('protect', 'diamond', { month, allowance: 2, date: yesterday }); assert.equal(diamond.used, 2); assert.equal(diamond.remaining, 0);
+    // A prior restoration exhausts the legacy allowance. Current Gold gets a second use.
+    await db.query('insert into public.streak_shield_uses(uid,protected_day,consumed_month) values($1,$2::date,$3),($4,$2::date,$3)', ['legacy-exhausted', previous, month, 'current-gold']);
+    assert.equal((await rpc('protect', 'legacy-exhausted', { month, allowance: 1, date: yesterday })).error, 'SHIELD_EMPTY');
+    const gold = await store.protectDay('current-gold', { month, allowance: shieldAllowance('gold'), date: yesterday });
+    assert.equal(gold.used, 2); assert.equal(gold.remaining, 0);
     assert.equal((await rpc('shield', 'gold', { month: '2000-01', allowance: 1 })).error, 'INVALID_INPUT');
     // Even accidental future grants cannot bypass the restrictive policies or RPC role gate.
     await db.exec('reset role;grant select on public.community_moments,public.streak_shield_uses to authenticated;grant execute on function public.luma_engagement(text,text,jsonb) to authenticated;set role authenticated;');

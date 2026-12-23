@@ -1,5 +1,6 @@
 import { decodeUploadImage, prepareImageForUpload } from './locket-image.js';
 import { exportMemories } from './memory-zip.js';
+import { effectiveMembershipTier } from './membership.js';
 import { resolveSocialIdentity } from './social.js';
 
 const el = (tag, className = '', content) => { const node = document.createElement(tag); node.className = className; if (content !== undefined) node.textContent = content; return node; };
@@ -63,6 +64,7 @@ function download(blob, filename) { const url = URL.createObjectURL(blob), link 
 
 export function mountSharing({ api, getSession, getTier, getFriends, getRecipients, getCaption, getPhotoBlob,
   notify, avatar, icon, badges, navigate, mediaEnabled, chooseFriends, loadFriends }) {
+  const hasGold = () => effectiveMembershipTier({ tier: getTier() }) === 'gold';
   let activeOperations = 0, communityEpoch = 0, loadedAt = 0, pending;
   let moments = [], nextCursor, exportController, sessionKey, requestId = crypto.randomUUID();
   const payloadIds = new Map();
@@ -84,12 +86,12 @@ export function mountSharing({ api, getSession, getTier, getFriends, getRecipien
     catch (error) { if (current(selected)) { notice(messageNode, error.message || 'Chưa hoàn tất. Hãy thử lại.', true); notify(error.message || 'Chưa hoàn tất.', true); } }
     finally { activeOperations--; control.disabled = false; control.removeAttribute('aria-busy'); }
   };
-  const archive = disclosure('Xuất kỷ niệm · ZIP', 'Tải toàn bộ ảnh của bạn trong một tháng hoặc năm thành tệp ZIP. Khung đã nằm trong ảnh sẽ được giữ lại.');
+  const archive = disclosure('Xuất kỷ niệm · ZIP', 'Tải ảnh của bạn theo tháng hoặc năm. Mỗi tệp ZIP chứa tối đa 1.000 ảnh và 150 MB, kèm captions.json.');
   const year = input('number', String(new Date().getFullYear())); year.min = '2015'; year.max = '2100'; const month = el('select'); month.append(option('', 'Cả năm')); for (let index = 1; index <= 12; index++) month.append(option(String(index), `Tháng ${index}`));
   const keepCaption = input('checkbox'); const captionLabel = field('Giữ caption trên ảnh (caption được thêm ở mép dưới)', keepCaption); captionLabel.classList.add('daily-checkbox');
   const exportStatus = statusNode(), stopExport = button('Hủy tải album', () => exportController?.abort()); stopExport.hidden = true;
   const exportButton = button('Tải album ZIP', () => act(exportButton, exportStatus, async selected => {
-    if (!['gold', 'diamond'].includes(getTier())) throw new Error('Album ZIP dành cho thành viên Gold hoặc Diamond.');
+    if (!hasGold()) throw new Error('Album ZIP dành cho thành viên Gold.');
     exportController = new AbortController(); stopExport.hidden = false;
     try { const result = await exportMemories({ api, year: Number(year.value), tier: getTier(), month: month.value ? Number(month.value) : undefined, preserveCaption: keepCaption.checked, signal: exportController.signal, onProgress: value => { if (current(selected)) notice(exportStatus, value); } }); if (!current(selected)) return; download(result.blob, result.filename); notice(exportStatus, `Đã đóng gói đầy đủ ${result.count} ảnh. Tệp ZIP đang tải về.`); }
     catch (error) { if (error.name === 'AbortError') notice(exportStatus, 'Đã hủy tải album.'); else throw error; }
@@ -102,7 +104,7 @@ export function mountSharing({ api, getSession, getTier, getFriends, getRecipien
   const mode = el('select'); mode.append(option('secret','Ảnh bí mật'),option('coop','Khung bạn thân'));
   const sendStatus = statusNode(), choose = button('Chọn người nhận', () => chooseFriends());
   const send = button('Gửi vào bảng tin', () => act(send, sendStatus, async selected => {
-    if (getTier() === 'free') throw new Error('Tạo ảnh riêng cần Gold hoặc Diamond.');
+    if (!hasGold()) throw new Error('Tạo ảnh riêng cần hạng Gold.');
     if (mediaEnabled() === false) throw new Error('Máy chủ chưa bật mã hóa ảnh riêng.');
     const intent = mode.value, caption = getCaption(), token = requestId;
     await loadFriends();
@@ -146,15 +148,10 @@ export function mountSharing({ api, getSession, getTier, getFriends, getRecipien
   let dismissed = new Set();
   const joinActions = new Map();
   function syncTier() {
-    const tier = getTier(), paid = tier === 'gold' || tier === 'diamond';
-    pane.node.hidden = !paid;
-    archive.node.hidden = !paid;
-    const all = month.options[0];
-    all.disabled = all.hidden = tier !== 'diamond';
-    if (!month.value && all.hidden) month.value = String(new Date().getMonth() + 1);
-    archive.body.querySelector('.daily-note').textContent = tier === 'diamond'
-      ? 'Tối đa 1.000 ảnh hoặc 150 MB mỗi tháng hoặc năm, kèm captions.json.'
-      : 'Tối đa 300 ảnh mỗi tháng, kèm captions.json.';
+    const gold = hasGold();
+    pane.node.hidden = !gold;
+    archive.node.hidden = !gold;
+    if (!gold) exportController?.abort();
   }
   function upsert(moment) {
     if (!moment?.id) return;
@@ -190,7 +187,7 @@ export function mountSharing({ api, getSession, getTier, getFriends, getRecipien
         form.remove(); reactions.remove(); feedback.remove();
       });
     }
-    for (const emoji of (getTier() === 'free' ? ['❤️'] : ['❤️','🔥','😂','😍','👍','🥳'])) {
+    for (const emoji of (hasGold() ? ['❤️','🔥','😂','😍','👍','🥳'] : ['❤️'])) {
       const item = button(emoji,() => reveal({emoji})); item.setAttribute('aria-label','Thả '+emoji+' để mở ảnh'); reactions.append(item);
     }
     form.addEventListener('submit',event=>{event.preventDefault();void reveal({message:quick.value.trim()});});

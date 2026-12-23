@@ -8,7 +8,7 @@ import { AdminRequestError, adminRequest, requireAdminStore, resolveAdminUids } 
 import { createSupabaseAdminStore } from './admin-store.mjs';
 import { MAX_UPLOAD_IMAGE_BYTES, MAX_AVATAR_BYTES } from './locket.mjs';
 import { normalizeCaptionStyle } from './locket-caption.mjs';
-import { membershipFeatures, momentActivityView } from './membership.mjs';
+import { membershipFeatures, momentActivityView, shieldAllowance } from './membership.mjs';
 import { createMemoryScheduleStore, createScheduleRunner } from './scheduled-posts.mjs';
 import { createCreativeRoutes } from './creative-routes.mjs';
 import { createMemoryEngagementStore } from './engagement-store.mjs';
@@ -48,8 +48,6 @@ const STATIC = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/diamond.html', ['diamond.html', 'text/html; charset=utf-8']],
   ['/diamond-guide.css', ['diamond-guide.css', 'text/css; charset=utf-8']],
-  ['/admin/login', ['admin-login.html', 'text/html; charset=utf-8']],
-  ['/admin-login.html', ['admin-login.html', 'text/html; charset=utf-8']],
   ['/admin-login.js', ['admin-login.js', 'text/javascript; charset=utf-8']],
   ['/admin.js', ['admin.js', 'text/javascript; charset=utf-8']],
   ['/admin-catalog.js', ['admin-catalog.js', 'text/javascript; charset=utf-8']],
@@ -88,6 +86,7 @@ const STATIC = new Map([
   ['/utils/streakCalculator.js', ['utils/streakCalculator.js', 'text/javascript; charset=utf-8']],
   ['/icon.svg', ['icon.svg', 'image/svg+xml']],
   ['/favicon.ico', ['favicon.ico', 'image/x-icon']],
+  ['/brand-admin.webp', ['brand-admin.webp', 'image/webp']],
   ...['brand-logo', 'brand-logo-192', 'brand-logo-180', 'brand-logo-64', 'icon', 'icon-512', 'apple-touch-icon'].map(name => [`/${name}.png`, [`${name}.png`, 'image/png']]),
   ['/studio-scene.svg', ['studio-scene.svg', 'image/svg+xml']],
   ...['studio', 'social', 'settings', 'video-studio', 'account'].flatMap(name => [
@@ -443,7 +442,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
   hostedDeployment = Boolean(process.env.VERCEL), sessionStore, profileStore, adminStateStore,
   adminStore = process.env.SUPABASE_URL && (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY)
     ? createSupabaseAdminStore({ url: process.env.SUPABASE_URL, serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY }) : undefined,
-  adminUids = process.env.ADMIN_LOCKET_UIDS, grantGoldToAll = false, autoDiamondOnLogin = true,
+  adminUids = process.env.ADMIN_LOCKET_UIDS, grantGoldToAll = false, autoGoldOnLogin = true,
   engagementStore = hostedDeployment ? undefined : createMemoryEngagementStore({ now }),
   scheduleStore = hostedDeployment ? undefined : createMemoryScheduleStore({ now }),
   mediaStorage: providedMediaStorage, mediaEncryptionKey = process.env.SERVER_ENCRYPTION_KEY,
@@ -473,6 +472,21 @@ export function createApp({ adapter = new LocketVideoAdapter({
     try { member = await adminStore.getMember(authenticatedUid(record)); }
     catch (error) { if (error.code === 'ADMIN_SCHEMA_MISSING') return; throw error; }
     if (member?.isBlocked) fail(403, 'ACCOUNT_BLOCKED', 'Tài khoản đã bị khóa truy cập.');
+    return member;
+  }
+  async function ensureLifetimeGold(record, member) {
+    if (!autoGoldOnLogin || !record.auth || !adminStore || !member || member.isBlocked
+        || typeof adminStore.setTier !== 'function') return member;
+    const expiresAt = member.tierExpiresAt ?? member.goldExpiresAt ?? null;
+    const alreadyLifetimeGold = member.tier === 'gold' && member.isGold === true
+      && member.needsGoldMigration !== true && expiresAt === null;
+    if (!alreadyLifetimeGold) {
+      member = await adminStore.setTier(authenticatedUid(record), { tier: 'gold', durationType: 'forever',
+        actorUid: 'system_auto_gold', note: 'Tự động cấp Gold vĩnh viễn sau khi đăng nhập Locket thành công.' });
+    }
+    // Stored with this login only. A later admin adjustment takes effect for
+    // the remainder of the session, including across cold function instances.
+    record.auth.lifetimeGoldChecked = true;
     return member;
   }
   let adminServicePromise;
@@ -560,12 +574,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
   const effectiveMember = (member, authenticated = Boolean(member)) => grantGoldToAll && authenticated
     ? { ...temporaryGoldMember, isBlocked: member?.isBlocked === true } : member;
   const featuresFor = (member, authenticated = Boolean(member)) => membershipFeatures(effectiveMember(member, authenticated), now());
-  const tierFor = (member, authenticated = Boolean(member)) => {
-    const effective = effectiveMember(member, authenticated);
-    if (!membershipFeatures(effective, now()).momentViewers) return 'free';
-    return effective?.tier === 'diamond' ? 'diamond' : 'gold';
-  };
-  const verifiedTierFor = member => membershipFeatures(member, now()).momentViewers ? (member?.tier === 'diamond' ? 'diamond' : 'gold') : 'free';
+  const verifiedTierFor = member => membershipFeatures(member, now()).momentViewers ? 'gold' : 'free';
+  const tierFor = (member, authenticated = Boolean(member)) => verifiedTierFor(effectiveMember(member, authenticated));
   function view(record, member) {
     const signedIn = Boolean(record.auth);
     return { authenticated: signedIn, isAdmin: isAdmin(record), verifiedMembershipTier: verifiedTierFor(member), verifiedTierExpiresAt: member?.tierExpiresAt ?? member?.goldExpiresAt ?? null, membershipTier: tierFor(member, signedIn), features: featuresFor(member, signedIn),
@@ -735,6 +745,15 @@ export function createApp({ adapter = new LocketVideoAdapter({
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(body));
     };
+    const sendAdminLogin = async () => {
+      let html = await readFile(new URL('../public/admin-login.html', import.meta.url), 'utf8');
+      if (!allowedAdminUids.size) {
+        html = html.replace('id="admin-unconfigured" class="admin-error" hidden', 'id="admin-unconfigured" class="admin-error"')
+          .replace('<body class="admin-page admin-entry">', '<body class="admin-page admin-entry" data-admin-available="false">');
+      } else html = html.replace('<body class="admin-page admin-entry">', '<body class="admin-page admin-entry" data-admin-available="true">');
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'private, no-store' });
+      res.end(req.method === 'HEAD' ? undefined : html);
+    };
     const sendBytes = async (bytes, type) => {
       await finishSession();
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': String(bytes.length), 'Cache-Control': 'private, no-store' }); res.end(bytes);
@@ -743,9 +762,21 @@ export function createApp({ adapter = new LocketVideoAdapter({
       const port = server.address()?.port;
       const allowedHosts = hostedOrigin ? new Set([new URL(hostedOrigin).host]) : new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
       if (!allowedHosts.has(req.headers.host)) fail(403, 'HOST_REJECTED', 'Tên miền yêu cầu không hợp lệ.');
-      if (req.headers['sec-fetch-site'] === 'cross-site') fail(403, 'ORIGIN_REJECTED', 'Nguồn yêu cầu không hợp lệ.');
       const origin = hostedOrigin || `http://${req.headers.host}`;
       const url = new URL(req.url, origin);
+      const loginPage = ['/admin/login', '/api/admin/login-page'].includes(url.pathname);
+      const adminPage = loginPage || /^\/admin(?:\/|$)/.test(url.pathname)
+        || ['/admin.html', '/admin-login.html', '/api/admin/page'].includes(url.pathname);
+      if (req.headers['sec-fetch-site'] === 'cross-site') {
+        // An external link can only open the public login form. Do not open
+        // or replace the Strict session cookie until the same-site JS check.
+        if (adminPage && req.method === 'GET' && req.headers['sec-fetch-mode'] === 'navigate'
+            && req.headers['sec-fetch-dest'] === 'document') {
+          if (loginPage) return await sendAdminLogin();
+          res.writeHead(302, { Location: '/admin/login' }); res.end(); return;
+        }
+        fail(403, 'ORIGIN_REJECTED', 'Nguồn yêu cầu không hợp lệ.');
+      }
       if (url.pathname.startsWith('/api/cron/') || url.pathname === '/api/internal/scheduled-posts') {
         const authorization = req.headers.authorization;
         const expected = schedulerSecret?.trim() ? `Bearer ${schedulerSecret}` : '';
@@ -759,11 +790,15 @@ export function createApp({ adapter = new LocketVideoAdapter({
         return await send(200, { ...result, cleanup: cleaned });
       }
       if (req.method === 'POST' && ['/api/publish', '/api/publish-video', '/api/locket/post-moment', '/api/locket/post-video'].includes(url.pathname)) publishKind = ['/api/publish-video', '/api/locket/post-video'].includes(url.pathname) ? 'video' : 'image';
-      if ((/^\/admin(?:\/|$)/.test(url.pathname) || ['/admin.html', '/admin-login.html', '/api/admin/page'].includes(url.pathname))) {
+      if (adminPage) {
         if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
         activeSession = await getSession(req, res);
         if (!isAdmin(activeSession.record)) {
-          await finishSession(); res.writeHead(302, { Location: '/' }); res.end(); return;
+          if (loginPage) {
+            await finishSession();
+            return await sendAdminLogin();
+          }
+          await finishSession(); res.writeHead(302, { Location: '/admin/login' }); res.end(); return;
         }
         await authenticated(activeSession.record, async () => {});
         await memberAccess(activeSession.record);
@@ -783,7 +818,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         const boothRecord = activeSession.record;
         if (!boothRecord.auth) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập tài khoản Locket.');
         const member = await memberAccess(boothRecord);
-        if (!isAdmin(boothRecord) && !featuresFor(member, true).photoboothFrames) fail(403, 'GOLD_REQUIRED', 'Khung Photobooth dành cho gói Gold hoặc Diamond còn hiệu lực.');
+        if (!isAdmin(boothRecord) && !featuresFor(member, true).photoboothFrames) fail(403, 'GOLD_REQUIRED', 'Khung Photobooth dành cho gói Gold còn hiệu lực.');
         const library = boothLibrary || await loadPhotoboothLibrary();
         if (['/api/photobooth-library', '/photobooth-library.json'].includes(url.pathname)) {
           if (url.pathname === '/photobooth-library.json') return await send(200, library);
@@ -891,7 +926,17 @@ export function createApp({ adapter = new LocketVideoAdapter({
       if (!['GET', 'POST'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
       activeSession = await getSession(req, res);
       const record = activeSession.record;
-      const currentMember = record.auth && url.pathname !== '/api/logout' ? await memberAccess(record) : undefined;
+      let currentMember;
+      if (record.auth && url.pathname !== '/api/logout') {
+        try { currentMember = await memberAccess(record); }
+        catch (error) {
+          // A blocked browser session can still sign out and switch accounts.
+          if (req.method === 'GET' && url.pathname === '/api/session' && error.code === 'ACCOUNT_BLOCKED') {
+            return await send(403, { error: { code: error.code, message: error.message }, csrfToken: record.csrfToken });
+          }
+          throw error;
+        }
+      }
       const features = featuresFor(currentMember, Boolean(record.auth));
       if (req.method === 'GET' && ['/api/session', '/api/bootstrap'].includes(url.pathname)) {
         // Cached profiles in another browser session may predate a confirmed
@@ -899,8 +944,14 @@ export function createApp({ adapter = new LocketVideoAdapter({
         // and explicit avatar edits remain responsible for replacing metadata.
         if (record.auth && adminStore && !currentMember) {
           const profile = userView(record.auth.profile, record.auth);
-          try { await adminStore.upsertMember({ uid: authenticatedUid(record), displayName: profile.name, username: profile.username, avatar: profile.avatar }); }
+          try {
+            currentMember = await adminStore.upsertMember({ uid: authenticatedUid(record), displayName: profile.name, username: profile.username, avatar: profile.avatar });
+          }
           catch (error) { if (error.code !== 'ADMIN_SCHEMA_MISSING') throw error; }
+        }
+        if (record.auth && !record.auth.lifetimeGoldChecked && currentMember) {
+          if (currentMember.isBlocked) fail(403, 'ACCOUNT_BLOCKED', 'Tài khoản đã bị khóa truy cập.');
+          currentMember = await ensureLifetimeGold(record, currentMember);
         }
         if (url.pathname === '/api/bootstrap') {
           const bannerRequest = Promise.resolve().then(() => adminStore?.getBanner?.()).catch(() => null);
@@ -917,7 +968,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
           };
           const [feed, history, shield, banner] = await Promise.all([
             page('feed', 18).catch(() => null), page('history', 30).catch(() => null),
-            uid ? engagementStore.shield(uid, month, tier === 'diamond' ? 2 : tier === 'gold' ? 1 : 0).catch(() => null) : null,
+            uid ? engagementStore.shield(uid, month, shieldAllowance(tier)).catch(() => null) : null,
             bannerRequest,
           ]);
           const session = view(record, record.auth ? currentMember : undefined);
@@ -958,7 +1009,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         const visits = [...(profileVisits.get(uid) || [])].filter(([,at]) => now() - at < 86400000);
         const ids = visits.length ? await friends() : new Set();
         const recent = visits.filter(([id]) => ids.has(id)).reverse();
-        return await send(200, { count: recent.length, viewers: verifiedTierFor(currentMember) === 'diamond'
+        return await send(200, { count: recent.length, viewers: verifiedTierFor(currentMember) === 'gold'
           ? recent.map(([id,at]) => ({ id, viewedAt: new Date(at).toISOString() })) : [] });
       }
       if (!mediaStorage && url.pathname.startsWith('/api/community/')) fail(503, 'MEDIA_UNAVAILABLE', 'Máy chủ chưa cấu hình mã hóa ảnh bí mật và ảnh đôi.');
@@ -1015,7 +1066,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         }
         const body = await jsonBody(req, 1024);
         if (Object.keys(body).length !== 1 || typeof body.show_gold_badge !== 'boolean') fail(400, 'INVALID_INPUT', 'Chỉ được cập nhật tùy chọn hiển thị huy hiệu.');
-        if (body.show_gold_badge && adminStore && !(await adminStore.getMember(userId))?.isGold) fail(403, 'GOLD_REQUIRED', 'Bạn cần gói Gold hoặc Diamond còn hiệu lực để bật huy hiệu.');
+        if (body.show_gold_badge && adminStore && !(await adminStore.getMember(userId))?.isGold) fail(403, 'GOLD_REQUIRED', 'Bạn cần gói Gold còn hiệu lực để bật huy hiệu.');
         const profile = userView(record.auth.profile, record.auth);
         const saved = await profileStore.upsert({ user_id: userId, username: profile.username, display_name: profile.name, show_gold_badge: body.show_gold_badge });
         if (!adminStore) return await send(200, saved);
@@ -1061,11 +1112,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
           catch (error) { if (error.code !== 'ADMIN_SCHEMA_MISSING') throw error; }
           // Persist the automatic grant through the same audited tier path as
           // admin changes. Blocked accounts remain blocked and are not upgraded.
-          if (autoDiamondOnLogin && loginMember && !loginMember.isBlocked && typeof adminStore.setTier === 'function'
-              && !(loginMember.tier === 'diamond' && (loginMember.tierExpiresAt ?? loginMember.goldExpiresAt ?? null) === null)) {
-            loginMember = await adminStore.setTier(auth.localId, { tier: 'diamond', durationType: 'forever',
-              actorUid: 'system_auto_diamond', note: 'Tự động cấp Diamond vĩnh viễn sau khi đăng nhập Locket thành công.' });
-          }
+          if (loginMember?.isBlocked) fail(403, 'ACCOUNT_BLOCKED', 'Tài khoản đã bị khóa truy cập.');
+          loginMember = await ensureLifetimeGold(next, loginMember);
         }
         try { await (await getAdminService()).recordLogin(userView(auth.profile, auth)); }
         catch { /* Admin persistence must not prevent a valid Locket login. */ }
@@ -1159,7 +1207,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
       if (req.method === 'POST' && writes[url.pathname]) {
         const body = await jsonBody(req);
         if (url.pathname === '/api/reaction' && record.auth && verifiedTierFor(currentMember) === 'free' && !['❤️','❤'].includes(body.reaction)) {
-          fail(403, 'GOLD_REQUIRED', 'Tài khoản Free có thể thả tim. Các cảm xúc khác dành cho Gold và Diamond.');
+          fail(403, 'GOLD_REQUIRED', 'Tài khoản Free có thể thả tim. Các cảm xúc khác dành cho Gold.');
         }
         if (url.pathname === '/api/message') {
           if (!record.auth) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập Locket.');
@@ -1185,7 +1233,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         let captionStyle;
         try { captionStyle = normalizeCaptionStyle(body.captionStyle, body.caption); }
         catch { fail(400, 'INVALID_CAPTION_STYLE', 'Màu hoặc nội dung caption chưa hợp lệ.'); }
-        if (captionStyle && !features.fancyCaptions) fail(403, 'GOLD_REQUIRED', 'Caption đẹp dành cho gói Gold hoặc Diamond còn hiệu lực.');
+        if (captionStyle && !features.fancyCaptions) fail(403, 'GOLD_REQUIRED', 'Caption đẹp dành cho gói Gold còn hiệu lực.');
         if (!Array.isArray(body.recipients) || !body.recipients.length) {
           fail(400, 'INVALID_RECIPIENTS', 'Bạn hãy chọn ít nhất một người bạn nhận ảnh.');
         }

@@ -204,7 +204,7 @@ test('before sign-in plain text is available while all preset caption paths stay
   h.pill().fire('click');
   assert.equal(h.studio.getSettings().text, 'Caption thường của tôi', 'A forced click cannot apply a hidden Gold caption.');
   assert.equal(h.studio.getNativeCaption(), null);
-  assert.match(h.notices.at(-1), /Gold hoặc Diamond/);
+  assert.match(h.notices.at(-1), /dành cho Gold\./);
 });
 
 test('custom PTB frames require paid access and disappear from the photo on downgrade', t => {
@@ -262,12 +262,16 @@ test('signed-in Free can choose basic captions while premium groups remain locke
   assert.equal(h.mount.querySelector('.studio-frame-library').hidden, true);
 });
 
-test('Diamond finishes are available on both photo and booth compositions and removed on downgrade', t => {
+test('Gold finishes use their respective frame and caption permissions and are removed on downgrade', t => {
   const h = harness(t);
   const gold = { fancyCaptions:true, photoboothFrames:true, basicCaptions:true };
   const buttons = h.mount.querySelectorAll('.studio-choice');
   const press = value => buttons.find(button => button.dataset.value === value).fire('click');
-  h.studio.setFeatures({ ...gold, diamond:true });
+  const controls = value => buttons.find(button => button.dataset.value === value).parentElement.parentElement;
+  const frames = controls('holo'), captions = controls('neon');
+  h.studio.setFeatures(gold);
+  assert.equal(frames.hidden, false);
+  assert.equal(captions.hidden, false);
   h.studio.setSource({ width:1024, height:1024 });
   h.studio.setText('Hôm nay');
   assert.equal(h.mount.querySelector('.studio-frame-library').hidden, false);
@@ -278,7 +282,21 @@ test('Diamond finishes are available on both photo and booth compositions and re
     assert.equal(h.studio.getSettings().textFinish, text);
     assert.equal(h.studio.getNativeCaption(), null);
   }
-  h.studio.setFeatures(gold);
+  h.studio.setFeatures({ fancyCaptions: true });
+  assert.equal(frames.hidden, true);
+  assert.equal(captions.hidden, false);
+  press('holo');
+  assert.equal(h.studio.getSettings().frameFinish, 'none');
+  assert.equal(h.studio.getSettings().textFinish, 'gradient');
+  h.studio.setFeatures({ photoboothFrames: true });
+  assert.equal(frames.hidden, false);
+  assert.equal(captions.hidden, true);
+  press('glitter'); press('neon');
+  assert.equal(h.studio.getSettings().frameFinish, 'glitter');
+  assert.equal(h.studio.getSettings().textFinish, 'none');
+  h.studio.setFeatures({ basicCaptions: true, diamond: true });
+  assert.equal(frames.hidden, true);
+  assert.equal(captions.hidden, true);
   press('glitter'); press('neon');
   assert.equal(h.studio.getSettings().frameFinish, 'none');
   assert.equal(h.studio.getSettings().textFinish, 'none');

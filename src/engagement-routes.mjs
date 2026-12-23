@@ -1,4 +1,5 @@
 import { MAX_UPLOAD_IMAGE_BYTES, storageDownloadUrl } from './locket.mjs';
+import { isGoldTier, shieldAllowance } from './membership.mjs';
 
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -24,7 +25,7 @@ export function createEngagementRoutes({ store, now = Date.now, decodeImage } = 
     await authenticated(record, async () => {});
     const uid = record.auth.localId;
     const current = now(), today = day(current), yesterday = earlier(today, 1), month = today.slice(0, 7);
-    const allowance = tier === 'diamond' ? 2 : tier === 'gold' ? 1 : 0;
+    const allowance = shieldAllowance(tier);
     const method = expected => { if (req.method !== expected) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.'); };
     const body = async permitted => {
       const value = await jsonBody(req, 1_200_000);
@@ -83,7 +84,7 @@ export function createEngagementRoutes({ store, now = Date.now, decodeImage } = 
     }
     if (path === '/api/streak-shield/restore') {
       method('POST'); await body([]);
-      if (!allowance) fail(403, 'GOLD_REQUIRED', 'Khiên bảo vệ dành cho Gold hoặc Diamond còn hiệu lực.');
+      if (!allowance) fail(403, 'GOLD_REQUIRED', 'Khiên bảo vệ dành cho tài khoản Gold còn hiệu lực.');
       const saved = await store.shield(uid, month, allowance);
       if (saved.protectedDays.includes(yesterday)) { await send(200, { ...saved, protectedDay: yesterday }); return true; }
       if (!saved.remaining) fail(409, 'SHIELD_EMPTY', 'Bạn đã dùng hết khiên trong tháng này.');
@@ -121,7 +122,7 @@ export function createEngagementRoutes({ store, now = Date.now, decodeImage } = 
     }
     if (path === '/api/community/moments') {
       method('POST');
-      if (!allowance) fail(403, 'GOLD_REQUIRED', 'Tạo ảnh bí mật và khung bạn thân cần Gold hoặc Diamond.');
+      if (!isGoldTier(tier)) fail(403, 'GOLD_REQUIRED', 'Tạo ảnh bí mật và khung bạn thân cần Gold.');
       const value = await body(['mode', 'image', 'preview', 'caption', 'recipients', 'requestId']);
       if (!['secret', 'coop'].includes(value.mode) || typeof value.caption !== 'string' || [...value.caption].length > 200
         || typeof value.requestId !== 'string' || !UUID.test(value.requestId) || !Array.isArray(value.recipients) || !value.recipients.length || value.recipients.length > 1000
@@ -156,7 +157,7 @@ export function createEngagementRoutes({ store, now = Date.now, decodeImage } = 
           || (!EMOJIS.has(value.emoji) && !(typeof value.message === 'string' && value.message.trim() && [...value.message].length <= 200))) {
           fail(400, 'INVALID_INPUT', 'Chọn một cảm xúc hoặc gửi lời nhắn từ 1 đến 200 ký tự.');
         }
-        if (value.emoji && !allowance && !['❤️','❤'].includes(value.emoji)) fail(403, 'GOLD_REQUIRED', 'Chọn tim hoặc nhập lời nhắn để mở ảnh.');
+        if (value.emoji && !isGoldTier(tier) && !['❤️','❤'].includes(value.emoji)) fail(403, 'GOLD_REQUIRED', 'Chọn tim hoặc nhập lời nhắn để mở ảnh.');
         const interaction = value.emoji ? { emoji: value.emoji } : { message: value.message.trim() };
         const saved = await store.revealMoment(uid, momentId, interaction);
         if (saved.locked || saved.mode !== 'secret' || saved.userId !== moment.userId || saved.id !== moment.id) unavailable();

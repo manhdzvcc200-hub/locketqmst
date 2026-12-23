@@ -1,3 +1,4 @@
+import { sessionMembershipTier } from './membership.js';
 import { normalizeMomentActivity } from './account.js';
 export { normalizeMomentActivity };
 
@@ -106,11 +107,7 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
   const momentReactions = new Map();
   const thumbnails = new Map();
   let voiceSheet, rain;
-  const tier = () => {
-    const session = getSession();
-    if (session?.verifiedTierExpiresAt && !(Date.parse(session.verifiedTierExpiresAt) > Date.now())) return 'free';
-    return session?.verifiedMembershipTier || session?.membershipTier || document.body.dataset?.tier || 'free';
-  };
+  const tier = () => sessionMembershipTier(getSession());
   const deletedMomentIds = new Set(), momentMenuTargets = new Map();
   const momentActivities = new Map(), activityQueue = [], activityTargets = new Map(), reactionFlights = new Set();
   let activeActivityReads = 0;
@@ -756,7 +753,7 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
       const locked = !canViewMomentViewers() || data.viewersLocked === true;
       activityTitle.textContent = locked ? 'Lượt xem và cảm xúc' : `Người đã xem (${data.viewCount})`;
       const viewers = el('section', 'social-activity-section social-viewers-section'); viewers.append(el('h3', '', locked ? 'Danh sách người xem · Gold' : `${data.viewCount} người đã xem`));
-      if (locked) viewers.append(notice('Nâng cấp Gold để xem ai đã xem ảnh của bạn.', 'social-viewers-locked'));
+      if (locked) viewers.append(notice('Đăng nhập để xem ai đã xem ảnh của bạn.', 'social-viewers-locked'));
       for (const viewer of locked ? [] : data.viewers) {
         const person = viewerIdentity(viewer), row = el('div', 'social-viewer-row');
         const image = realViewerAvatar(person); if (image) row.append(image); else { const missing = el('span', 'social-viewer-avatar social-viewer-avatar-missing'); missing.setAttribute('aria-hidden', 'true'); missing.append(icon('person')); row.append(missing); }
@@ -827,7 +824,7 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
   function flyReaction(card, reaction) {
     const media = card?.querySelector('.moment-media-wrap');
     if (!media || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement?.dataset?.lumaMotion === 'reduce') return;
-    if (tier() === 'diamond') {
+    if (tier() === 'gold') {
       rain?.remove();
       const layer = el('div', 'social-emoji-rain'); rain = layer; layer.setAttribute('aria-hidden', 'true');
       for (let index = 0; index < 26; index++) {
@@ -849,7 +846,7 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
     if (current.pending) return;
     reaction = normalizeReactionEmoji(reaction);
     if (!reaction) return;
-    if (tier() === 'free' && reaction !== '❤️') return notify('Hạng Free có thể thả ❤️. Gold và Diamond mở tất cả cảm xúc.');
+    if (tier() === 'free' && reaction !== '❤️') return notify('Đăng nhập để dùng tất cả cảm xúc.');
     const previous = current.reaction, epoch = sessionEpoch, key = sessionKey();
     const update = () => current.listeners.forEach(render => render(current));
     current.reaction = reaction; current.pending = true; current.error = ''; update();
@@ -857,7 +854,8 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
       const result = await api('/api/reaction', { momentId: moment.id, reaction });
       if (epoch !== sessionEpoch || key !== sessionKey()) return;
       if (!result?.reacted || result.momentId !== moment.id) throw new Error('Chưa xác nhận được cảm xúc. Hãy kiểm tra Locket trước khi gửi lại.');
-      current.pending = false; update(); flyReaction(card, reaction);
+      current.pending = false; update();
+      try { flyReaction(card, reaction); } catch { /* Keep a confirmed reaction even if animation fails. */ }
     } catch (error) {
       if (epoch !== sessionEpoch || key !== sessionKey()) return;
       current.reaction = previous; current.pending = false; current.error = errorText(error); update();
@@ -891,7 +889,7 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
   customInput.addEventListener('input', () => { customInput.setAttribute('aria-invalid', 'false'); reactionStatus.textContent = ''; reactionStatus.classList.remove('error'); });
   function openReactions(moment, trigger, card) {
     if (!auth()) return openLogin();
-    if (tier() === 'free') return notify('Nâng cấp Gold hoặc Diamond để chọn thêm cảm xúc.');
+    if (tier() === 'free') return notify('Đăng nhập để chọn thêm cảm xúc.');
     if (reactionState(moment).pending) return;
     reactionTarget = { moment, trigger, card }; reactionStatus.textContent = ''; reactionStatus.classList.remove('error'); customInput.value = ''; customInput.setAttribute('aria-invalid', 'false');
     if (!reactionDialog.open) reactionDialog.showModal();

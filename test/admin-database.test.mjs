@@ -65,26 +65,49 @@ test('badge reads require requested unique IDs and effective entitlement', async
 });
 
 test('tier writes retain trusted actor/note and reject invalid calendar dates before contacting the database', async () => {
-  const row = { ...memberRow(), is_gold: true, tier: 'diamond', configured_tier: 'diamond', gold_expires_at: null };
+  const row = { ...memberRow(), is_gold: true, tier: 'gold', configured_tier: 'gold', gold_expires_at: null };
   const { store, calls } = fixture(row);
-  const result = await store.setTier('owner',{tier:'diamond',durationType:'forever',note:'  Gift from admin  ',actorUid:'verified-admin'});
-  assert.equal(result.tier,'diamond'); assert.equal(result.configuredTier,'diamond'); assert.equal(result.tierExpiresAt,null);
-  assert.deepEqual(JSON.parse(calls[0].body),{p_action:'set_tier',p_payload:{uid:'owner',tier:'diamond',durationType:'forever',customDate:null,note:'Gift from admin',actorUid:'verified-admin'}});
-  for (const patch of [{tier:'owner'},{durationType:'weekly'},{customDate:'2030-02-30',durationType:'custom'},
+  const result = await store.setTier('owner',{tier:'gold',durationType:'forever',note:'  Gift from admin  ',actorUid:'verified-admin'});
+  assert.equal(result.tier,'gold'); assert.equal(result.configuredTier,'gold'); assert.equal(result.tierExpiresAt,null);
+  assert.deepEqual(JSON.parse(calls[0].body),{p_action:'set_tier',p_payload:{uid:'owner',tier:'gold',durationType:'forever',customDate:null,note:'Gift from admin',actorUid:'verified-admin'}});
+  for (const patch of [{tier:'owner'},{tier:'diamond'},{durationType:'weekly'},{customDate:'2030-02-30',durationType:'custom'},
     {customDate:'2020-01-01',durationType:'custom'},{note:'bad\ncontrol'},{note:'a'.repeat(501)},{actorUid:'bad.uid'}]) {
     await assert.rejects(store.setTier('owner',{tier:'gold',durationType:'forever',note:'',actorUid:'verified-admin',...patch}),error=>error.code==='INVALID_INPUT');
   }
   assert.equal(calls.length,1);
 });
 
-test('Diamond metadata and gift payloads retain a single verified tier contract', async () => {
+test('legacy records and codes map to Gold without changing the stored code or allowing new Diamond grants', async () => {
   const row = { user_id: 'owner', show_gold_badge: true, is_gold: true, gold_expires_at: null, tier: 'diamond', tier_expires_at: null };
-  assert.deepEqual(await fixture([row]).store.listBadgeProfiles(['owner']), [row]);
+  assert.deepEqual(await fixture([row]).store.listBadgeProfiles(['owner']), [{ ...row, tier: 'gold' }]);
+  const legacy = { ...memberRow(), tier: 'diamond', is_gold: true, configured_tier: 'diamond' };
+  const member = await fixture(legacy).store.getMember('owner');
+  assert.equal(member.tier, 'gold');
+  assert.equal(member.needsGoldMigration, true);
+  assert.equal((await fixture(legacy).store.upsertMember({ uid: 'owner' })).needsGoldMigration, true);
   const code = { id: '11111111-1111-4111-8111-111111111111', code: 'QMST-DIAMOND-ABCDEF1234567890', tier: 'diamond', max_uses: 2, used_count: 0, plan: '1y', enabled: true, expires_at: null, created_at: '2026-12-11T00:00:00Z' };
-  const { store, calls } = fixture(code);
-  assert.equal((await store.createGiftCode({ code: code.code, tier: 'diamond', maxUses: 2, plan: '1y' })).tier, 'diamond');
-  assert.equal(JSON.parse(calls[0].body).p_payload.tier, 'diamond');
-  await assert.rejects(store.createGiftCode({ code: code.code, tier: 'gold', maxUses: 2, plan: '1y' }), error => error.code === 'INVALID_INPUT');
+  const [saved] = await fixture([code]).store.listGiftCodes();
+  assert.equal(saved.tier, 'gold');
+  assert.equal(saved.code, code.code);
+  const { store, calls } = fixture({ ...code, tier: 'gold', code: 'QMST-GOLD-ABCDEF1234567890' });
+  for (const tier of ['gold', 'diamond']) {
+    await assert.rejects(store.createGiftCode({ code: code.code, tier, maxUses: 2, plan: '1y' }), error => error.code === 'INVALID_INPUT');
+  }
+  assert.equal(calls.length, 0);
+  const created = await store.createGiftCode({ code: 'QMST-GOLD-ABCDEF1234567890', tier: 'gold', maxUses: 2, plan: '1y' });
+  assert.equal(created.tier, 'gold');
+  assert.equal(JSON.parse(calls[0].body).p_payload.tier, 'gold');
+});
+
+test('overview preserves all distinct accounts and combines only active premium categories', async () => {
+  const stats = { members: 12, goldMembers: 6, activeGiftCodes: 1, successfulUploads: 27 };
+  const banner = { enabled: false, message: '' };
+  assert.deepEqual(await fixture({ stats, banner }).store.overview(), { stats, banner });
+  const combined = await fixture({ stats: { ...stats, diamondMembers: 4 }, banner }).store.overview();
+  assert.deepEqual(combined.stats, { ...stats, goldMembers: 10 });
+  for (const diamondMembers of [-1, '4', 7]) {
+    await assert.rejects(fixture({ stats: { ...stats, diamondMembers }, banner }).store.overview(), { code: 'ADMIN_STORE_UNAVAILABLE' });
+  }
 });
 
 test('missing schema is classified separately without exposing database diagnostics', async () => {

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isGoldTier } from './membership.mjs';
 
 const UID = /^[A-Za-z0-9_-]{1,128}$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -70,10 +71,10 @@ export function createMemoryEngagementStore({ now = Date.now } = {}) {
       if (previous) return momentView(get(uid, previous.id), uid);
       staged(uid, data.imageRef);
       if (data.previewRef) staged(uid, data.previewRef);
-      const own = [...rows.values()].filter(row => row.userId === uid && active(row));
-      const today = Math.floor((now() + 7 * 3600000) / DAY);
-      if (data.tier === 'gold' && own.filter(row => Math.floor((Date.parse(row.createdAt) + 7 * 3600000) / DAY) === today).length >= 3) throw failure('ENGAGEMENT_LIMIT');
-      if (!data.tier && (own.length >= 20 || own.filter(row => Date.parse(row.createdAt) > now() - DAY).length >= 10)) throw failure('ENGAGEMENT_LIMIT');
+      if (!isGoldTier(data.tier)) {
+        const own = [...rows.values()].filter(row => row.userId === uid && active(row));
+        if (own.length >= 20 || own.filter(row => Date.parse(row.createdAt) > now() - DAY).length >= 10) throw failure('ENGAGEMENT_LIMIT');
+      }
       const row = { ...copy(data), id: randomUUID(), userId: uid, createdAt: new Date(now()).toISOString(),
         status: data.mode === 'coop' ? 'waiting' : 'published', partnerId: null, partnerName: '', joinRequestId: null, unlocks: {} };
       rows.set(row.id, row);
@@ -218,7 +219,12 @@ export function createSupabaseEngagementStore({ url, serviceRoleKey, fetchImpl =
     async cleanupFinalize(id, deletedPaths) {
       return (await call('luma_engagement_cleanup_finalize', { p_id: id, p_deleted_paths: deletedPaths })) === true;
     },
-    async createMoment(uid, data) { return cleanMoment(await rpc('create', uid, data)); },
+    async createMoment(uid, data) {
+      // Older luma_engagement functions only recognize this quota key for
+      // unlimited creation. The RPC never stores it as a membership tier.
+      const payload = isGoldTier(data.tier) ? { ...data, tier: 'diamond' } : data;
+      return cleanMoment(await rpc('create', uid, payload));
+    },
     async getMoment(uid, id) { return cleanMoment(await rpc('get', uid, { id })); },
     async feed(uid, { cursor = '', friendIds = [] } = {}) {
       const page = await rpc('feed', uid, { cursor, friendIds });

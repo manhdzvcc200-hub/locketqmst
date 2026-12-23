@@ -3,36 +3,43 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10100e">
-  <link rel="icon" href="/favicon.ico?v=2" type="image/x-icon" sizes="32x32">
-  <link rel="icon" href="/icon.png?v=2" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" sizes="180x180">
+  <meta name="theme-color" content="#09090b">
   <meta name="robots" content="noindex,nofollow">
   <title>Đăng nhập quản trị — LocketQMST</title>
+  <link rel="icon" href="/icon.png?v=2" type="image/png">
   <link rel="stylesheet" href="/admin.css">
   <link rel="stylesheet" href="/scrollbars.css">
   <script type="module" src="/admin-login.js"></script>
 </head>
-<body class="admin-page">
-  <a class="admin-skip" href="#admin-main">Đến nội dung quản trị</a>
+<body class="admin-page admin-entry">
   <header class="admin-topbar">
-    <a class="admin-brand" href="/" aria-label="Về LocketQMST"><span class="admin-mark"><img src="/brand-logo-192.png" alt=""></span><span>LocketQMST <small>QUẢN TRỊ</small></span></a>
-    <div class="admin-topbar-actions"><a class="admin-back-link" href="/">Mở ứng dụng <span aria-hidden="true">↗</span></a><button id="admin-logout" class="admin-logout" type="button" hidden>Đăng xuất</button></div>
+    <a class="admin-brand" href="/"><span class="admin-mark"><img src="/brand-logo-192.png" width="40" height="40" alt=""></span>LocketQMST</a>
+    <a class="admin-back-link" href="/">Về ứng dụng <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
   </header>
-  <main id="admin-main" class="admin-main" tabindex="-1">
-    <section id="admin-access" class="admin-access" aria-labelledby="access-heading">
-      <div class="admin-access-heading"><span class="admin-access-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></span><p class="admin-eyebrow">LOCKETQMST ADMIN</p><h1 id="access-heading">Không gian quản trị</h1><p id="admin-access-copy" class="admin-lead">Đang chuẩn bị bảng quản trị…</p></div>
-      <form id="admin-access-form" class="admin-access-card" hidden>
-        <label id="admin-password-label" for="admin-password">Mật khẩu quản trị</label>
-        <input id="admin-password" name="password" type="password" autocomplete="current-password" required aria-describedby="admin-password-help admin-access-error" placeholder="Nhập mật khẩu quản trị">
-        <p id="admin-password-help" class="admin-help">Dùng mật khẩu quản trị của LocketQMST.</p>
-        <p id="admin-access-error" class="admin-error" role="alert"></p>
-        <button id="admin-access-submit" class="admin-button primary" type="submit">Đăng nhập <span aria-hidden="true">→</span></button>
+  <main class="admin-access">
+    <section aria-labelledby="access-heading">
+      <div class="access-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2 3.5 5.5v6c0 5 4 8.5 8.5 10.5 4.5-2 8.5-5.5 8.5-10.5v-6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      </div>
+      <h1 id="access-heading">Đăng nhập quản trị</h1>
+      <p id="admin-access-copy" class="admin-lead">Dùng tài khoản Locket đã được cấp quyền quản trị để xem thống kê người dùng.</p>
+      <p id="admin-unconfigured" class="admin-error" hidden>Trang quản trị chưa được bật. Hãy kiểm tra danh sách quản trị viên trên máy chủ.</p>
+      <noscript>Hãy bật JavaScript để đăng nhập.</noscript>
+      <p id="admin-access-status" role="status" aria-live="polite"></p>
+      <form id="admin-access-form" method="post" hidden>
+        <label for="admin-identifier">Email hoặc số điện thoại</label>
+        <input id="admin-identifier" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="Tài khoản Locket" required>
+        <label for="admin-password">Mật khẩu Locket</label>
+        <div class="admin-password-wrap">
+          <input id="admin-password" type="password" autocomplete="current-password" maxlength="4096" placeholder="Nhập mật khẩu" required>
+          <button id="admin-reveal" type="button" aria-label="Hiện mật khẩu" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3 21 21"/></svg></button>
+        </div>
+        <button id="admin-access-submit" class="admin-button primary" type="submit">Đăng nhập <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
       </form>
-      <div id="admin-unavailable" class="admin-unavailable" role="status" hidden><strong id="admin-unavailable-title">Quản trị chưa sẵn sàng</strong><p id="admin-unavailable-copy">Đơn vị vận hành cần hoàn tất cấu hình trước khi đăng nhập.</p><button id="admin-access-retry" class="admin-button secondary" type="button">Kiểm tra lại</button></div>
-      <p class="admin-local-note">Tài khoản quản trị riêng với tài khoản Locket.</p>
+      <p id="admin-access-error" class="admin-error" role="alert"></p>
+      <button id="admin-switch-account" class="admin-button primary" type="button" hidden>Đăng xuất để đổi tài khoản</button>
+      <button id="admin-access-retry" class="admin-button secondary" type="button" hidden>Kiểm tra lại</button>
     </section>
-
   </main>
 </body>
 </html>

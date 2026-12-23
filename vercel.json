@@ -8,7 +8,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{src/admin.html,public/frame-library.json,public/photobooth-library.json,public/assets/{optimized,thumbnails}/{booth-*,vote-{419787d6,79a56233,87d0b87a,9fe00313,b4dcc32f,ee05ae07,f48910d1}.webp}}",
+      "includeFiles": "{src/admin.html,public/admin-login.html,public/frame-library.json,public/photobooth-library.json,public/assets/{optimized,thumbnails}/{booth-*,vote-{419787d6,79a56233,87d0b87a,9fe00313,b4dcc32f,ee05ae07,f48910d1}.webp}}",
       "maxDuration": 120
     }
   },
@@ -34,7 +34,7 @@
     },
     {
       "source": "/admin/login",
-      "destination": "/api/index?__luma_path=admin/page"
+      "destination": "/api/index?__luma_path=admin/login-page"
     },
     {
       "source": "/admin/:path*",

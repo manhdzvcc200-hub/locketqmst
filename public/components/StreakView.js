@@ -134,7 +134,7 @@ export function mountStreakView({ container = undefined, api = undefined, getSes
     count.prepend(icon('shield'));
     box.append(count, el('p', '', shield?.allowance
       ? `Cứu một ngày bỏ lỡ trên LocketQMST. Nhận lại ${shield.allowance} khiên vào ngày 1 mỗi tháng.`
-      : 'Mỗi tháng Gold có 1 khiên, Diamond có 2 khiên để bảo vệ chuỗi trên LocketQMST.'));
+      : 'Mỗi tháng bạn có 2 khiên Gold để bảo vệ chuỗi trên LocketQMST.'));
     const rescued = snapshot.protectedDays.includes(snapshot.yesterday);
     const posted = snapshot.days.some(day => day.date === snapshot.yesterday);
     const restore = button(shieldBusy ? 'Đang kiểm tra…' : rescued ? 'Đã bảo vệ hôm qua' : posted ? 'Đã đăng ảnh hôm qua' : 'Sử dụng khiên cứu chuỗi hôm qua', 'streak-button streak-button-primary streak-restore', restoreYesterday);
@@ -152,7 +152,7 @@ export function mountStreakView({ container = undefined, api = undefined, getSes
       rescueCountdownNode.setAttribute('aria-live', 'off');
       grace.append(rescueCountdownNode, document.createTextNode(` để nối lại ${snapshot.recoverableCount} ngày trên web bằng khiên.`)); actions.append(rescue, grace);
     }
-    if (!shield?.allowance) actions.append(button('Xem gói Gold và Diamond', 'streak-button streak-button-secondary', () => navigate?.('settings')));
+    if (!shield?.allowance) actions.append(button('Xem quyền lợi Gold', 'streak-button streak-button-secondary', () => navigate?.('settings')));
     hero.append(actions, el('p', 'streak-record', `Kỷ lục · ${snapshot.longestCount}${snapshot.isPartial && snapshot.longestCount ? '+' : ''} ngày trên web`));
     root.append(hero);
   }

@@ -22,12 +22,12 @@ const imageResponse = () => new Response(new Uint8Array([255, 216, 255, 217]), {
 test('memory export follows empty pages and deduplicates overlap, fetching only authorized same-origin images', async () => {
   const calls = [], downloads = []; let page = 0;
   const api = async url => { calls.push(url); return [ { moments: [], cursor: 'page-2', hasMore: true }, { moments: [moment('one')], cursor: 'page-3', hasMore: true }, { moments: [moment('one'), moment('two')], hasMore: false, complete: true } ][page++]; };
-  const result = await exportMemories({ api, year: 2026, month: 12, fetchImpl: async (url, options) => { downloads.push(url); assert.equal(options.credentials, 'same-origin'); assert.equal(options.redirect, 'error'); return imageResponse(); } });
+  const result = await exportMemories({ api, tier: 'gold', year: 2026, month: 12, fetchImpl: async (url, options) => { downloads.push(url); assert.equal(options.credentials, 'same-origin'); assert.equal(options.redirect, 'error'); return imageResponse(); } });
   assert.equal(result.count, 2); assert.equal(result.filename, 'LocketQMST_2026-12.zip'); assert.equal(result.blob.type, 'application/zip'); assert.equal(calls.length, 3); assert.match(calls[2], /cursor=page-3/); assert.equal(downloads.length, 2);
 });
 
 test('partial, looping or inaccessible history fails without delivering a misleading partial ZIP', async () => {
-  const base = { year: 2026, fetchImpl: async () => imageResponse() };
+  const base = { tier: 'gold', year: 2026, fetchImpl: async () => imageResponse() };
   await assert.rejects(exportMemories({ ...base, api: async () => ({ moments: [moment('one')], hasMore: false, complete: false }) }), /đầy đủ/);
   await assert.rejects(exportMemories({ ...base, api: async () => ({ moments: [moment('one')], hasMore: true, cursor: 'repeat' }) }), /lặp mốc/);
   await assert.rejects(exportMemories({ ...base, api: async () => ({ moments: [{ ...moment('one'), imageUrl: 'https://remote.test/photo.jpg' }], hasMore: false }) }), /Đường dẫn/);
@@ -36,7 +36,7 @@ test('partial, looping or inaccessible history fails without delivering a mislea
 
 test('export cancellation stops pagination before fetching private images', async () => {
   const controller = new AbortController(); controller.abort(); let called = false;
-  await assert.rejects(exportMemories({ year: 2026, api: async () => { called = true; }, signal: controller.signal }), { name: 'AbortError' }); assert.equal(called, false);
+  await assert.rejects(exportMemories({ tier: 'gold', year: 2026, api: async () => { called = true; }, signal: controller.signal }), { name: 'AbortError' }); assert.equal(called, false);
 });
 
 test('co-op canvas fetches the authorized same-origin source by moment id', async () => {
@@ -53,10 +53,22 @@ test('co-op canvas fetches the authorized same-origin source by moment id', asyn
 
 test('ZIP verifies tier, period and photo count before downloading any image', async () => {
   const options = { year: 2026, month: 12, fetchImpl: () => assert.fail('No image should be downloaded') };
-  await assert.rejects(exportMemories({ ...options, tier: 'free' }), /Gold/);
-  await assert.rejects(exportMemories({ ...options, tier: 'gold', month: undefined }), /theo tháng/);
-  for (const [tier, length, reason] of [['gold', 301, /300 ảnh/], ['diamond', 1001, /1.000 ảnh/]]) {
-    const api = async () => ({ moments: Array.from({ length }, (_, i) => moment('item' + i)) });
-    await assert.rejects(exportMemories({ ...options, tier, api }), reason);
+  for (const tier of ['free', 'unknown', undefined]) {
+    await assert.rejects(exportMemories({ ...options, tier }), /Gold/);
   }
+  await assert.rejects(exportMemories({ ...options, tier: 'gold', month: 13 }), /hợp lệ/);
+  const api = async () => ({ moments: Array.from({ length: 1001 }, (_, i) => moment('item' + i)) });
+  for (const tier of ['gold', 'diamond']) {
+    await assert.rejects(exportMemories({ ...options, tier, api }), /1.000 ảnh/);
+  }
+});
+
+test('Gold can export more than 300 photos across an entire year', async () => {
+  const api = async path => {
+    assert.equal(path, '/api/memories?year=2026');
+    return { moments: Array.from({ length: 301 }, (_, i) => moment('item' + i)), hasMore: false, complete: true };
+  };
+  const result = await exportMemories({ api, tier: 'gold', year: 2026, fetchImpl: async () => imageResponse() });
+  assert.equal(result.count, 301);
+  assert.equal(result.filename, 'LocketQMST_2026.zip');
 });

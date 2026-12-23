@@ -4,12 +4,16 @@ const uid = person => {
   const value = typeof person === 'string' ? person : person?.id || person?.uid || person?.userId;
   return typeof value === 'string' && UID.test(value) ? value : '';
 };
-const TIERS = new Set(['free', 'gold', 'diamond']);
+const badgeExpiry = row => row?.tier_expires_at ?? row?.gold_expires_at ?? null;
 function profileTier(row) {
-  const tier = row?.tier === undefined ? row?.is_gold === true ? 'gold' : 'free' : TIERS.has(row.tier) ? row.tier : 'free';
-  const expiresAt = row?.tier_expires_at == null ? null : Date.parse(row.tier_expires_at);
-  if (tier === 'free' || expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= Date.now())) return 'free';
-  return tier;
+  if (!row || (row.is_gold !== undefined && row.is_gold !== true) || row.is_blocked === true) return 'free';
+  const tier = row.tier === undefined && row.is_gold === true ? 'gold' : row.tier;
+  if (tier !== 'gold' && tier !== 'diamond') return 'free';
+  const expiry = badgeExpiry(row);
+  if (row.tier_expires_at != null && row.gold_expires_at != null &&
+      (typeof row.gold_expires_at !== 'string' || Date.parse(row.gold_expires_at) !== Date.parse(expiry))) return 'free';
+  if (expiry !== null && (typeof expiry !== 'string' || !(Date.parse(expiry) > Date.now()))) return 'free';
+  return 'gold';
 }
 const writeError = () => new Error('Chưa lưu được huy hiệu. Bạn hãy thử lại.');
 
@@ -41,19 +45,17 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
     const id = node.dataset.goldUserId, tier = valueFor(id) ? tierFor(id) : 'free';
     node.dataset.membershipTier = tier;
     node.classList.toggle('has-gold-badge', tier !== 'free');
-    node.classList.toggle('has-diamond-badge', tier === 'diamond');
+    node.classList.toggle('has-diamond-badge', false);
   }
-  function badgeSvg(doc, tier, size = 'sm') {
+  function badgeSvg(doc, size = 'sm') {
     const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', `gold-name-badge membership-badge membership-badge-${size} membership-${tier}`); svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `Huy hiệu Locket ${tier === 'diamond' ? 'Diamond' : 'Gold'}`); svg.setAttribute('focusable', 'false');
+    svg.setAttribute('class', `gold-name-badge membership-badge membership-badge-${size} membership-gold`); svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Huy hiệu Locket Gold'); svg.setAttribute('focusable', 'false');
     const seal = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-    seal.setAttribute('d', tier === 'diamond' ? 'm6 3-5 7 11 12L23 10l-5-7Z' : 'M12 1.4 14.3 3l2.8-.2 1.2 2.5 2.5 1.2-.2 2.8 1.6 2.7-1.6 2.3.2 2.8-2.5 1.2-1.2 2.5-2.8-.2-2.3 1.6-2.7-1.6-2.8.2-1.2-2.5-2.5-1.2.2-2.8L1.4 12 3 9.3l-.2-2.8 2.5-1.2 1.2-2.5 2.8.2Z');
+    seal.setAttribute('d', 'M12 1.4 14.3 3l2.8-.2 1.2 2.5 2.5 1.2-.2 2.8 1.6 2.7-1.6 2.3.2 2.8-2.5 1.2-1.2 2.5-2.8-.2-2.3 1.6-2.7-1.6-2.8.2-1.2-2.5-2.5-1.2.2-2.8L1.4 12 3 9.3l-.2-2.8 2.5-1.2 1.2-2.5 2.8.2Z');
     seal.setAttribute('fill', 'currentColor');
     const detail = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-    if (tier === 'diamond') {
-      detail.setAttribute('d', 'M1 10h22M6 3l6 19L18 3M6 3l6 7 6-7'); detail.setAttribute('fill', 'none'); detail.setAttribute('stroke', '#234668'); detail.setAttribute('stroke-width', '1.2'); detail.setAttribute('stroke-linejoin', 'round');
-    } else { detail.setAttribute('d', 'm5 8 4 3 3-5 3 5 4-3-2 9H7Z'); detail.setAttribute('fill', '#49340c'); }
+    detail.setAttribute('d', 'm5 8 4 3 3-5 3 5 4-3-2 9H7Z'); detail.setAttribute('fill', '#49340c');
     svg.append(seal, detail); return svg;
   }
   function updateName(node) {
@@ -64,7 +66,7 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
     badges.slice(1).forEach(badge => badge.remove());
     if (badges[0]?.dataset.membershipTier !== tier) {
       badges.forEach(badge => badge.remove());
-      const badge = badgeSvg(node.ownerDocument || globalThis.document, tier, node.dataset.membershipSize === 'md' ? 'md' : 'sm'); badge.dataset.membershipTier = tier; node.append(badge);
+      const badge = badgeSvg(node.ownerDocument || globalThis.document, node.dataset.membershipSize === 'md' ? 'md' : 'sm'); badge.dataset.membershipTier = tier; node.append(badge);
     }
   }
   function updateMemberLabel(node) {
@@ -73,8 +75,8 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
     const children = [...node.children]; children.forEach(child => child.remove());
     node.textContent = '';
     if (tier !== 'free') {
-      node.append(badgeSvg(node.ownerDocument || globalThis.document, tier, 'md'));
-      const copy = (node.ownerDocument || globalThis.document).createElement('span'); copy.textContent = `Locket ${tier === 'diamond' ? 'Diamond' : 'Gold'} Member`; node.append(copy);
+      node.append(badgeSvg(node.ownerDocument || globalThis.document, 'md'));
+      const copy = (node.ownerDocument || globalThis.document).createElement('span'); copy.textContent = 'Locket Gold Member'; node.append(copy);
     }
   }
   function createBadge(person, { size = 'md', label = false } = {}) {
@@ -93,8 +95,8 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
       ref.input.checked = Boolean(id && valueFor(id));
       const tier = tierFor(id), member = tier !== 'free';
       ref.section.dataset.membershipTier = tier;
-      ref.title.textContent = member ? `Huy hiệu Locket ${tier === 'diamond' ? 'Diamond' : 'Gold'}` : 'Huy hiệu thành viên';
-      ref.description.textContent = member ? `Hiển thị huy hiệu ${tier === 'diamond' ? 'Diamond xanh pha lê' : 'Gold vàng'} bên cạnh tên và ảnh đại diện.` : 'Kích hoạt Gold hoặc Diamond bằng mã quà tặng để mở huy hiệu.';
+      ref.title.textContent = member ? 'Huy hiệu Locket Gold' : 'Huy hiệu thành viên';
+      ref.description.textContent = member ? 'Hiển thị huy hiệu vàng bên cạnh tên và ảnh đại diện.' : 'Huy hiệu dành cho thành viên Gold.';
       ref.input.disabled = !id || loading || Boolean(saving) || !member;
       ref.section.setAttribute('aria-busy', String(loading || Boolean(saving)));
       ref.status.textContent = !id ? 'Đăng nhập để chọn huy hiệu.' : saving ? 'Đang lưu huy hiệu…'
@@ -144,8 +146,8 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
           if (!Array.isArray(rows)) throw new Error('Chưa tải được huy hiệu.');
           const returned = new Map();
           for (const row of rows) {
-            if (!row || !chunk.includes(row.user_id) || typeof row.show_gold_badge !== 'boolean') throw new Error('Chưa tải được huy hiệu.');
-            returned.set(row.user_id, { user_id: row.user_id, show_gold_badge: row.show_gold_badge, tier: profileTier(row), tier_expires_at: row.tier_expires_at ?? null });
+            if (!row || !chunk.includes(row.user_id) || returned.has(row.user_id) || typeof row.show_gold_badge !== 'boolean') throw new Error('Chưa tải được huy hiệu.');
+            returned.set(row.user_id, { user_id: row.user_id, show_gold_badge: row.show_gold_badge, tier: profileTier(row), tier_expires_at: badgeExpiry(row) });
           }
           for (const id of chunk) if ((versions.get(id) || 0) === snapshots.get(id)) {
             cache.set(id, { profile: returned.get(id) || { user_id: id, show_gold_badge: false, tier: 'free', tier_expires_at: null }, expiresAt: Date.now() + CACHE_TTL });
@@ -154,6 +156,7 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
           changed();
         }).catch(() => {
           if (!active(revision, key)) return;
+          for (const id of chunk) if ((versions.get(id) || 0) === snapshots.get(id)) cache.delete(id);
           const id = ownId();
           if (chunk.includes(id) && (versions.get(id) || 0) === snapshots.get(id) && !saving) ownStatus = { text: 'Chưa tải được huy hiệu. Bạn có thể thử lại khi mở lại hồ sơ.', error: true, source: 'load' };
         }).finally(() => {
@@ -175,7 +178,7 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
     const id = ownId();
     if (!id) return Promise.reject(new Error('Đăng nhập để chọn huy hiệu.'));
     if (saving) return saving.show === show ? saving.promise : Promise.reject(new Error('Huy hiệu đang được lưu. Bạn hãy đợi một chút.'));
-    if (show && cache.has(id) && tierFor(id) === 'free') return Promise.reject(new Error('Tài khoản cần Gold hoặc Diamond để bật huy hiệu.'));
+    if (show && cache.has(id) && tierFor(id) === 'free') return Promise.reject(new Error('Tài khoản cần Gold để bật huy hiệu.'));
     if (cache.has(id) && valueFor(id) === show) return Promise.resolve({ ...cache.get(id).profile, user_id: id, show_gold_badge: show });
     const revision = epoch, key = sessionKey;
     versions.set(id, (versions.get(id) || 0) + 1);
@@ -186,9 +189,9 @@ export function createGoldBadges({ api, getSession, notify = () => {}, onChange 
       .then(result => {
         if (!active(revision, key)) return result;
         if (!result || result.user_id !== id || result.show_gold_badge !== show || show && profileTier(result) === 'free') throw writeError();
-        cache.set(id, { profile: { user_id: id, show_gold_badge: show, tier: profileTier(result), tier_expires_at: result.tier_expires_at ?? null }, expiresAt: Date.now() + CACHE_TTL });
+        cache.set(id, { profile: { user_id: id, show_gold_badge: show, tier: profileTier(result), tier_expires_at: badgeExpiry(result) }, expiresAt: Date.now() + CACHE_TTL });
         ownStatus = { text: show ? 'Đã bật huy hiệu.' : 'Đã tắt huy hiệu.', error: false, source: 'write' };
-        changed(); notify(ownStatus.text); return result;
+        changed(); notify(ownStatus.text); return { ...result, tier: profileTier(result) };
       }).catch(error => {
         if (active(revision, key)) {
           ownStatus = { text: error?.message || writeError().message, error: true, source: 'write' };

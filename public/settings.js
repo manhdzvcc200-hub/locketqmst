@@ -18,17 +18,16 @@ function settingsIcon(name) {
 // settings reset consistent with the immersive camera surface.
 const DEFAULTS = Object.freeze({ version: 1, theme: 'dark', accent: 'gold', motion: 'system' });
 const THEMES = ['system', 'light', 'dark'];
-const ACCENTS = ['gold', 'diamond'];
-const LEGACY_ACCENTS = ['sage', 'rose'];
+const ACCENTS = ['gold', 'diamond', 'sage', 'rose'];
 const MOTIONS = ['system', 'reduce'];
 
 export function normalizePreferences(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== 1
-    || !THEMES.includes(value.theme) || ![...ACCENTS, ...LEGACY_ACCENTS].includes(value.accent)
+    || !THEMES.includes(value.theme) || !ACCENTS.includes(value.accent)
     || !MOTIONS.includes(value.motion ?? 'system')) {
     throw new Error('Tệp cài đặt chưa đúng định dạng LocketQMST.');
   }
-  return { version: 1, theme: 'dark', accent: LEGACY_ACCENTS.includes(value.accent) ? 'gold' : value.accent, motion: value.motion ?? 'system' };
+  return { version: 1, theme: 'dark', accent: 'gold', motion: value.motion ?? 'system' };
 }
 
 function persistLockedTheme() {

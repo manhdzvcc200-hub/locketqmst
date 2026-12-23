@@ -3,7 +3,8 @@ const CODE = /^[A-Z0-9][A-Z0-9-]{3,63}$/;
 const matchingCodeTier = (code, tier) => !/^QMST-(?:GOLD|DIAMOND)-/.test(code) || code.startsWith(`QMST-${tier.toUpperCase()}-`);
 const PLANS = new Set(['30d', '1y', 'lifetime']);
 const GIFT_PLANS = new Set(['3d', ...PLANS]);
-const TIERS = new Set(['free','gold','diamond']);
+const STORED_TIERS = new Set(['free', 'gold', 'diamond']);
+const publicTier = tier => tier === 'diamond' ? 'gold' : tier;
 const DURATIONS = new Set(['30days','1year','forever','custom']);
 const unavailable = () => Object.assign(new Error('Chưa đọc hoặc lưu được dữ liệu quản trị. Vui lòng thử lại sau.'), { status: 503, code: 'ADMIN_STORE_UNAVAILABLE' });
 const invalid = () => Object.assign(new Error('Dữ liệu gửi lên không hợp lệ.'), { status: 400, code: 'INVALID_INPUT' });
@@ -16,7 +17,7 @@ const errors = {
   GIFT_CODE_REDEEMED: [409, 'Bạn đã sử dụng mã kích hoạt này.'],
   GIFT_CODE_NOT_FOUND: [404, 'Không tìm thấy mã kích hoạt.'],
   GIFT_CODE_EXISTS: [409, 'Mã này đã tồn tại. Hãy chọn tên mã khác.'],
-  GIFT_TIER_CONFLICT: [409, 'Gói hiện tại cao hơn hạng của mã. Mã chưa được sử dụng.'],
+  GIFT_TIER_CONFLICT: [409, 'Hãy đăng nhập lại để cập nhật gói Gold. Mã chưa được sử dụng.'],
   GIFT_CODE_RATE_LIMIT: [429, 'Bạn đã thử quá nhiều mã. Hãy đợi 15 phút rồi thử lại.'],
 };
 const uid = value => typeof value === 'string' && UID.test(value);
@@ -28,9 +29,10 @@ function member(row) {
       !timestamp(row.created_at) || row.created_at === null || !count(row.successful_uploads)) throw unavailable();
   const tier = row.tier ?? (row.is_gold ? 'gold' : 'free');
   const configuredTier = row.configured_tier ?? tier;
-  if (!TIERS.has(tier) || !TIERS.has(configuredTier) || (tier !== 'free') !== row.is_gold) throw unavailable();
+  const tierExpiresAt = row.tier_expires_at ?? row.gold_expires_at;
+  if (!STORED_TIERS.has(tier) || !STORED_TIERS.has(configuredTier) || (tier !== 'free') !== row.is_gold || !timestamp(tierExpiresAt)) throw unavailable();
   return { uid: row.uid, displayName: row.display_name, username: row.username, avatar: row.avatar,
-    tier, configuredTier, tierExpiresAt: row.tier_expires_at ?? row.gold_expires_at,
+    tier: publicTier(tier), configuredTier: publicTier(configuredTier), tierExpiresAt,
     isGold: row.is_gold, goldExpiresAt: row.gold_expires_at, isBlocked: row.is_blocked,
     createdAt: row.created_at, successfulUploads: row.successful_uploads };
 }
@@ -40,7 +42,7 @@ function gift(row) {
       !GIFT_PLANS.has(row.plan) || typeof row.enabled !== 'boolean' || !timestamp(row.expires_at) || !timestamp(row.created_at) || row.created_at === null) throw unavailable();
   const tier = row.tier ?? (row.code.startsWith('QMST-DIAMOND-') ? 'diamond' : 'gold');
   if (!['gold', 'diamond'].includes(tier) || !matchingCodeTier(row.code, tier)) throw unavailable();
-  return { id: row.id, code: row.code, tier, maxUses: row.max_uses, usedCount: row.used_count, plan: row.plan,
+  return { id: row.id, code: row.code, tier: publicTier(tier), maxUses: row.max_uses, usedCount: row.used_count, plan: row.plan,
     enabled: row.enabled, expiresAt: row.expires_at, createdAt: row.created_at };
 }
 function banner(row) {
@@ -86,8 +88,12 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
     async upsertMember({ uid: userId, displayName = '', username = '', avatar = '' } = {}) {
       if (!uid(userId) || typeof displayName !== 'string' || displayName.length > 200 || typeof username !== 'string' || username.length > 200 ||
           typeof avatar !== 'string' || avatar.length > 2048) throw invalid();
-      const result = member(await rpc('upsert_member', { uid: userId, displayName, username, avatar }));
+      const row = await rpc('upsert_member', { uid: userId, displayName, username, avatar });
+      const result = member(row);
       if (result.uid !== userId) throw unavailable();
+      // Login and session restoration migrate legacy lifetime tiers. Current
+      // database functions still reject Gold codes for stored Diamond members.
+      if (row.tier === 'diamond') result.needsGoldMigration = true;
       return result;
     },
     async getMember(userId) {
@@ -96,6 +102,7 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
       if (row === null) return null;
       const result = member(row);
       if (result.uid !== userId) throw unavailable();
+      if (row.tier === 'diamond') result.needsGoldMigration = true;
       return result;
     },
     async listMembers({ query = '', page = 1, pageSize = 20 } = {}) {
@@ -114,7 +121,7 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
       return result;
     },
     async setTier(userId, { tier, durationType, customDate = null, note = '', actorUid } = {}) {
-      if (!uid(userId) || !uid(actorUid) || !TIERS.has(tier) || (tier !== 'free' && !DURATIONS.has(durationType)) ||
+      if (!uid(userId) || !uid(actorUid) || !['free', 'gold'].includes(tier) || (tier !== 'free' && !DURATIONS.has(durationType)) ||
           typeof note !== 'string' || note.length > 500 || /[\u0000-\u001f\u007f-\u009f]/u.test(note)) throw invalid();
       if (tier !== 'free' && durationType === 'custom') {
         if (typeof customDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(customDate)) throw invalid();
@@ -122,9 +129,10 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
         const endOfDay = Date.parse(`${customDate}T23:59:59.999+07:00`);
         if (!Number.isFinite(calendarDate.getTime()) || calendarDate.toISOString().slice(0,10) !== customDate || endOfDay <= Date.now()) throw invalid();
       }
-      const result = member(await rpc('set_tier',{ uid: userId, tier, durationType: tier === 'free' ? null : durationType,
-        customDate: tier !== 'free' && durationType === 'custom' ? customDate : null, note: note.trim(), actorUid }));
-      if (result.uid !== userId || result.configuredTier !== tier) throw unavailable();
+      const row = await rpc('set_tier',{ uid: userId, tier, durationType: tier === 'free' ? null : durationType,
+        customDate: tier !== 'free' && durationType === 'custom' ? customDate : null, note: note.trim(), actorUid });
+      const result = member(row);
+      if (result.uid !== userId || (row.configured_tier ?? row.tier ?? result.configuredTier) !== tier) throw unavailable();
       return result;
     },
     async setBlocked(userId, blocked) {
@@ -135,8 +143,11 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
     },
     async overview() {
       const result = await rpc('overview');
-      if (!result?.stats || !['members', 'goldMembers', 'diamondMembers', 'activeGiftCodes', 'successfulUploads'].every(key => count(result.stats[key]))) throw unavailable();
-      return { stats: Object.fromEntries(['members', 'goldMembers', 'diamondMembers', 'activeGiftCodes', 'successfulUploads'].map(key => [key, result.stats[key]])), banner: banner(result.banner) };
+      // The deployed RPC returns mutually exclusive active memberships by tier.
+      const { members, goldMembers, diamondMembers = 0, activeGiftCodes, successfulUploads } = result?.stats ?? {};
+      if (![members, goldMembers, diamondMembers, activeGiftCodes, successfulUploads].every(count)
+          || goldMembers + diamondMembers > members) throw unavailable();
+      return { stats: { members, goldMembers: goldMembers + diamondMembers, activeGiftCodes, successfulUploads }, banner: banner(result.banner) };
     },
     async listGiftCodes() {
       const rows = await rpc('gift_codes');
@@ -144,9 +155,10 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
       return rows.map(gift);
     },
     async createGiftCode({ code, tier = 'gold', maxUses, plan, expiresAt = null } = {}) {
-      if (typeof code !== 'string' || !CODE.test(code) || !['gold', 'diamond'].includes(tier) || !matchingCodeTier(code, tier) || !Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > 100000 || !GIFT_PLANS.has(plan) || !timestamp(expiresAt)) throw invalid();
-      const result = gift(await rpc('create_gift_code', { code, tier, maxUses, plan, expiresAt }));
-      if (result.code !== code || result.tier !== tier || result.maxUses !== maxUses || result.plan !== plan) throw unavailable();
+      if (typeof code !== 'string' || !CODE.test(code) || tier !== 'gold' || !matchingCodeTier(code, tier) || !Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > 100000 || !GIFT_PLANS.has(plan) || !timestamp(expiresAt)) throw invalid();
+      const row = await rpc('create_gift_code', { code, tier, maxUses, plan, expiresAt });
+      const result = gift(row);
+      if (result.code !== code || (row.tier ?? result.tier) !== tier || result.maxUses !== maxUses || result.plan !== plan) throw unavailable();
       return result;
     },
     async setGiftCodeEnabled(id, enabled) {
@@ -186,8 +198,8 @@ export function createSupabaseAdminStore({ url, serviceRoleKey, fetchImpl = fetc
         if (!row || !unique.includes(row.user_id) || typeof row.show_gold_badge !== 'boolean' || typeof row.is_gold !== 'boolean' || !timestamp(row.gold_expires_at) || (row.show_gold_badge && !row.is_gold)) throw unavailable();
         const tier = row.tier ?? (row.is_gold ? 'gold' : 'free');
         const expiry = row.tier_expires_at ?? row.gold_expires_at;
-        if (!TIERS.has(tier) || !timestamp(expiry) || (tier !== 'free') !== row.is_gold) throw unavailable();
-        return { user_id: row.user_id, show_gold_badge: row.show_gold_badge, is_gold: row.is_gold, gold_expires_at: expiry, tier, tier_expires_at: expiry };
+        if (!STORED_TIERS.has(tier) || !timestamp(expiry) || (tier !== 'free') !== row.is_gold) throw unavailable();
+        return { user_id: row.user_id, show_gold_badge: row.show_gold_badge, is_gold: row.is_gold, gold_expires_at: expiry, tier: publicTier(tier), tier_expires_at: expiry };
       });
       if (new Set(result.map(row => row.user_id)).size !== result.length) throw unavailable();
       return result;

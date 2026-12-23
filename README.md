@@ -2,7 +2,7 @@
 
 LocketQMST là ứng dụng web Node.js kết nối trực tiếp với tài khoản, API, Firestore và Firebase Storage của Locket. Giao diện dùng nền Obsidian và điểm nhấn vàng Gold. Năm tab chính trên điện thoại là **Trang chủ / Bạn bè / Camera / Thông báo / Cá nhân**. Các công cụ khác nằm trong menu mở rộng. Có thể chạy trên máy cá nhân hoặc dùng Vercel và Supabase.
 
-Quyền Free, Gold và Diamond của website độc lập với thuê bao Locket. Máy chủ kiểm tra hạng và thời hạn của tài khoản. Quản trị viên có thể cấp hạng hoặc phát mã quà tặng.
+**Gold vĩnh viễn** được cấp tự động cho mọi tài khoản Locket đăng nhập thành công và không bị khóa khi máy chủ đã kết nối với dữ liệu thành viên trên Supabase. Gold chỉ có hiệu lực trong LocketQMST. Thuê bao và quyền truy cập dữ liệu trong ứng dụng Locket gốc vẫn do Locket quyết định.
 
 ## Chạy
 
@@ -29,13 +29,21 @@ Repo `manhdzvcc200-hub/locketqmst` dùng `api/index.mjs` và `public/`. `vercel.
 | Biến | Cấu hình máy chủ |
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | URL dự án và khóa máy chủ. Với khóa `service_role` cũ, dùng `SUPABASE_SERVICE_ROLE_KEY` thay cho `SUPABASE_SECRET_KEY`. |
-| `ADMIN_LOCKET_UIDS` | Các UID Locket đã xác minh, phân tách bằng dấu phẩy. Để trống sẽ khóa toàn bộ quyền quản trị. Đăng nhập ở trang chính rồi mở `/admin`. |
+| `ADMIN_LOCKET_UIDS` | Danh sách UID Locket được cấp quyền quản trị, phân tách bằng dấu phẩy. Khi thiếu biến này hoặc để trống, không tài khoản nào có quyền quản trị. |
 | `CRON_SECRET` | Giá trị ngẫu nhiên riêng cho Vercel Cron. Thiếu biến này thì máy chủ từ chối cron và tắt xếp lịch trên Vercel. |
 | `SERVER_ENCRYPTION_KEY` | Khóa AES-256-GCM dài đúng 32 byte, biểu diễn bằng 64 chữ số hex hoặc Base64 chuẩn. Giữ khóa cũ để tiếp tục dọn ảnh cộng đồng đã mã hóa. |
 
 Có thể tạo từng giá trị mới cho hai biến cuối bằng cách chạy riêng `openssl rand -hex 32` hai lần trên máy tin cậy. Giữ chúng độc lập và chỉ lưu trong kho bí mật của máy chủ. Giữ nguyên `SERVER_ENCRYPTION_KEY` qua các lần deploy. Mất khóa sẽ khiến máy chủ không đọc hoặc dọn được các URL đã mã hóa.
 
 Phiên Locket dùng chung giữa các instance qua Supabase. Cookie HttpOnly chỉ chứa mã phiên. Phiên có hạn 30 ngày và được gia hạn khi dùng. Đăng xuất hoặc thu hồi phiên sẽ xóa bản ghi dùng chung. Mất kết nối Supabase trả 503. Giới hạn đăng nhập là 8 lần trong 15 phút trên mỗi mã băm IP.
+
+### Trang quản trị
+
+1. Cấu hình `ADMIN_LOCKET_UIDS` trên máy chủ bằng UID chính xác của từng tài khoản quản trị. Trên Vercel, triển khai lại sau khi thay đổi biến này.
+2. Mở [trang quản trị](https://locketqmst.vercel.app/admin) hoặc [`/admin` trên máy cá nhân](http://localhost:4173/admin). Khi chưa đăng nhập, bạn sẽ được chuyển đến `/admin/login`. Đăng nhập bằng tài khoản Locket có UID trong danh sách trên.
+3. Nếu đang dùng tài khoản khác, chọn **Đăng xuất để đổi tài khoản**. Trang quản trị dùng chung phiên với ứng dụng nên thao tác này cũng đăng xuất khỏi trang chính. Khi đã có quyền, bạn có thể vào thẳng **Quản trị** từ menu ứng dụng.
+
+Máy chủ kiểm tra UID đã xác thực cho cả trang quản trị và API quản trị. Hạng Gold không cấp quyền quản trị. Trong **Tổng quan**, **Tổng người dùng** đếm mỗi UID Locket đã ghi nhận một lần, kể cả tài khoản bị khóa. Đăng nhập nhiều lần hoặc dùng nhiều thiết bị không làm tăng số đếm. **Thành viên Gold** đếm các tài khoản có Gold còn hiệu lực, gồm cả các gói cũ đã được quy về Gold.
 
 ### Vercel Cron
 
@@ -46,21 +54,29 @@ Vercel tự gửi `Authorization: Bearer ${CRON_SECRET}` tới hai route `GET`. 
 | `/api/cron/scheduled-posts` | `0 2 * * *` lúc 02:00 UTC, 09:00 Việt Nam | Xử lý lịch đến hạn, xóa lịch lỗi hoặc quá hạn và thử lại thao tác xóa tệp tạm. |
 | `/api/cron/cleanup` | `0 3 * * *` lúc 03:00 UTC, 10:00 Việt Nam | Gọi RPC dọn phiên và lượt thử hết hạn, xử lý ảnh cộng đồng quá 30 ngày và tệp chưa gắn với bài. |
 
-## Tính năng mới ngày 13/12/2026
+## Gold trên LocketQMST
 
-- Trong Camera, mở **Thêm vào ảnh** để gắn giờ chụp, thời tiết hoặc nhạc vào lời nhắn của ảnh và video. **Giờ chụp** thêm giờ ngay. **Thời tiết** (Diamond) mở ô địa điểm, chỉ xin quyền vị trí khi bạn bấm **Lấy thời tiết tại đây** để tra cứu trên Open-Meteo. **Nhạc** cho phép chọn tâm trạng hoặc dán liên kết Spotify/YouTube. Với Diamond, nếu bỏ trống tâm trạng, máy chủ lấy tên bài qua oEmbed khi bấm gắn nhạc. Nhạc không tự phát.
-- **Khiên chuỗi** cấp 1 khiên cho Gold và 2 khiên cho Diamond mỗi tháng theo hạng đã xác minh. Bấm **Dùng khiên cho hôm qua**. Server xác minh lịch sử của chính chủ, nối một ngày bỏ lỡ trên website và không trừ hai lần khi bấm lại. Chuỗi Locket gốc không bị thay đổi. Lời nhắc trước hết ngày chỉ hiển thị khi trang đang mở.
-- Trong Camera, mở **Hẹn giờ đăng ảnh** để chọn người nhận và xếp tối đa 3 ảnh cho Gold hoặc 5 ảnh cho Diamond. Các ảnh cách nhau 5 hoặc 10 phút. Diamond có thể chọn giờ bắt đầu trong 7 ngày tới. Thời điểm gửi thực tế phụ thuộc vào tần suất chạy cron ở trên. Có thể đóng tab. Khi chạy local cần giữ máy chủ hoạt động. Đăng xuất hoặc thu hồi phiên sẽ ngăn lịch cũ gửi ảnh. Đăng nhập rồi xếp lại nếu cần. Trạng thái chưa chắc chắn không tự đăng lại để tránh trùng ảnh.
-- Admin → **Mã quà tặng** có mặc định Gold 3 ngày, mã tùy đặt như QMSTVIP/TET2027, giới hạn lượt dùng/thời hạn và link `/?gift=CODE`. Không tự tạo mã hoặc tự dùng mã khi mở link. Người nhận đăng nhập rồi bấm kích hoạt. Hết hạn sẽ mất quyền mới theo hồ sơ.
+Mở **Cài đặt → Quyền lợi Gold và mã quà tặng** để kiểm tra hạng và thời hạn. Với phiên đăng nhập có từ trước khi cập nhật, mở lại ứng dụng để máy chủ kiểm tra và cấp Gold vĩnh viễn cho tài khoản đủ điều kiện. Máy chủ lưu quyền theo UID. Chạy cục bộ mà chưa kết nối dữ liệu thành viên trên Supabase sẽ không tự cấp Gold.
+
+- **Camera** có đầy đủ khung Photobooth và caption đặc biệt. Trong **Thêm vào ảnh**, chọn **Giờ chụp**, **Thời tiết** hoặc **Nhạc**. Ứng dụng chỉ hỏi quyền vị trí khi bạn bấm **Lấy thời tiết tại đây** để tra cứu trên Open-Meteo. Dán liên kết Spotify hoặc YouTube và để trống tâm trạng để tự lấy tên bài hát. Nhạc không tự phát.
+- **Khoảnh khắc** có hiệu ứng mưa cảm xúc và danh sách người đã xem ảnh của bạn nếu Locket cung cấp dữ liệu. Hiệu ứng tuân theo cài đặt giảm chuyển động.
+- **Chuỗi** có 2 khiên mỗi tháng. Chọn **Dùng khiên cho hôm qua** để bảo vệ một ngày bỏ lỡ sau chuỗi đã có. Máy chủ kiểm tra lịch sử và chỉ trừ một khiên cho cùng một ngày. Khiên chỉ nối chuỗi trên LocketQMST. Lời nhắc mặc định xuất hiện trong 6 giờ cuối ngày khi trang đang mở và bạn có thể tắt lời nhắc.
+- **Camera → Hẹn giờ đăng ảnh** cho phép chọn người nhận, xếp 1–5 ảnh mỗi lượt, cách nhau 5 hoặc 10 phút và chọn giờ bắt đầu trong 7 ngày tới. Thời điểm gửi thực tế phụ thuộc vào tần suất chạy cron. Có thể đóng tab. Khi chạy cục bộ, hãy giữ máy chủ hoạt động. Đăng xuất hoặc thu hồi phiên sẽ ngăn lịch cũ gửi ảnh. Lịch chưa rõ kết quả sẽ không tự đăng lại.
+
+### Quản lý hạng và mã quà tặng
+
+Trong **Quản lý thành viên**, quản trị viên có thể thay đổi hạng hoặc thời hạn. Thay đổi được áp dụng cho phiên đã qua bước cấp Gold tự động. Lần đăng nhập tiếp theo sẽ cấp lại Gold vĩnh viễn nếu tài khoản không bị khóa. Để ngăn truy cập, dùng chức năng khóa tài khoản.
+
+Trong **Mã Giftcode**, quản trị viên có thể tạo mã Gold 3 ngày (mặc định), 30 ngày, 1 năm hoặc vĩnh viễn, đặt tên mã, số lượt dùng và hạn đổi. Người nhận mở liên kết `/?gift=CODE`, đăng nhập rồi bấm kích hoạt. Mã có thời hạn không rút ngắn gói Gold vĩnh viễn đang có.
 
 ### Lưu và xóa ảnh
 
 `prepareImageForUpload` nén ảnh thành JPEG vuông tối đa 1.080 px, bắt đầu ở chất lượng `0.82` rồi giảm chất lượng hoặc kích thước nếu cần để tệp nhỏ hơn 300.000 byte. Dữ liệu ảnh đi qua bộ nhớ máy chủ để tải lên Firebase Storage của Locket. **PostgreSQL chỉ lưu metadata ảnh**, kể cả với bản xem trước. Không ghi tệp hoặc chuỗi Base64 ảnh vào hai bảng dưới đây.
 
 - `public.luma_scheduled_posts` lưu `storage_path`, `download_url` và `image_md5` ngay khi xếp lịch. Cron xác minh lại phiên và người nhận rồi gọi `postMomentV2` bằng URL có sẵn. Khi hủy lịch đang chờ, máy chủ yêu cầu xóa tệp ngay. Nếu chưa xóa được thì hàng đợi giữ đường dẫn để thử lại. Tệp đã đăng hoặc chưa rõ kết quả đăng được giữ để tránh làm hỏng bài đã gửi.
-- **Ảnh bí mật và Khung bạn thân** dùng chung hạn mức tạo 3 lần/ngày cho Gold, tính theo giờ Việt Nam. Diamond không giới hạn số lần tạo. Free mở ảnh bằng tim hoặc lời nhắn. URL ảnh được mã hóa bằng AES-256-GCM với `SERVER_ENCRYPTION_KEY`. Khi thiếu khóa, tính năng ảnh riêng tạm dừng. Khung đôi nhận một lời mời mỗi lần. Từ chối sẽ ẩn lời mời trên thiết bị.
-- **ZIP kỷ niệm** đóng gói trên thiết bị từ ảnh chính chủ. Gold xuất theo tháng, tối đa 300 ảnh. Diamond xuất theo tháng hoặc năm, tối đa 1.000 ảnh. Giới hạn 150 MB ảnh mỗi lượt, kèm `captions.json`.
-- **Hồ sơ** cho phép ghim 2 ảnh với Gold và 4 ảnh với Diamond trên thiết bị. Lượt xem là số bạn khác nhau trong 24 giờ tính trên bộ nhớ tạm của từng máy chủ, tối đa 500 bạn. Diamond xem được danh sách. Khi đổi máy chủ hoặc khởi động lại, số liệu có thể thay đổi.
+- **Ảnh bí mật và Khung bạn thân** cho phép thành viên Gold tạo ảnh không giới hạn số lần trong ngày. Người nhận hạng Thường có thể mở ảnh bằng tim hoặc lời nhắn. Gold có thêm các biểu tượng cảm xúc. URL ảnh được mã hóa bằng AES-256-GCM với `SERVER_ENCRYPTION_KEY`. Khi thiếu khóa, tính năng ảnh riêng tạm dừng. Khung đôi nhận một lời mời mỗi lần. Từ chối sẽ ẩn lời mời trên thiết bị.
+- **ZIP kỷ niệm** đóng gói trên thiết bị từ ảnh chính chủ. Gold xuất theo tháng hoặc năm, tối đa 1.000 ảnh và 150 MB mỗi lượt, kèm `captions.json`.
+- **Hồ sơ** cho phép thành viên Gold ghim tối đa 4 ảnh trên thiết bị và xem danh sách bạn bè đã ghé hồ sơ trên LocketQMST trong 24 giờ qua. Mỗi máy chủ lưu tạm tối đa 500 người xem khác nhau. Khi đổi máy chủ hoặc khởi động lại, số liệu có thể thay đổi.
 - **Tin nhắn** hỗ trợ trả lời bằng văn bản có tham chiếu khoảnh khắc. Bản ghi âm có thể phát lại, tải về hoặc chia sẻ qua hệ điều hành. Trạng thái đang nhắn, online và gọi điện phụ thuộc vào thông tin bạn bè mà Locket cung cấp.
 - Bản cập nhật giữ nguyên dữ liệu cũ trong `public.community_moments`. Tác vụ dọn ảnh cộng đồng vẫn áp dụng thời hạn 30 ngày. Mỗi lượt cron xem xét tối đa 100 bản ghi cần dọn và cần phiên hợp lệ của từng người đã tải tệp lên Firebase. Nếu thiếu phiên hoặc xóa thất bại, ứng dụng giữ metadata để thử lại.
 
@@ -103,10 +119,10 @@ Trên màn hình nhỏ, năm tab chính luôn sẵn có và các công cụ ph�
 - Chưa xác nhận gửi ảnh/video, gửi tin, cảm xúc, lời mời hay thay đổi bạn bè trên tài khoản thật. Mỗi thao tác ghi cần người dùng tự chọn và bấm gửi.
 - Chưa gửi chat nhóm, đồng bộ chat realtime, gửi file/voice trong chat, thu hồi tin hoặc gửi/xóa reaction tin nhắn. Một số reaction đã có trong dữ liệu tin nhắn chỉ được hiển thị.
 - Chưa có giao diện hủy/từ chối lời mời. Adapter có remove/block/unblock nhưng chưa coi là luồng UI đã hoàn thiện.
-- Chưa đăng/bình luận/reaction Rollcall hoặc khôi phục chuỗi trong app Locket gốc. Khiên trong bản này chỉ nối ngày bỏ lỡ trên website như mô tả ở phần tính năng mới.
+- Chưa đăng/bình luận/reaction Rollcall hoặc khôi phục chuỗi trong app Locket gốc. Khiên trong bản này chỉ nối ngày bỏ lỡ trên website như mô tả ở phần Gold trên LocketQMST.
 - Xuất JSON chỉ bao gồm các khoảnh khắc đã tải vào trang.
 - Chưa có widget native iOS/Android, push notification hoặc đọc dữ liệu tài khoản khi offline.
-- Chưa có thanh toán hoặc phát nhạc trực tiếp. Có link Spotify/YouTube, mood, giờ, thời tiết và tên địa điểm trong caption như mô tả ở phần tính năng mới. Quyền website không cấp thuê bao Locket gốc.
+- Chưa có thanh toán hoặc phát nhạc trực tiếp. Có link Spotify/YouTube, mood, giờ, thời tiết và tên địa điểm trong caption như mô tả ở phần Gold trên LocketQMST. Quyền website không cấp thuê bao Locket gốc.
 
 Ở chế độ Ảnh, chạm nút chụp để chụp ngay, giữ từ 300 ms để quay và thả để dừng (tối đa 30 giây). Camera trước và Photobooth giữ cùng hướng giữa ảnh xem trước và ảnh đã chụp. Có thể chủ động lật ảnh trong Studio. Clip mở trong hộp xem lại để chọn đoạn, chuẩn bị, chọn người nhận và bấm gửi. Không có tab Video riêng. Photobooth vẫn chỉ chụp ảnh. Nút “Quay video” hỗ trợ thao tác bằng bàn phím. Video trước khi gửi chỉ nằm tạm trong RAM của trang, không tự lưu vào thư viện máy. Bấm “Lưu video gốc” để tải tệp. Rời camera hoặc đăng xuất sẽ xóa bản tạm. Khi gửi, backend chuyển dữ liệu trong bộ nhớ lên Firebase Storage của Locket (`locket-video`, thumbnail `locket-img`) rồi gọi `postMomentV2`. Không lưu media vào Supabase hoặc đĩa máy chủ website.
 

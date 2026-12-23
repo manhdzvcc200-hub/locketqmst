@@ -1,3 +1,4 @@
+import { sessionMembershipTier } from './membership.js';
 import { prepareAvatarImage } from './avatar-image.js';
 
 const text = value => typeof value === 'string' ? value : '';
@@ -163,12 +164,8 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
   let postObserver, visitsRequest, visitsDialog;
   let visits = null, visitsLoadedAt = 0, invitations = [], reactions = new Map();
   let pinOwner, pinned = [], filterMonth = '';
-  const tier = () => {
-    const session = getSession();
-    if (session?.verifiedTierExpiresAt && !(Date.parse(session.verifiedTierExpiresAt) > Date.now())) return 'free';
-    return session?.verifiedMembershipTier || session?.membershipTier || document.body.dataset?.tier || 'free';
-  };
-  const pinLimit = () => tier() === 'diamond' ? 4 : tier() === 'gold' ? 2 : 0;
+  const tier = () => sessionMembershipTier(getSession());
+  const pinLimit = () => tier() === 'gold' ? 4 : 0;
   let lastTier = tier();
   const state = {
     viewedProfile: null, inlineFriendProfile: false, profile: null, profileLoaded: false, profileLoadedAt: 0, profileBusy: false, profileError: '', capabilities: null,
@@ -328,7 +325,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
       try {
         const data = await api('/api/profile-views');
         if (!isCurrent(revision, key) || level !== tier() || !Number.isInteger(data?.count) || data.count < 0) return;
-        visits = { count: data.count, viewers: level === 'diamond' && Array.isArray(data.viewers) ? data.viewers.filter(user => text(user?.id)) : [] };
+        visits = { count: data.count, viewers: level === 'gold' && Array.isArray(data.viewers) ? data.viewers.filter(user => text(user?.id)) : [] };
         visitsLoadedAt = Date.now();
         if (ownProfile()) renderProfile();
         if (state.notificationsLoaded) renderNotifications();
@@ -351,16 +348,16 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
       sheet.append(notice('Chưa tải được lượt xem hồ sơ.'), retry);
     } else {
       sheet.append(notice(`${visits.count} bạn đã xem trong 24 giờ qua trên LocketQMST. Số liệu được lưu tạm trên máy chủ.`));
-      if (tier() === 'diamond') {
+      if (tier() === 'gold') {
         for (const visit of visits.viewers) {
           const person = activityPerson(visit), row = button('', 'account-visit-row');
           row.append(avatar(person), el('strong', '', person.name), el('small', '', dateLabel(visit.viewedAt, true)));
           row.addEventListener('click', () => { sheet.close(); openProfile(person); }); sheet.append(row);
         }
       } else {
-        const upgrade = button('Xem gói Diamond', 'account-button primary');
+        const upgrade = button('Kiểm tra tài khoản', 'account-button primary');
         upgrade.addEventListener('click', () => { sheet.close(); emitNavigate('settings'); });
-        sheet.append(notice('Danh sách chi tiết dành cho thành viên Diamond.'), upgrade);
+        sheet.append(notice('Chưa xác nhận được quyền xem danh sách. Hãy kiểm tra lại tài khoản.'), upgrade);
       }
     }
     sheet.addEventListener('close', () => { sheet.remove(); if (visitsDialog === sheet) visitsDialog = undefined; }, { once: true });
@@ -497,7 +494,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
         let visible = posts;
         if (state.profileTab === 'pinned') {
           visible = posts.filter(isPinned);
-          panel.append(notice(pinLimit() ? `Ghim tối đa ${pinLimit()} ảnh trên thiết bị này.` : 'Nâng cấp Gold hoặc Diamond để ghim khoảnh khắc.'));
+          panel.append(notice(pinLimit() ? `Ghim tối đa ${pinLimit()} ảnh trên thiết bị này.` : 'Đăng nhập để ghim khoảnh khắc.'));
           const missing = pinned.slice(0, pinLimit()).filter(id => !posts.some(post => post.id === id));
           if (missing.length) {
             const clear = button(`Bỏ ghim ${missing.length} ảnh chưa tải`);
@@ -665,7 +662,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
       target.replaceChildren();
       const selfId = normalizeAccountProfile(getSession()?.user).id;
       if (selfId && post.userId === selfId) target.append(result.viewersLocked
-        ? notice(`${result.viewCount} người đã xem · Nâng cấp Gold để xem ai đã xem ảnh.`)
+        ? notice(`${result.viewCount} người đã xem · Đăng nhập để xem ai đã xem ảnh.`)
         : viewerStrip(result, viewer, active));
       const summary = el('div', 'account-activity-summary');
       summary.append(el('strong', '', result.reactionCount === null ? 'Cảm xúc chưa đầy đủ' : `${result.reactionCount} cảm xúc`));
@@ -706,7 +703,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
     const { post, viewer, target } = openActivity;
     const list = viewer.querySelector('.account-viewers-dialog'); list?.close(); list?.remove();
     // Remove previously rendered identities before starting a fresh request.
-    target.replaceChildren(notice(allowed ? 'Đang tải hoạt động…' : 'Nâng cấp Gold để xem ai đã xem ảnh.'));
+    target.replaceChildren(notice(allowed ? 'Đang tải hoạt động…' : 'Đăng nhập để xem ai đã xem ảnh.'));
     void loadPostActivity(post, viewer, target);
   }
 
@@ -958,7 +955,7 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
       const actor = activityPerson({ id: invite.authorId });
       items.push({ type: 'invite', id: invite.id, actor, actorId: actor.id, createdAt: invite.createdAt, title: `${actor.name} mời bạn chụp chung Khung bạn thân`, description: invite.caption, imageUrl: imageUrl(invite.imageUrl) });
     }
-    if (tier() === 'diamond') for (const visit of visits?.viewers || []) {
+    if (tier() === 'gold') for (const visit of visits?.viewers || []) {
       const actor = activityPerson(visit);
       items.push({ type: 'visit', actor, actorId: actor.id, createdAt: visit.viewedAt, title: `${actor.name} đã xem hồ sơ của bạn` });
     }

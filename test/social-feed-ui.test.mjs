@@ -4,6 +4,7 @@ import { mountSocial, normalizeReactionEmoji } from '../public/social.js';
 
 class Element {
   constructor(tag) {
+    this.style = { setProperty(name, value) { this[name] = value; } };
     this.tagName = tag; this.children = []; this.className = ''; this.dataset = {}; this.attrs = {}; this.listeners = {};
     this.textContent = ''; this.value = ''; this.disabled = false; this.open = false;
     const change = (name, on) => { const names = new Set(this.className.split(' ').filter(Boolean)); on ? names.add(name) : names.delete(name); this.className = [...names].join(' '); };
@@ -257,25 +258,33 @@ test('custom emoji picker focuses a real text field and sends only validated emo
   input.value = '👩🏽‍🚀'; input.emit('input'); form.emit('submit'); form.emit('submit');
   assert.equal(dialog.open,false); assert.equal(h.calls.length,1);
   assert.deepEqual(h.calls[0],{path:'/api/reaction',payload:{momentId:'moment',reaction:'👩🏽‍🚀'}});
-  assert.equal(h.card.querySelectorAll('.social-reaction-flight').length,0,'pending writes cannot animate success');
+  assert.equal(h.body.querySelectorAll('.social-emoji-rain').length,0,'pending writes cannot animate success');
   finish({reacted:true,momentId:'moment',reaction:'👩🏽‍🚀'}); await tick();
-  assert.equal(h.card.querySelectorAll('.social-reaction-flight').length,1);
-  assert.equal(h.card.querySelector('.moment-media-wrap').querySelector('.social-reaction-flight').textContent,'👩🏽‍🚀');
+  assert.equal(h.body.querySelectorAll('.social-emoji-rain').length,1);
+  const rain = h.body.querySelector('.social-emoji-rain');
+  assert.equal(rain.children.length, 26);
+  assert.ok(rain.children.every(particle => particle.textContent === '👩🏽‍🚀'));
 });
 
 test('reaction animation requires confirmation, respects reduced motion and clears on reset', async () => {
   for (const result of [new Error('Denied'), {}, {reacted:true,momentId:'wrong-moment'}]) {
     const h = harness(async()=>{if(result instanceof Error) throw result; return result;});
     h.card.querySelector('.social-quick-reaction').click(); await tick();
-    assert.equal(h.card.querySelectorAll('.social-reaction-flight').length,0);
+    assert.equal(h.body.querySelectorAll('.social-emoji-rain').length,0);
   }
   const quiet=harness(async()=>({reacted:true,momentId:'moment'}),{reducedMotion:true});
   quiet.card.querySelector('.social-quick-reaction').click(); await tick();
-  assert.equal(quiet.card.querySelectorAll('.social-reaction-flight').length,0);
+  assert.equal(quiet.body.querySelectorAll('.social-emoji-rain').length,0);
   const visible=harness(async()=>({reacted:true,momentId:'moment'}));
   visible.card.querySelector('.social-quick-reaction').click(); await tick();
-  assert.equal(visible.card.querySelectorAll('.social-reaction-flight').length,1);
-  visible.app.reset(); assert.equal(visible.card.querySelectorAll('.social-reaction-flight').length,0);
+  assert.equal(visible.body.querySelectorAll('.social-emoji-rain').length,1);
+  visible.app.reset(); assert.equal(visible.body.querySelectorAll('.social-emoji-rain').length,0);
+  const free = harness(async()=>({reacted:true,momentId:'moment'}));
+  free.session.verifiedMembershipTier = 'free';
+  free.card.querySelector('.social-quick-reaction').click(); await tick();
+  assert.equal(free.card.querySelectorAll('.social-reaction-flight').length, 1);
+  assert.equal(free.body.querySelectorAll('.social-emoji-rain').length, 0);
+  free.app.reset(); assert.equal(free.card.querySelectorAll('.social-reaction-flight').length, 0);
 });
 
 test('viewer strips load only visible cards, share reads and show actual count with at most three real avatars', async () => {
@@ -372,7 +381,7 @@ test('Free and unverified memberships hide viewer identities while preserving co
     const dialog = h.body.querySelector('.social-activity-dialog');
     assert.equal(dialog.open, true);
     assert.ok(copy(strip).includes('8 người đã xem · Gold'));
-    assert.ok(copy(dialog).includes('Nâng cấp Gold'));
+    assert.ok(copy(dialog).includes('Đăng nhập để xem ai đã xem ảnh'));
     assert.ok(copy(dialog).includes('Người thả cảm xúc'));
     assert.ok(copy(dialog).includes('❤️'));
     assert.equal(dialog.querySelectorAll('.social-viewer-row').length, 0);
@@ -385,7 +394,7 @@ test('the activity response can revoke viewer access even before the session mem
   const h = harness(async () => ({ count: 1, viewersLocked: true, viewers: [{ userId: 'private', name: 'Tên riêng' }], reactions: [] }), { momentUserId: 'me' });
   h.card.querySelector('.social-viewer-strip').click(); await tick();
   const dialog = h.body.querySelector('.social-activity-dialog');
-  assert.ok(copy(dialog).includes('Nâng cấp Gold'));
+  assert.ok(copy(dialog).includes('Đăng nhập để xem ai đã xem ảnh'));
   assert.equal(dialog.querySelectorAll('.social-viewer-row').length, 0);
   assert.ok(copy(h.card.querySelector('.social-viewer-strip')).includes('Gold'));
 });
@@ -399,7 +408,7 @@ test('membership downgrade clears displayed and cached viewers and an upgrade re
   h.session.features.momentViewers = false; h.app.refreshMembership();
   assert.equal(dialog.querySelectorAll('.social-viewer-row').length, 0);
   assert.equal(h.card.querySelectorAll('.social-viewer-avatar').length, 0);
-  assert.ok(copy(dialog).includes('Nâng cấp Gold'));
+  assert.ok(copy(dialog).includes('Đăng nhập để xem ai đã xem ảnh'));
   const reads = h.calls.length;
   h.session.features.momentViewers = true; h.app.refreshMembership(); await tick();
   assert.equal(h.calls.length, reads + 1);

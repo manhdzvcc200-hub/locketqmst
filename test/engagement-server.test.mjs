@@ -25,7 +25,7 @@ async function fixture(t,{tier='gold',blocked=false}={}){
   let current='alice';
   const now=()=>Date.parse('2026-12-13T03:00:00Z');
   const member=()=>({uid:current,isGold:tier!=='free',tier,tierExpiresAt:null,isBlocked:blocked});
-  const app=createApp({publicOrigin:origin,adminDataDir:dataDir,now,mediaEncryptionKey:'a'.repeat(64),adapter:{
+  const app=createApp({publicOrigin:origin,adminDataDir:dataDir,now,autoGoldOnLogin:false,mediaEncryptionKey:'a'.repeat(64),adapter:{
     uploadImageAsset:async(auth,{bytes})=>{
       assert.equal(auth.localId,'alice');assert.ok(bytes instanceof Uint8Array);
       const storagePath='users/alice/moments/thumbnails/0123456789abcdef0123.jpg';
@@ -65,12 +65,14 @@ test('server integrates same-origin CSRF for community writes and protects priva
   assert.equal(revealed.status,200);assert.equal(revealed.data.moment.image,created.data.moment.image);assert.match(revealed.data.moment.image,/SYNTHETIC/);
 });
 
-test('verified Diamond gets two shields and confirmed gap is reflected in persisted website ledger',async t=>{
-  const h=await fixture(t,{tier:'diamond'}),alice=await h.login('alice');
+test('verified Gold gets two shields and confirmed gap is reflected in persisted website ledger',async t=>{
+  const h=await fixture(t),alice=await h.login('alice');
   const quota=await request(h.app,'/api/streak-shield',alice);
   assert.equal(quota.status,200);assert.equal(quota.data.allowance,2);
+  assert.deepEqual((await request(h.app,'/api/bootstrap',alice)).data.streak.shield,quota.data);
   const restored=await request(h.app,'/api/streak-shield/restore',{...alice,body:{}});
   assert.equal(restored.status,200);assert.equal(restored.data.remaining,1);assert.deepEqual(restored.data.protectedDays,['2026-12-12']);
   const again=await request(h.app,'/api/streak-shield/restore',{...alice,body:{}});
   assert.equal(again.status,200);assert.equal(again.data.used,1);
+  assert.equal((await request(h.app,'/api/bootstrap',alice)).data.streak.shield.remaining,1);
 });

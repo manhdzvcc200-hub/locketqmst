@@ -7,6 +7,8 @@ import { giftInviteUrl } from '../public/membership.js';
 const html = await readFile(new URL('../src/admin.html', import.meta.url), 'utf8');
 const css = await readFile(new URL('../public/admin.css', import.meta.url), 'utf8');
 const js = await readFile(new URL('../public/admin.js', import.meta.url), 'utf8');
+const loginHtml = await readFile(new URL('../public/admin-login.html', import.meta.url), 'utf8');
+const loginJs = await readFile(new URL('../public/admin-login.js', import.meta.url), 'utf8');
 const deployment = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
 const sw = await readFile(new URL('../public/sw.js', import.meta.url), 'utf8');
 
@@ -38,7 +40,9 @@ test('the authenticated admin document cannot be published as a public static HT
   assert.deepEqual(deployment.redirects.find(rule => rule.source === '/admin-login.html'), {
     source: '/admin-login.html', destination: '/admin', statusCode: 302,
   }, 'the legacy static login asset must redirect before Vercel filesystem handling');
-  for (const alias of ['/admin', '/admin/', '/admin.html', '/admin/login', '/admin/:path*']) {
+  const login = deployment.rewrites.find(rule => rule.source === '/admin/login');
+  assert.equal(login?.destination, '/api/index?__luma_path=admin/login-page');
+  for (const alias of ['/admin', '/admin/', '/admin.html', '/admin/:path*']) {
     const rewrite = deployment.rewrites.find(rule => rule.source === alias);
     assert.ok(rewrite, `missing server rewrite for ${alias}`);
     assert.equal(rewrite.destination, '/api/index?__luma_path=admin/page');
@@ -55,7 +59,7 @@ test('the service worker never intercepts or caches admin documents and API resp
   });
   const handler = listeners.get('fetch');
   assert.equal(typeof handler, 'function');
-  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/login', '/admin-login.html', '/api/admin/page', '/api/admin/users', '/api/gold', '/api/system-banner']) {
+  for (const path of ['/admin', '/admin/', '/admin.html', '/admin/login', '/admin-login.html', '/api/admin/page', '/api/admin/login-page', '/api/admin/users', '/api/gold', '/api/system-banner']) {
     let intercepted = false;
     handler({ request: { method: 'GET', url: origin + path }, respondWith() { intercepted = true; } });
     assert.equal(intercepted, false, `${path} must remain a fresh server request`);
@@ -97,9 +101,10 @@ test('service worker caches static assets first and keeps HTML network-first', a
 });
 
 test('admin browser assets contain no privileged server credentials or persistent authentication state', () => {
-  assert.doesNotMatch(html + js, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|sb_secret_[A-Za-z0-9_-]+|service_role|refreshToken|idToken/);
-  assert.doesNotMatch(html + js, /https:\/\/[^\s'"<>]+\.supabase\.co|Authorization\s*[:=]|Bearer\s+[A-Za-z0-9]/i);
-  assert.doesNotMatch(js, /document\.cookie|sessionStorage\s*\.\s*setItem/);
+  assert.doesNotMatch(html + js + loginHtml + loginJs, /SUPABASE_SERVICE_ROLE_KEY|SUPABASE_SECRET_KEY|sb_secret_[A-Za-z0-9_-]+|service_role|refreshToken|idToken/);
+  assert.doesNotMatch(html + js + loginHtml + loginJs, /https:\/\/[^\s'"<>]+\.supabase\.co|Authorization\s*[:=]|Bearer\s+[A-Za-z0-9]/i);
+  assert.doesNotMatch(loginJs, /localStorage|sessionStorage|\/api\/admin\/(?:setup|login)/);
+  assert.doesNotMatch(js + loginJs, /document\.cookie|sessionStorage\s*\.\s*setItem/);
   const storageWrites = [...js.matchAll(/localStorage\s*\.\s*setItem\s*\(\s*['"]([^'"]+)['"]/g)];
   assert.ok(storageWrites.length > 0, 'theme preference should persist without authentication data');
   for (const [, key] of storageWrites) assert.equal(key, 'luma.preferences.v1');
@@ -108,6 +113,60 @@ test('admin browser assets contain no privileged server credentials or persisten
   for (const tag of tags.filter(tag => tag.tag === 'script')) {
     assert.ok(tag.src?.startsWith('/'), 'admin scripts must be same-origin external assets');
     assert.equal(tag.type, 'module');
+  }
+});
+
+test('the admin login form has labelled inputs, no saved secrets and no dashboard markup', () => {
+  const loginTags = [...loginHtml.matchAll(/<[a-z][a-z0-9-]*\b[^>]*>/gi)].map(([tag]) => attributes(tag));
+  const loginIds = loginTags.filter(tag => tag.id).map(tag => tag.id);
+  assert.equal(new Set(loginIds).size, loginIds.length);
+  for (const [id, type, autocomplete] of [['admin-identifier', 'text', 'username'], ['admin-password', 'password', 'current-password']]) {
+    const input = loginTags.find(tag => tag.id === id);
+    assert.equal(input?.type, type);
+    assert.equal(input.autocomplete, autocomplete);
+    assert.ok(loginTags.some(tag => tag.for === id));
+    assert.equal(input.value, undefined);
+  }
+  assert.match(loginHtml, /<form[^>]*id="admin-access-form"[^>]*method="post"[^>]*hidden/);
+  assert.match(loginHtml, /<script type="module" src="\/admin-login\.js"/);
+  assert.doesNotMatch(loginHtml, /admin-dashboard|stat-members|admin-user-list/);
+});
+
+test('the admin login script checks the normal session and only redirects an authenticated admin', async () => {
+  for (const state of ['disabled', 'guest', 'member', 'owner']) {
+    const nodes = new Map(), requests = [], redirects = [];
+    const getElementById = id => {
+      if (!nodes.has(id)) nodes.set(id, { hidden: true, addEventListener() {} });
+      return nodes.get(id);
+    };
+    const context = {
+      document: { getElementById, body: { dataset: { adminAvailable: String(state !== 'disabled') } } },
+      location: { replace: path => redirects.push(path) },
+      fetch: async (path, options) => {
+        requests.push({ path, cache: options.cache, credentials: options.credentials });
+        return { ok: true, json: async () => ({
+          csrfToken: 'test', authenticated: state === 'member' || state === 'owner', isAdmin: state === 'owner',
+        }) };
+      },
+    };
+    await vm.runInNewContext('(async () => {' + loginJs + '\n})()', context);
+    assert.deepEqual(requests, state === 'disabled' ? [] : [{ path: '/api/session', cache: 'no-store', credentials: 'same-origin' }]);
+    assert.deepEqual(redirects, state === 'owner' ? ['/admin'] : []);
+    assert.equal(getElementById('admin-access-form').hidden, state !== 'guest');
+    assert.equal(getElementById('admin-switch-account').hidden, state !== 'member');
+  }
+});
+
+test('the dashboard returns to admin login on lost access and keeps other failures in place', async () => {
+  const api = js.slice(js.indexOf('async function api('), js.indexOf('function actionButton('));
+  for (const [status, code, redirect] of [[401, 'AUTH_REQUIRED', true], [403, 'ADMIN_REQUIRED', true], [503, 'ADMIN_STORE_UNAVAILABLE', false]]) {
+    const redirects = [];
+    const context = vm.createContext({
+      location: { replace: path => redirects.push(path) },
+      fetch: async () => ({ ok: false, status, json: async () => ({ error: { code, message: 'test error' } }) }),
+    });
+    await assert.rejects(vm.runInContext(api + '\napi("/api/admin/overview")', context), /test error/);
+    assert.deepEqual(redirects, redirect ? ['/admin/login'] : []);
   }
 });
 
@@ -172,14 +231,14 @@ test('both admin themes preserve readable text against their main and card surfa
 });
 
 const giftWorkflow = js.slice(js.indexOf('let giftCreating = false;'), js.indexOf("$('#admin-copy-new-code')"));
-function giftHarness(response = async () => ({code:{code:'QMST-DIAMOND-CONFIRMED'}})) {
+function giftHarness(response = async () => ({code:{code:'QMST-GOLD-CONFIRMED'}})) {
   const nodes = new Map();
   const makeNode = () => ({value:'',textContent:'',hidden:true,disabled:false,dataset:{},listeners:{},attributes:{},
     addEventListener(name,handler) {this.listeners[name] = handler;},setAttribute(name,value) {this.attributes[name] = value;},focus() {this.focused = true;}});
   const get = id => {if (!nodes.has(id)) nodes.set(id,makeNode());return nodes.get(id);};
   const form = get('admin-gift-form');
   form.elements = {tier:get('gift-tier'),maxUses:get('gift-uses'),plan:get('gift-plan'),expiresAt:get('gift-expiry'),customCode:get('gift-custom-code')};
-  form.elements.tier.value = 'diamond'; form.elements.maxUses.value = '3'; form.elements.plan.value = '1y';
+  form.elements.tier.value = 'gold'; form.elements.maxUses.value = '3'; form.elements.plan.value = '1y';
   const controls = [...Object.values(form.elements),get('admin-gift-submit')]; form.querySelectorAll = () => controls;
   const requests = [], reports = [];
   const context = vm.createContext({giftInviteUrl,location:{origin:'https://locketqmst.vercel.app'},$:selector=>get(selector.slice(1)),api:async(path,options)=>{requests.push({path,...options});return await response();},
@@ -188,26 +247,26 @@ function giftHarness(response = async () => ({code:{code:'QMST-DIAMOND-CONFIRMED
   return {get,form,requests,reports,submit:()=>form.listeners.submit({preventDefault(){},currentTarget:form})};
 }
 
-test('gift creation preserves selected Diamond tier, blocks duplicates and exposes only the confirmed code', async () => {
+test('gift creation sends the Gold tier, blocks duplicates and exposes only the confirmed code', async () => {
   let resolve;
   const h = giftHarness(()=>new Promise(yes=>{resolve = yes;}));
-  assert.match(h.get('gift-prefix-preview').textContent,/QMST-DIAMOND-/);
+  assert.match(h.get('gift-prefix-preview').textContent,/QMST-GOLD-/);
   const pending = h.submit(); await h.submit();
   assert.equal(h.requests.length,1);
   assert.equal(h.requests[0].path,'/api/admin/gift-codes');
-  assert.equal(h.requests[0].body.tier,'diamond');
+  assert.equal(h.requests[0].body.tier,'gold');
   assert.equal(h.requests[0].body.maxUses,3); assert.equal(h.requests[0].body.plan,'1y');
   assert.equal(h.get('admin-new-code').hidden,true);
   assert.equal(h.get('gift-tier').disabled,true);
-  resolve({code:{code:'QMST-DIAMOND-ABCDEF123456'}});await pending;
-  assert.equal(h.get('admin-new-code-text').textContent,'QMST-DIAMOND-ABCDEF123456');
+  resolve({code:{code:'QMST-GOLD-ABCDEF123456'}});await pending;
+  assert.equal(h.get('admin-new-code-text').textContent,'QMST-GOLD-ABCDEF123456');
   assert.equal(h.get('admin-new-code').hidden,false);
   assert.equal(h.get('gift-tier').disabled,false);
-  assert.match(h.reports[0][0],/Diamond/);
+  assert.match(h.reports[0][0],/Gold/);
 });
 
 test('gift creation validates before writing and refuses a server code for the wrong tier', async () => {
-  const h = giftHarness(async()=>({code:{code:'QMST-GOLD-WRONG-TIER'}}));
+  const h = giftHarness(async()=>({code:{code:'QMST-DIAMOND-WRONG-TIER'}}));
   h.form.elements.maxUses.value = '0'; await h.submit();
   assert.equal(h.requests.length,0); assert.equal(h.get('gift-uses').focused,true);
   h.form.elements.maxUses.value = '1'; await h.submit();
@@ -215,13 +274,34 @@ test('gift creation validates before writing and refuses a server code for the w
   assert.match(h.get('admin-gift-error').textContent,/đúng hạng/);assert.equal(h.reports.length,0);
 });
 
-test('admin membership and gift controls expose all requested tiers with a separate Diamond metric', () => {
-  for (const tier of ['free','gold','diamond']) assert.match(html,new RegExp(`name="tier"[^>]*value="${tier}"|value="${tier}"[^>]*name="tier"`));
-  for (const id of ['gift-tier','stat-diamondMembers','admin-tier-custom-date','admin-tier-note']) assert.ok(byId.has(id),`missing ${id}`);
-  assert.ok(tags.some(tag=>tag.tag === 'label' && tag.for === 'gift-tier'));
-  assert.match(js,/\['members','goldMembers','diamondMembers','activeGiftCodes','successfulUploads'\]/);
+test('Gold is the only premium option in the admin tier editor and gift form', () => {
+  assert.deepEqual(tags.filter(tag => tag.tag === 'input' && tag.name === 'tier').map(tag => tag.value), ['free', 'gold']);
+  for (const id of ['gift-tier', 'admin-tier-custom-date', 'admin-tier-note']) assert.ok(byId.has(id), 'missing ' + id);
+  assert.ok(tags.some(tag => tag.tag === 'label' && tag.for === 'gift-tier'));
+  assert.doesNotMatch(html, /diamond/i);
+  assert.doesNotMatch(js, /Diamond/);
+  assert.match(html, /<select id="gift-tier"[^>]*>\s*<option value="gold">[^<]*Gold<\/option>\s*<\/select>/);
 });
 
+test('overview shows the full member count separately from active Gold accounts', async () => {
+  const fields = new Map();
+  const query = selector => {
+    assert.ok(byId.has(selector.slice(1)), 'missing ' + selector);
+    if (!fields.has(selector)) fields.set(selector, {});
+    return fields.get(selector);
+  };
+  const overview = js.slice(js.indexOf('async function loadOverview('), js.indexOf('function renderSystemHealth('));
+  const stats = { members: 102, goldMembers: 93, activeGiftCodes: 5, successfulUploads: 872 };
+  const context = vm.createContext({
+    $: query, state: { overviewVersion: 0 }, number: String, renderSystemHealth() {},
+    api: async path => { assert.equal(path, '/api/admin/overview'); return { stats }; },
+  });
+  await vm.runInContext(overview + '\nloadOverview(false)', context);
+  for (const [key, value] of Object.entries(stats)) assert.equal(query('#stat-' + key).textContent, String(value));
+  assert.equal(tags.find(tag => tag.id?.startsWith('stat-')).id, 'stat-members');
+  assert.match(html, /Tổng người dùng[\s\S]*?id="stat-members"/);
+  assert.match(html, /Mỗi tài khoản tính một lần, kể cả tài khoản bị khóa/);
+});
 
 test('admin overview displays login health and clearly identifies unconfigured project traffic metrics', () => {
   for (const id of ['admin-login-health','admin-login-health-title','admin-login-health-detail','admin-login-health-badge']) assert.ok(byId.has(id),'missing ' + id);

@@ -632,7 +632,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
   const outputSize = Math.round(clamp(size, 512, 2048));
   const id = `luma-studio-${++nextStudioId}`;
   let settings = defaults();
-  let features = { basicCaptions: false, fancyCaptions: false, photoboothFrames: false, diamond: false };
+  let features = { basicCaptions: false, fancyCaptions: false, photoboothFrames: false };
   let frameAccessNote, frameLibrary, finishes, captionFinishControls, refreshGroups;
   let finishTimer, finishPhase = 0;
   const permittedCaption = caption => features.fancyCaptions || (features.basicCaptions && BASIC_GROUPS.has(caption?.group));
@@ -699,14 +699,15 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
   }
   function update(next, { emit = true, preset } = {}) {
     if (disposed) return;
-    if (!features.diamond && [next.frameFinish, next.textFinish].some(value => value && value !== 'none')) {
-      notify('Hiệu ứng này dành cho Diamond.'); return;
+    if ((!features.photoboothFrames && next.frameFinish && next.frameFinish !== 'none') ||
+        (!features.fancyCaptions && next.textFinish && next.textFinish !== 'none')) {
+      notify('Hiệu ứng này dành cho Gold.'); return;
     }
     const baseline = !features.fancyCaptions && !(preset && permittedCaption(preset)) ? plainCaption() : null;
     if (baseline && CAPTION_STYLE_KEYS.some(key => Object.hasOwn(next, key) && !Object.is(next[key], baseline[key]))) {
-      notify('Caption đẹp dành cho Gold hoặc Diamond. Bạn vẫn có thể viết caption thường.'); return;
+      notify('Caption đẹp dành cho Gold. Bạn vẫn có thể viết caption thường.'); return;
     }
-    if (!features.photoboothFrames && ['custom','asset'].includes(next.frame)) { notify('Khung PTB dành cho Gold hoặc Diamond.'); return; }
+    if (!features.photoboothFrames && ['custom','asset'].includes(next.frame)) { notify('Khung PTB dành cho Gold.'); return; }
     if (Object.hasOwn(next, 'frame') && next.frame !== 'asset') { selectedFrameLoad++; pendingFrameSelection = null; publicFrameMount?.setAttribute('aria-busy', 'false'); }
     if (!Object.hasOwn(next, 'creativeCaptionId') && ['text', 'textTemplate', 'textFont', 'textColor', 'textStyle', 'textBackground', 'textBackgroundStart', 'textBackgroundEnd'].some(key => Object.hasOwn(next, key))) {
       next = { ...next, creativeCaptionId: '' };
@@ -746,7 +747,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
   function animateFinish() {
     clearTimeout(finishTimer);
     finishPhase = 0;
-    if (!source || disposed || !features.diamond || (settings.frameFinish === 'none' && settings.textFinish === 'none')
+    if (!source || disposed || (settings.frameFinish === 'none' && settings.textFinish === 'none')
       || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       || document.documentElement?.dataset.lumaMotion === 'reduce') return;
     let step = 0;
@@ -917,13 +918,14 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
   }
   function setFeatures(value = {}) {
     const next = { basicCaptions: value?.basicCaptions === true, fancyCaptions: value?.fancyCaptions === true,
-      photoboothFrames: value?.photoboothFrames === true, diamond: value?.diamond === true };
+      photoboothFrames: value?.photoboothFrames === true };
     const changed = Object.keys(next).some(key => next[key] !== features[key]);
     if (!changed) return;
     features = next;
     if (!features.fancyCaptions) { captionTools?.close(); captionDragEnabled = false; canvas.classList.remove('studio-move-caption'); update(plainCaption()); }
     if (!features.photoboothFrames && (['custom','asset'].includes(settings.frame) || pendingFrameSelection)) clearFrame();
-    if (!features.diamond) update({ frameFinish:'none', textFinish:'none' });
+    if (!features.photoboothFrames) update({ frameFinish: 'none' });
+    if (!features.fancyCaptions) update({ textFinish: 'none' });
     refreshGroups?.();
     renderCreativeContent();
     syncControls();
@@ -971,7 +973,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
   }
   async function choosePublicFrame(frame) {
     if (disposed || !publicFrames.includes(frame)) return;
-    if (!features.photoboothFrames) { notify('Khung ảnh dành cho Gold hoặc Diamond.'); return; }
+    if (!features.photoboothFrames) { notify('Khung ảnh dành cho Gold.'); return; }
     const request = ++selectedFrameLoad;
     publicFrameMount?.setAttribute('aria-busy', 'true');
     const selection = (async () => {
@@ -1245,7 +1247,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
     frames.classList.add('studio-creative-panel', 'studio-frames-panel');
     const frameSection = node('section', 'studio-library-section studio-frame-library');
     frameLibrary = frameSection;
-    frameAccessNote = node('p', 'studio-gold-note', 'Mở bộ khung ảnh và Photobooth với Gold hoặc Diamond. Bạn vẫn có thể thêm nhãn dán.');
+    frameAccessNote = node('p', 'studio-gold-note', 'Mở bộ khung ảnh và Photobooth với Gold. Bạn vẫn có thể thêm nhãn dán.');
     frames.append(frameAccessNote);
     const frameHeading = node('div', 'studio-library-heading');
     frameHeading.append(node('div', '', 'Khung ảnh'), node('span', 'studio-frame-library-count', 'PNG'));
@@ -1284,7 +1286,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
     listen(textInput, 'input', () => update({ text: textInput.value }));
     const captionSection = node('section', 'studio-library-section studio-caption-library');
     captionLibrary = captionSection;
-    captionAccessNote = node('p', 'studio-gold-note', 'Mở toàn bộ nhóm caption và tùy chỉnh chữ với Gold hoặc Diamond.');
+    captionAccessNote = node('p', 'studio-gold-note', 'Mở toàn bộ nhóm caption và tùy chỉnh chữ với Gold.');
     captionAccessNote.setAttribute('role', 'status'); decorate.append(captionAccessNote);
     const captionHeading = node('div', 'studio-library-heading');
     captionHeading.append(node('div', '', 'Caption'), node('span', 'studio-caption-library-count', String(CAPTION_LIBRARY.length)));
@@ -1305,7 +1307,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
     }
     let toolPreset = null;
     function applyCaption(caption, text, overrides = {}) {
-      if (!permittedCaption(caption)) { notify('Caption đẹp dành cho Gold hoặc Diamond. Bạn vẫn có thể viết caption thường.'); return; }
+      if (!permittedCaption(caption)) { notify('Caption đẹp dành cho Gold. Bạn vẫn có thể viết caption thường.'); return; }
       update({ text, textTemplate: caption.id,
         textFont: 'sans', textColor: caption.textColor, textStyle: 'pill', textBackground: caption.backgroundStart,
         textBackgroundStart: caption.backgroundStart, textBackgroundEnd: caption.backgroundEnd,
@@ -1387,7 +1389,7 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
       chip.style.color = caption.textColor;
       button.append(chip);
       listen(button, 'click', () => {
-        if (!permittedCaption(caption)) { notify('Caption đẹp dành cho Gold hoặc Diamond. Bạn vẫn có thể viết caption thường.'); return; }
+        if (!permittedCaption(caption)) { notify('Caption đẹp dành cho Gold. Bạn vẫn có thể viết caption thường.'); return; }
         toolPreset = caption;
         if (captionTools.open(caption)) return;
         captionTools.close(); applyCaption(caption, label);
@@ -1431,12 +1433,12 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
     creativeFrameMount = node('div', 'studio-community-content studio-community-frame-content');
     creativeFrameMount.hidden = true; frames.append(creativeFrameMount);
     const stickers = refs.get('tab:stickers').panel;
-    finishes = node('section', 'studio-diamond-finishes');
-    finishes.append(node('h4','studio-subheading','Viền lấp lánh · Diamond'));
+    finishes = node('section', 'studio-gold-finishes');
+    finishes.append(node('h4','studio-subheading','Viền lấp lánh · Gold'));
     buttonGroup(finishes, 'frameFinish', [{id:'none',name:'Không viền'}, {id:'holo',name:'Holo'}, {id:'glitter',name:'Glitter'}], 'studio-finish-row');
     stickers.append(finishes);
-    captionFinishControls = node('section', 'studio-diamond-finishes');
-    captionFinishControls.append(node('h4','studio-subheading','Chữ động · Diamond'));
+    captionFinishControls = node('section', 'studio-gold-finishes');
+    captionFinishControls.append(node('h4','studio-subheading','Chữ động · Gold'));
     buttonGroup(captionFinishControls, 'textFinish', [{id:'none',name:'Tĩnh'}, {id:'gradient',name:'Gradient'}, {id:'neon',name:'Neon'}], 'studio-finish-row');
     captionFinishControls.append(node('p','studio-help','Hiệu ứng chạy khi xem trước. Ảnh gửi và tải về giữ màu chữ tĩnh.'));
     decorate.append(captionFinishControls);
@@ -1476,8 +1478,8 @@ export function createStudio({ canvas, mount, deferControls = false, onChange = 
     if (!root) return;
     frameLibrary.hidden = !features.photoboothFrames;
     frameAccessNote.hidden = features.photoboothFrames;
-    finishes.hidden = !features.diamond;
-    captionFinishControls.hidden = !features.diamond;
+    finishes.hidden = !features.photoboothFrames;
+    captionFinishControls.hidden = !features.fancyCaptions;
     captionLibrary.hidden = !features.fancyCaptions && !features.basicCaptions;
     captionAdvanced.hidden = !features.fancyCaptions;
     captionAccessNote.hidden = features.fancyCaptions;

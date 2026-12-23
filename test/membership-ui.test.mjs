@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { effectiveMembershipTier, mountMembership, mountSystemBanner } from '../public/membership.js';
+import { sessionMembershipTier, effectiveMembershipTier, mountMembership, mountSystemBanner } from '../public/membership.js';
 
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
 const tick = async () => { for (let index = 0; index < 12; index++) await Promise.resolve(); };
@@ -28,18 +28,27 @@ function harness(api, options = {}) {
   return { membership, container, session, calls, events };
 }
 
+test('session tier requires login, respects a verified downgrade, and maps legacy membership to Gold', () => {
+  const session = { authenticated: true, membershipTier: 'diamond' };
+  assert.equal(sessionMembershipTier(session), 'gold');
+  assert.equal(sessionMembershipTier({ ...session, authenticated: false }), 'free');
+  assert.equal(sessionMembershipTier({ ...session, verifiedMembershipTier: 'free' }), 'free');
+  assert.equal(sessionMembershipTier({ ...session, verifiedTierExpiresAt: 'invalid' }), 'free');
+  assert.equal(sessionMembershipTier({ ...session, verifiedTierExpiresAt: '2020-01-01T00:00:00Z' }), 'free');
+});
+
 test('membership status accepts only active server tiers and fails closed for expired or malformed expiry', () => {
-  assert.equal(effectiveMembershipTier({ tier: 'diamond', tierExpiresAt: null }), 'diamond');
+  assert.equal(effectiveMembershipTier({ tier: 'diamond', tierExpiresAt: null }), 'gold');
   assert.equal(effectiveMembershipTier({ tier: 'gold', tier_expires_at: '2020-01-01T00:00:00Z' }), 'free');
   assert.equal(effectiveMembershipTier({ tier: 'diamond', tierExpiresAt: 'invalid' }), 'free');
   assert.equal(effectiveMembershipTier({ tier: 'free', isGold: true }), 'free');
   assert.equal(effectiveMembershipTier({ isGold: true }), 'gold');
 });
 
-test('membership card links to the Diamond guide', async () => {
+test('membership card links to the Gold guide at its original URL', async () => {
   const h = harness(async () => ({ tier: 'free' }));
   const guide = walk(h.container).find(node => node.tagName === 'a' && node.className === 'membership-guide-link');
-  assert.ok(guide);
+  assert.ok(guide); assert.match(guide.textContent, /Gold/);
   assert.equal(guide.href, '/diamond.html');
   h.membership.destroy();
 });
@@ -123,14 +132,14 @@ test('system announcements have no background poll and refresh once after return
   } finally { control.destroy(); }
 });
 
-test('gift redemption uses the existing API once and confirms Diamond by server response', async () => {
+test('gift redemption uses the existing API once and shows Gold for a legacy code', async () => {
   const pending = deferred(); let redeemed = 0;
   const h = harness((path, body) => body ? pending.promise : { tier: 'free' }, { onRedeemed: () => { redeemed++; } }); await tick();
   const form = h.container.querySelector('form'), input = h.container.querySelector('input'); input.value = 'qmst-diamond-test';
   const first = form.emit('submit'), second = form.emit('submit'); await tick();
   assert.deepEqual(h.calls.filter(call => call.body), [{ path: '/api/gold/redeem', body: { code: 'QMST-DIAMOND-TEST' } }]);
   pending.resolve({ profile: { tier: 'diamond', tierExpiresAt: null } }); await Promise.all([first, second]);
-  assert.ok(copy(h.container).includes('Đã kích hoạt Diamond thành công!')); assert.equal(redeemed, 1); assert.equal(input.value, '');
+  assert.ok(copy(h.container).includes('Đã kích hoạt Gold thành công!')); assert.equal(redeemed, 1); assert.equal(input.value, '');
   assert.equal(h.events[0].type, 'luma:goldchanged'); h.membership.destroy();
 });
 
@@ -140,7 +149,7 @@ test('late redemption response cannot reveal previous session membership or run 
   h.container.querySelector('input').value = 'QMST-GOLD-TEST'; const write = h.container.querySelector('form').emit('submit'); await tick();
   h.session.authenticated = false; await h.membership.refresh();
   pending.resolve({ profile: { tier: 'diamond' } }); await write;
-  assert.equal(copy(h.container).includes('Locket Diamond'), false); assert.equal(redeemed, 0); assert.equal(h.events.length, 0); h.membership.destroy();
+  assert.equal(copy(h.container).includes('Locket Gold'), false); assert.equal(redeemed, 0); assert.equal(h.events.length, 0); h.membership.destroy();
 });
 
 test('compact profile membership links to settings and distinct instances have unique form labels', async () => {
