@@ -19,7 +19,7 @@ Máy chủ local dùng RAM cho phiên và hàng đợi lịch đăng. Khởi đ�
 
 ## Triển khai Vercel
 
-Repo `mxhdichvu24-ui/locketqmst` dùng `api/index.mjs` và `public/`. `vercel.json` đặt vùng chạy API tại Singapore (`sin1`), định tuyến cùng origin và chạy `npm run build`. Đích production là [locketqmst.vercel.app](https://locketqmst.vercel.app). Nếu đặt `PUBLIC_ORIGIN`, dùng chính xác origin HTTPS của ứng dụng.
+Repo `manhdzvcc200-hub/locketqmst` dùng `api/index.mjs` và `public/`. `vercel.json` đặt vùng chạy API tại Singapore (`sin1`), định tuyến cùng origin và chạy `npm run build`. Đích production là [locketqmst.vercel.app](https://locketqmst.vercel.app). Nếu đặt `PUBLIC_ORIGIN`, dùng chính xác origin HTTPS của ứng dụng.
 
 1. Áp dụng các tệp còn thiếu trong `supabase/migrations/` theo thứ tự tên trên dự án Supabase dành riêng cho LocketQMST. Sau nhóm `20261213_*.sql`, chạy `20261214_community_media.sql`, `20261214_expiry.sql`, `20261214_scheduled_media.sql`, `20261215_membership_limits.sql` và `20261215_scheduling_limits.sql`. **Nếu còn ảnh cũ**, chuyển ảnh cộng đồng sang Firebase và cho lịch cũ chạy hết hoặc để chủ tài khoản hủy lịch. Migration sẽ dừng nếu dữ liệu chưa được xử lý. Xem [hướng dẫn nâng cấp](supabase/SECURITY.md) trước khi chạy.
 2. Chạy `supabase/tests/security_assertions.sql` trên cơ sở dữ liệu đích. Trình duyệt không có quyền trực tiếp trên các bảng và RPC nội bộ. Các thao tác ghi của người dùng yêu cầu phiên và mã CSRF cùng origin.

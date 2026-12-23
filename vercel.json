@@ -8,7 +8,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{src/admin.html,public/frame-library.json,public/photobooth-library.json,public/assets/optimized/booth-*,public/assets/thumbnails/booth-*,public/assets/optimized/vote-419787d6.webp,public/assets/optimized/vote-79a56233.webp,public/assets/optimized/vote-87d0b87a.webp,public/assets/optimized/vote-9fe00313.webp,public/assets/optimized/vote-b4dcc32f.webp,public/assets/optimized/vote-ee05ae07.webp,public/assets/optimized/vote-f48910d1.webp,public/assets/thumbnails/vote-419787d6.webp,public/assets/thumbnails/vote-79a56233.webp,public/assets/thumbnails/vote-87d0b87a.webp,public/assets/thumbnails/vote-9fe00313.webp,public/assets/thumbnails/vote-b4dcc32f.webp,public/assets/thumbnails/vote-ee05ae07.webp,public/assets/thumbnails/vote-f48910d1.webp}",
+      "includeFiles": "{src/admin.html,public/frame-library.json,public/photobooth-library.json,public/assets/{optimized,thumbnails}/{booth-*,vote-{419787d6,79a56233,87d0b87a,9fe00313,b4dcc32f,ee05ae07,f48910d1}.webp}}",
       "maxDuration": 120
     }
   },

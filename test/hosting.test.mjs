@@ -143,6 +143,17 @@ test('admin HTML is server protected across direct paths, cold instances, expiry
   assert.equal((await request(cold(), '/api/admin/accounts', { headers: { cookie: `luma_session=${expiredId}` } })).status, 403);
 });
 
+test('Vercel function asset patterns fit the 256-character deployment limit', async () => {
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
+  for (const [path, settings] of Object.entries(config.functions)) {
+    for (const key of ['includeFiles', 'excludeFiles']) {
+      if (settings[key] === undefined) continue;
+      assert.equal(typeof settings[key], 'string');
+      assert.ok(settings[key].length <= 256, `${path}.${key} exceeds the Vercel limit`);
+    }
+  }
+});
+
 test('Vercel admin routes invoke the authenticated function and no dashboard is a public build artifact', async () => {
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.deepEqual(config.redirects.find(route => route.source === '/admin-login.html'), {
