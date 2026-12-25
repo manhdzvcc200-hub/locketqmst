@@ -100,7 +100,7 @@ test('a failed login keeps the current page open and does not navigate to Camera
 
 const libraries = ['/api/creative-content', '/api/frame-library', '/api/photobooth-library'];
 function cameraHarness(hash = '#feed', fetchLibrary = async path => ({ path })) {
-  const calls = [], shown = {};
+  const calls = [], shown = {}, notices = [];
   const owner = { authenticated: true, user: { id: 'owner' }, csrfToken: 'first', membershipTier: 'gold',
     features: { fancyCaptions: true, photoboothFrames: true } };
   const h = harness(path => {
@@ -109,37 +109,70 @@ function cameraHarness(hash = '#feed', fetchLibrary = async path => ({ path })) 
     return fetchLibrary(path, h.state.session.user.id);
   });
   const { context, state } = h;
-  state.friends = []; state.boothTheme = 'original';
+  state.friends = []; state.boothTheme = 'original'; state.mode = 'photo';
   Object.assign(context, {
-    location: { hash }, document: { body: { dataset: {} } }, window: {}, matchMedia: () => ({ matches: false }),
-    $$: () => [], resetRecordedVideo() {}, stopCamera() {}, video: {}, closeDecoration() {},
+    location: { hash }, document: { body: { dataset: {}, classList: { add() {} } } }, window: {}, matchMedia: () => ({ matches: false }),
+    $$: () => [], resetRecordedVideo() {}, stopCamera() {}, video: {}, syncDecorationPreview() {},
     sharing: null, badges: { load() {} }, renderBoothThemes() {}, selectedBoothAsset: null,
     currentMembershipTier: () => state.session.membershipTier || 'free',
-    studio: { setFeatures() {}, setCreativeContent(value) { shown.creative = value; }, setPublicFrames(value) { shown.frames = value; } },
-    boothPicker: { setAccess() {}, setFrames(value) { shown.booth = value; } },
+    studio: { openTab(tab) { context.presentDecorationTab(tab); }, setFeatures() {}, setCreativeContent(value) { shown.creative = value; }, setPublicFrames(value) { shown.frames = value; } },
+    boothPicker: { setAccess() {}, setFrames(value) { shown.booth = value; }, setLibraryNotice(message) { notices.push(message); } },
     creativeAccessKey: '', creativeAccessRevision: 0,
   });
   Object.assign(h.$('#more-navigation'), { classList: { toggle() {} }, removeAttribute() {} });
   const navigate = source.slice(source.indexOf('function navigate('), source.indexOf("window.addEventListener('luma:camera-recipient'"));
   const access = source.slice(source.indexOf('function syncCreativeAccess('), source.indexOf('function renderMembership('));
-  vm.runInContext(navigate + access, context);
+  const editor = source.slice(source.indexOf('function presentDecorationTab('), source.indexOf("$('#decoration-dialog').addEventListener('close'"));
+  vm.runInContext(navigate + access + editor, context);
   context.renderAccount = context.syncCreativeAccess;
-  return { ...h, calls, shown, navigate: page => context.navigate(page, false) };
+  return { ...h, calls, shown, notices, navigate: page => context.navigate(page, false),
+    open(tab, mode = 'photo') { state.mode = mode; context.openDecoration(tab); }, close: context.closeDecoration };
 }
 
-test('direct Camera startup and navigation from Feed load each eligible library only once', async () => {
+test('Camera loads only the catalog needed by an open editor tab, once per session', async () => {
   for (const hash of ['#feed', '#camera']) {
     const h = cameraHarness(hash);
     await h.app.init();
     assert.equal(h.state.loginSessionError, '');
-    assert.deepEqual(h.calls, hash === '#feed' ? [] : libraries);
+    assert.deepEqual(h.calls, []);
     h.navigate('camera');
+    for (const tab of ['color', 'crop', 'stickers']) h.open(tab);
+    assert.deepEqual(h.calls, []);
+    h.open('decorate');
+    assert.deepEqual(h.calls, [libraries[0]]);
+    h.open('frames');
+    assert.deepEqual(h.calls, libraries.slice(0, 2));
+    h.close();
+    h.open('frames', 'booth');
+    h.open('frames', 'booth');
     h.context.syncCreativeAccess();
     h.navigate('feed');
     h.navigate('camera');
     await Promise.resolve();
     assert.deepEqual(h.calls, libraries);
     assert.deepEqual([h.shown.creative.path, h.shown.frames.path, h.shown.booth.path], libraries);
+  }
+});
+
+test('opening Photobooth first never loads the regular frame or caption libraries', async () => {
+  const h = cameraHarness('#camera');
+  await h.app.init();
+  h.open('frames', 'booth');
+  assert.deepEqual(h.calls, [libraries[2]]);
+  assert.match(h.notices[0], /Đang tải/);
+  await Promise.resolve();
+  assert.equal(h.shown.booth.path, libraries[2]);
+});
+
+test('access arriving after the editor opens loads only its current tab, if still open', async () => {
+  for (const closed of [false, true]) {
+    const h = cameraHarness('#camera');
+    const initialized = h.app.init();
+    h.open('frames');
+    if (closed) h.close();
+    assert.deepEqual(h.calls, []);
+    await initialized;
+    assert.deepEqual(h.calls, closed ? [] : libraries.slice(0, 2));
   }
 });
 
@@ -157,6 +190,8 @@ test('camera libraries follow current permissions and discard old account respon
   const old = deferred();
   const h = cameraHarness('#camera', (path, id) => id === 'owner' ? old.promise : Promise.resolve({ path, id }));
   await h.app.init();
+  h.open('frames');
+  h.open('frames', 'booth');
   h.navigate('feed');
   h.state.session = { ...h.state.session, user: { id: 'other' }, csrfToken: 'next', membershipTier: 'free' };
   h.context.syncCreativeAccess();
@@ -164,6 +199,7 @@ test('camera libraries follow current permissions and discard old account respon
   await Promise.resolve();
   assert.ok(Object.values(h.shown).every(value => !value.id));
   h.navigate('camera');
+  h.open('decorate');
   assert.deepEqual(h.calls, libraries);
   h.state.session.membershipTier = 'diamond';
   h.state.session.features = { fancyCaptions: true };
@@ -171,20 +207,29 @@ test('camera libraries follow current permissions and discard old account respon
   assert.deepEqual(h.calls.slice(3), ['/api/creative-content']);
   h.state.session.features.photoboothFrames = true;
   h.context.syncCreativeAccess();
+  h.open('frames');
+  h.open('frames', 'booth');
   await Promise.resolve();
   assert.deepEqual(h.calls.slice(4), libraries);
   assert.ok(Object.values(h.shown).every(value => value.id === 'other'));
 });
 
-test('returning to Camera retries only the library that failed', async () => {
+test('reopening the affected tab retries a failed library without refetching the others', async () => {
   let failed = false;
   const h = cameraHarness('#camera', async path => {
     if (path === '/api/photobooth-library' && !failed) { failed = true; throw new Error('offline'); }
     return { path };
   });
   await h.app.init();
+  h.open('frames');
+  h.open('frames', 'booth');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.notices.at(-1), /Chưa tải/);
   h.navigate('feed');
   h.navigate('camera');
+  h.open('frames');
+  assert.deepEqual(h.calls, libraries);
+  h.open('frames', 'booth');
   await Promise.resolve();
   assert.deepEqual(h.calls, [...libraries, '/api/photobooth-library']);
   assert.equal(h.shown.booth.path, '/api/photobooth-library');

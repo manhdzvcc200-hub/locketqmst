@@ -592,7 +592,7 @@ async function retryLoginConnection() {
   state.loginRetryBusy = false; renderLoginAvailability();
 }
 // LOGIN_CONNECTION_END
-function syncCreativeAccess() {
+function syncCreativeAccess(tab = $('#decoration-dialog').open ? state.decorationTab : '') {
   const authenticated = state.session.authenticated === true;
   const tier = currentMembershipTier();
   const features = { fancyCaptions: tier !== 'free' && state.session.features?.fancyCaptions === true,
@@ -619,7 +619,9 @@ function syncCreativeAccess() {
     }
     renderBoothThemes();
   }
-  if (state.page !== 'camera' || !authenticated) return;
+  // Opening Camera alone needs no catalog. Re-check an open tab when the
+  // session or membership arrives after the user has already opened it.
+  if (state.page !== 'camera' || !authenticated || !tab) return;
   const revision = creativeAccessRevision;
   function loadLibrary(path, apply, onError) {
     if (state.cameraLibraries.has(path)) return;
@@ -632,13 +634,20 @@ function syncCreativeAccess() {
       onError?.();
     });
   }
-  if (features.fancyCaptions || features.photoboothFrames) {
+  const frames = tab === 'frames' && features.photoboothFrames;
+  const boothFrames = frames && state.mode === 'booth';
+  if ((tab === 'decorate' && features.fancyCaptions) || (frames && !boothFrames)) {
     loadLibrary('/api/creative-content', content => studio.setCreativeContent(content));
   }
-  if (features.photoboothFrames) {
+  if (frames && !boothFrames) {
     loadLibrary('/api/frame-library', content => studio.setPublicFrames(content), () => studio.setPublicFrames([], { error: true }));
-    loadLibrary('/api/photobooth-library', manifest => boothPicker?.setFrames(manifest),
-      () => notify('Chưa tải được khung PTB. Bạn có thể thử lại sau.', true));
+  }
+  if (boothFrames && !state.cameraLibraries.has('/api/photobooth-library')) {
+    boothPicker?.setLibraryNotice('Đang tải khung Photobooth…');
+    loadLibrary('/api/photobooth-library', manifest => boothPicker?.setFrames(manifest), () => {
+      boothPicker?.setLibraryNotice('Chưa tải được khung Photobooth. Mở lại mục này để thử lại.');
+      notify('Chưa tải được khung PTB. Bạn có thể thử lại sau.', true);
+    });
   }
 }
 function renderMembership() {
@@ -2112,6 +2121,8 @@ function syncDecorationPreview() {
   });
 }
 function presentDecorationTab(tab) {
+  state.decorationTab = tab;
+  syncCreativeAccess(tab);
   const boothFrames = tab === 'frames' && state.mode === 'booth';
   $('#booth-picker-panel').hidden = !boothFrames;
   $('#studio-editor').hidden = boothFrames;

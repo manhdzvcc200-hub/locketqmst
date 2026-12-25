@@ -31,22 +31,33 @@ export function createMembershipAccess({ api, getSession, onChange = () => {}, n
     if (!key || expiresAt === null) return;
     expiryTimer = schedule(() => {
       if (sessionKey() !== key) return void refresh();
-      if (expiresAt !== null && expiresAt <= now()) { expiresAt = null; apply(lockedFeatures(), 'free'); void refresh({ force: true }); }
+      if (expiresAt !== null && expiresAt <= now()) { expiresAt = null; apply(lockedFeatures(), 'free'); checkWhenVisible(); }
       else armExpiry();
     }, Math.min(2_147_483_647, Math.max(0, expiresAt - now())));
     expiryTimer?.unref?.();
+  }
+  // Expiration is enforced locally even when browser timers are throttled.
+  // Only the automatic server check waits for the tab to become visible.
+  function checkWhenVisible() {
+    if (globalThis.document?.visibilityState === 'hidden') {
+      loadedAt = null;
+      document.addEventListener('visibilitychange', checkWhenVisible);
+      return;
+    }
+    void refresh({ force: true });
   }
   function arm() {
     cancel(timer); timer = undefined;
     if (!key) return;
     timer = schedule(() => {
       if (sessionKey() !== key) return void refresh();
-      void refresh({ force: true });
+      checkWhenVisible();
     }, MEMBERSHIP_REFRESH_MS);
     timer?.unref?.();
     armExpiry();
   }
   async function refresh({ force = false } = {}) {
+    globalThis.document?.removeEventListener?.('visibilitychange', checkWhenVisible);
     const current = sessionKey();
     if (current !== key) {
       key = current; revision++; request = undefined; loadedAt = null; expiresAt = null;
@@ -54,7 +65,7 @@ export function createMembershipAccess({ api, getSession, onChange = () => {}, n
       cancel(timer); cancel(expiryTimer); timer = undefined; expiryTimer = undefined;
     }
     if (!key) { apply(lockedFeatures(), 'free'); return; }
-    if (expiresAt !== null && expiresAt <= now()) { expiresAt = null; apply(lockedFeatures(), 'free'); }
+    if (expiresAt !== null && expiresAt <= now()) { loadedAt = null; expiresAt = null; apply(lockedFeatures(), 'free'); }
     apply(verifiedFeatures);
     if (request) return request;
     if (!force && loadedAt !== null && now() - loadedAt < MEMBERSHIP_REFRESH_MS) return;

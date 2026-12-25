@@ -35,7 +35,7 @@ test('the authenticated admin document cannot be published as a public static HT
     const source = await readFile(file, 'utf8');
     assert.doesNotMatch(source, /id="admin-dashboard"|id="admin-gift-form"|id="admin-user-list"/, file.pathname);
   }
-  assert.equal(deployment.outputDirectory, 'public');
+  assert.equal(deployment.outputDirectory, 'dist');
   assert.match(deployment.functions['api/index.mjs'].includeFiles, /(?:^|[,{])src\/admin\.html(?:[,}]|$)/);
   assert.deepEqual(deployment.redirects.find(rule => rule.source === '/admin-login.html'), {
     source: '/admin-login.html', destination: '/admin', statusCode: 302,

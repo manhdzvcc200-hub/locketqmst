@@ -50,6 +50,7 @@ export function mountBoothLibrary({ mount, onSelect = async () => true, notify =
   root.append(searchField, countTabs, themeField, selection, status, grid, more); mount.append(root);
 
   let frames = [], cards = [], countButtons = [], activeCount = '4', selectedId = '', pendingId = '', visibleCount = PAGE_SIZE, revision = 0, disposed = false, allowed = false;
+  let libraryNotice = '';
   const loadingIds = new Set();
   function frameCount(frame) { return Number(frame.photoCount) || frame.windows?.length || 0; }
   function countGroup(frame) { const count = frameCount(frame); return count > 4 ? 'other' : String(count); }
@@ -133,7 +134,7 @@ export function mountBoothLibrary({ mount, onSelect = async () => true, notify =
     }
     const total = frames.filter(frame => countGroup(frame) === activeCount).length;
     const shown = Math.min(visibleCount, matches.length);
-    status.textContent = !frames.length ? 'Chưa có khung phù hợp.'
+    status.textContent = !frames.length ? libraryNotice || 'Chưa có khung phù hợp.'
       : !total ? `Chưa có khung ${COUNT_TABS.find(tab => tab.value === activeCount)?.label || 'khác'} trong thư viện.`
       : !matches.length ? 'Không thấy khung phù hợp. Thử tên khác hoặc đổi chủ đề nhé.'
       : `Đang xem ${shown} trong ${matches.length} khung${theme.value ? ` · ${theme.value}` : ''}`;
@@ -158,6 +159,7 @@ export function mountBoothLibrary({ mount, onSelect = async () => true, notify =
   }
   function setFrames(manifest) {
     if (disposed) return;
+    libraryNotice = '';
     revision++; loadingIds.clear(); pendingId = '';
     frames = [];
     const seen = new Set();
@@ -194,6 +196,7 @@ export function mountBoothLibrary({ mount, onSelect = async () => true, notify =
   selection.textContent = 'Chưa chọn khung'; render();
   return {
     setFrames,
+    setLibraryNotice(message) { libraryNotice = message; render(); },
     setAccess(value) { if (disposed || allowed === (value === true)) return; allowed = value === true; revision++; selectedId = ''; pendingId = ''; loadingIds.clear(); render(); },
     setSelected(id = '') { if (disposed) return; revision++; selectedId = allowed && frames.some(frame => frame.id === id) ? id : ''; pendingId = ''; loadingIds.clear(); render(); },
     getSelected() { return allowed ? frames.find(frame => frame.id === selectedId) || null : null; },

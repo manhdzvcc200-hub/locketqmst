@@ -163,7 +163,7 @@ export function mountDailyFeatures({ api, getSession, getTier = () => sessionMem
   creative.body.append(widgetActions, weatherPane, musicPane, widgetPreview, clearWidgets);
 
   const batch = schedule.body;
-  let schedulerReady = false;
+  let schedulerReady = false, jobsPending, jobsLoadedAt = null, jobsRevision = 0;
   const batchNote = el('p', 'daily-note');
   const batchLimit = 5;
   const week = 7 * 86400_000;
@@ -187,7 +187,10 @@ export function mountDailyFeatures({ api, getSession, getTier = () => sessionMem
     startAt.max = localMinute(new Date(now + week));
   }
   startAt.addEventListener('focus', updateStartRange);
-  schedule.node.addEventListener('toggle', syncSchedule);
+  schedule.node.addEventListener('toggle', () => {
+    syncSchedule();
+    return refreshSchedule();
+  });
   const batchSubmit = button('Xếp hàng đăng ảnh', () => act(batchSubmit, batchStatus, async selected => {
     const queuedFiles = [...selectedFiles], queuedInterval = Number(interval.value), batchRequest = batchRequestId;
     if (!hasGold()) throw new Error('Hẹn giờ đăng ảnh dành cho thành viên Gold.');
@@ -200,9 +203,14 @@ export function mountDailyFeatures({ api, getSession, getTier = () => sessionMem
     const payload = { images, recipients, intervalMinutes: queuedInterval, ...(start ? { startAt: start.toISOString() } : {}) };
     const queuedRequestId = await requestFor(`batch:${batchRequest}`, payload); if (!current(selected)) return;
     const result = await api('/api/scheduled-posts', { ...payload, requestId: queuedRequestId });
-    if (!current(selected)) return; jobs = result.jobs || []; batchRequestId = crypto.randomUUID(); selectedFiles = []; files.value = ''; filesLabel.textContent = 'Chưa chọn ảnh.'; renderJobs(); notice(batchStatus, 'Đã xếp lịch. Bạn có thể đóng tab; xem trạng thái từng ảnh bên dưới.');
+    if (!current(selected)) return;
+    invalidateJobsRead();
+    jobs = result.jobs || []; batchRequestId = crypto.randomUUID(); selectedFiles = []; files.value = ''; filesLabel.textContent = 'Chưa chọn ảnh.'; renderJobs(); notice(batchStatus, 'Đã xếp lịch. Bạn có thể đóng tab; xem trạng thái từng ảnh bên dưới.');
   }).finally(syncSchedule), true);
-  const refreshJobs = button('Làm mới lịch đăng', () => act(refreshJobs, batchStatus, async selected => { const result = await api('/api/scheduled-posts'); if (current(selected)) { applyJobs(result); if (result.available !== false) notice(batchStatus, 'Đã cập nhật lịch đăng.'); } }));
+  const refreshJobs = button('Làm mới lịch đăng', () => act(refreshJobs, batchStatus, async selected => {
+    const result = await refreshSchedule({ force: true });
+    if (current(selected) && result && result.available !== false) notice(batchStatus, 'Đã cập nhật lịch đăng.');
+  }));
   batch.append(batchNote, fileField, filesLabel, field('Bạn nhận ảnh', recipient), field('Giãn cách', interval), startField, batchSubmit, refreshJobs, batchStatus, jobsRoot);
   function syncSchedule() {
     const gold = hasGold();
@@ -226,9 +234,48 @@ export function mountDailyFeatures({ api, getSession, getTier = () => sessionMem
     syncSchedule();
     if (result.available === false) notice(batchStatus, 'Hẹn giờ đăng chưa được bật trên máy chủ. Bạn vẫn có thể đăng từng ảnh ngay.', true);
   }
+  // Listing only updates this panel. Scheduled posts run on the server.
+  function invalidateJobsRead() {
+    jobsRevision++; jobsPending = undefined; jobsLoadedAt = null;
+  }
+  async function refreshSchedule({ force = false } = {}) {
+    if (!key() || sessionKey !== key() || !schedule.node.open || document.visibilityState === 'hidden'
+      || schedule.node.closest?.('[hidden]')) return;
+    if (jobsPending) return jobsPending;
+    if (!force && jobsLoadedAt !== null && Date.now() - jobsLoadedAt < 60_000) return;
+    const selected = sessionKey, epoch = jobsRevision;
+    const active = () => current(selected) && epoch === jobsRevision;
+    if (jobsLoadedAt === null && !schedulerReady) notice(batchStatus, 'Đang tải lịch đăng…');
+    const work = api('/api/scheduled-posts').then(result => {
+      if (!active()) return;
+      if (!schedulerReady) notice(batchStatus, '');
+      applyJobs(result); jobsLoadedAt = Date.now();
+      return result;
+    }).catch(error => {
+      if (active()) notice(batchStatus, error.message || 'Chưa tải được lịch đăng. Hãy thử lại.', true);
+    });
+    jobsPending = work;
+    try { return await work; } finally { if (jobsPending === work) jobsPending = undefined; }
+  }
   function renderJobs() {
     jobsRoot.replaceChildren(); const labels = { pending: 'Đang chờ', publishing: 'Đang gửi', published: 'Đã đăng', failed: 'Không đăng được', uncertain: 'Cần kiểm tra trên Locket', cancelled: 'Đã hủy' };
-    for (const job of jobs) { const row = el('div', 'daily-job'); const time = new Date(job.scheduledAt); row.append(el('strong', '', `Ảnh ${Number(job.position) + 1} · ${labels[job.status] || job.status}`), el('small', '', Number.isFinite(time.getTime()) ? time.toLocaleString('vi-VN') : '')); if (job.error) row.append(el('p', 'daily-note', text(job.error))); if (job.status === 'pending') { const cancel = button('Hủy ảnh này', () => act(cancel, batchStatus, async selected => { await api(`/api/scheduled-posts/${encodeURIComponent(job.id)}/cancel`, {}); if (!current(selected)) return; job.status = 'cancelled'; renderJobs(); })); row.append(cancel); } jobsRoot.append(row); }
+    for (const job of jobs) {
+      const row = el('div', 'daily-job'); const time = new Date(job.scheduledAt);
+      row.append(el('strong', '', `Ảnh ${Number(job.position) + 1} · ${labels[job.status] || job.status}`), el('small', '', Number.isFinite(time.getTime()) ? time.toLocaleString('vi-VN') : ''));
+      if (job.error) row.append(el('p', 'daily-note', text(job.error)));
+      if (job.status === 'pending') {
+        const cancel = button('Hủy ảnh này', () => act(cancel, batchStatus, async selected => {
+          await api(`/api/scheduled-posts/${encodeURIComponent(job.id)}/cancel`, {});
+          if (!current(selected)) return;
+          invalidateJobsRead();
+          const cancelled = jobs.find(item => item.id === job.id);
+          if (cancelled) cancelled.status = 'cancelled';
+          renderJobs();
+        }));
+        row.append(cancel);
+      }
+      jobsRoot.append(row);
+    }
   }
 
   const shieldCard = panel('Chuỗi ngày & Thách thức'); shieldCard.classList.add('daily-shield'); const countdown = el('p', 'daily-countdown'); countdown.setAttribute('aria-live', 'off'); const shieldCount = el('p', 'daily-note'), shieldStatus = statusNode();
@@ -281,6 +328,7 @@ export function mountDailyFeatures({ api, getSession, getTier = () => sessionMem
   function syncFriends() { const selected = new Set([...recipient.selectedOptions].map(item => item.value)); const list = getFriends(); const prior = recipient.dataset.people; const signature = list.map(person => `${person.id}:${person.name}`).join('|'); if (prior === signature) return; recipient.dataset.people = signature; recipient.replaceChildren(...list.map(person => { const node = option(person.id, person.name || person.username || 'Bạn Locket'); node.selected = selected.has(person.id); return node; })); }
   function reset() {
     revision++; loadedAt = 0; sessionKey = key(); pending = undefined;
+    invalidateJobsRead();
     jobs = []; shield = null; snapshot = null; selectedFiles = [];
     files.value = ''; filesLabel.textContent = 'Chưa chọn ảnh.';
     recipient.replaceChildren(); delete recipient.dataset.people;
@@ -297,12 +345,28 @@ export function mountDailyFeatures({ api, getSession, getTier = () => sessionMem
     if (key()) syncFriends();
     syncSchedule();
     renderShield(); tools.hidden = !getSession()?.authenticated;
-    if (!key() || pending || !force && loadedAt && Date.now() - loadedAt < 60000) return pending;
-    const selected = key(), epoch = revision;
-    pending = (async () => { await Promise.allSettled([api('/api/streak-shield').then(result => { if (current(selected) && epoch === revision) { shield = result; renderShield(); onShieldChanged(); } }).catch(error => { if (current(selected) && epoch === revision) notice(shieldStatus, error.message, true); }), api('/api/scheduled-posts').then(result => { if (current(selected) && epoch === revision) { applyJobs(result); } }).catch(error => { if (current(selected) && epoch === revision) notice(batchStatus, error.message, true); })]); if (current(selected) && epoch === revision) loadedAt = Date.now(); })();
-    const work = pending; try { await work; } finally { if (pending === work) pending = undefined; }
+    if (!key()) return;
+    await Promise.all([refreshShield(force), refreshSchedule({ force })]);
   }
-  const refreshTimer = setInterval(() => { if (getSession()?.authenticated && document.visibilityState !== 'hidden' && jobs.some(job => ['pending', 'publishing'].includes(job.status))) void refresh({ force: true }); }, 60000); refreshTimer?.unref?.();
+  async function refreshShield(force) {
+    if (pending || !force && loadedAt && Date.now() - loadedAt < 60000) return pending;
+    const selected = key(), epoch = revision;
+    const active = () => current(selected) && epoch === revision;
+    const work = api('/api/streak-shield').then(result => {
+      if (active()) { shield = result; renderShield(); onShieldChanged(); }
+    }).catch(error => { if (active()) notice(shieldStatus, error.message, true); });
+    pending = work;
+    try { await work; } finally {
+      if (active()) loadedAt = Date.now();
+      if (pending === work) pending = undefined;
+    }
+  }
+  const refreshTimer = setInterval(() => {
+    if (jobs.some(job => job.status === 'publishing' || (job.status === 'pending' && !(Date.parse(job.scheduledAt) > Date.now())))) {
+      void refreshSchedule();
+    }
+  }, 60_000);
+  refreshTimer?.unref?.();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') void refresh(); });
   window.addEventListener('luma:streak', event => { snapshot = event.detail; renderShield(); });
   reset();

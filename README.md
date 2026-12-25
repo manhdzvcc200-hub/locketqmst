@@ -19,7 +19,11 @@ Máy chủ local dùng RAM cho phiên và hàng đợi lịch đăng. Khởi đ�
 
 ## Triển khai Vercel
 
-Repo `manhdzvcc200-hub/locketqmst` dùng `api/index.mjs` và `public/`. `vercel.json` đặt vùng chạy API tại Singapore (`sin1`), định tuyến cùng origin và chạy `npm run build`. Đích production là [locketqmst.vercel.app](https://locketqmst.vercel.app). Nếu đặt `PUBLIC_ORIGIN`, dùng chính xác origin HTTPS của ứng dụng.
+Repo `manhdzvcc200-hub/locketqmst` dùng `api/index.mjs` và mã nguồn giao diện ở `public/`. `vercel.json` đặt vùng chạy API tại Singapore (`sin1`), định tuyến cùng origin và xuất giao diện từ `dist/`. Đích production là [locketqmst.vercel.app](https://locketqmst.vercel.app). Nếu đặt `PUBLIC_ORIGIN`, dùng chính xác origin HTTPS của ứng dụng.
+
+Để tạo bản phát hành trên máy, chạy `npm ci` rồi `npm run build`. Lệnh build tạo lại `dist/`, gộp JavaScript bằng esbuild và nối CSS theo thứ tự trong trang. Tên hai tệp chứa mã băm nội dung để trình duyệt có thể dùng lại tệp cũ. Service worker chỉ chuẩn bị sẵn năm tệp giao diện và đối chiếu nội dung khi cập nhật. Các cuộc gọi API và dữ liệu tài khoản không vào bộ nhớ đệm này.
+
+Camera tải danh mục khi mở trình sửa tương ứng. Khi có bài đến hạn, trình duyệt chỉ tự kiểm tra trạng thái nếu bảng lịch đăng đang mở và tab đang hiển thị. Đóng bảng hoặc tab không ảnh hưởng đến tác vụ đăng trên máy chủ.
 
 1. Áp dụng các tệp còn thiếu trong `supabase/migrations/` theo thứ tự tên trên dự án Supabase dành riêng cho LocketQMST. Sau nhóm `20261213_*.sql`, chạy `20261214_community_media.sql`, `20261214_expiry.sql`, `20261214_scheduled_media.sql`, `20261215_membership_limits.sql` và `20261215_scheduling_limits.sql`. **Nếu còn ảnh cũ**, chuyển ảnh cộng đồng sang Firebase và cho lịch cũ chạy hết hoặc để chủ tài khoản hủy lịch. Migration sẽ dừng nếu dữ liệu chưa được xử lý. Xem [hướng dẫn nâng cấp](supabase/SECURITY.md) trước khi chạy.
 2. Chạy `supabase/tests/security_assertions.sql` trên cơ sở dữ liệu đích. Trình duyệt không có quyền trực tiếp trên các bảng và RPC nội bộ. Các thao tác ghi của người dùng yêu cầu phiên và mã CSRF cùng origin.
@@ -160,6 +164,7 @@ Cần Node.js, npm và Git CLI. Để kiểm tra đủ PostgreSQL và RLS trên 
 ```bash
 export PGLITE_MODULE_PATH="/absolute/path/to/@electric-sql/pglite/dist/index.js"
 export LOCKET_SECURITY_MIGRATIONS_DIR="$PWD/supabase/migrations"
+npm ci
 npm test
 node scripts/check-rls.mjs "$PGLITE_MODULE_PATH"
 npm run build

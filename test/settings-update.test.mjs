@@ -13,8 +13,9 @@ test('a waiting service worker activates automatically and reload waits for a sa
   });
   const worker = { postMessage: message => messages.push(message) };
 
-  assert.equal(update.activate(worker), true);
-  assert.equal(update.activate(worker), false);
+  const registration = { active: {}, waiting: worker };
+  assert.equal(update.activate(registration), true);
+  assert.equal(update.activate(registration), false);
   assert.deepEqual(messages, [{ type: 'SKIP_WAITING' }]);
   update.controllerChanged();
   scheduled.shift()();
@@ -35,9 +36,11 @@ test('a first install or destroyed update coordinator never reloads the page', (
     schedule: callback => { scheduled.push(callback); return scheduled.length; },
     cancel: () => cancelled++,
   });
+  assert.equal(update.activate({ active: null, waiting: { postMessage() { assert.fail('first install'); } } }), false);
   update.controllerChanged();
+  assert.equal(scheduled.length, 0);
   assert.equal(reloads, 0);
-  update.activate({ postMessage() {} });
+  update.activate({ active: {}, waiting: { postMessage() {} } });
   update.controllerChanged();
   update.destroy();
   scheduled[0]();

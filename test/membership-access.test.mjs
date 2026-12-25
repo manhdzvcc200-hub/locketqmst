@@ -70,6 +70,48 @@ test('concurrent refreshes share one check while forced refresh detects admin do
   paid = false; await h.access.refresh({ force: true }); assert.equal(calls, 2); assert.deepEqual(h.session.features, locked);
 });
 
+function hiddenTab(t) {
+  const old = globalThis.document;
+  const tab = globalThis.document = new EventTarget();
+  tab.visibilityState = 'hidden';
+  t.after(() => { if (old === undefined) delete globalThis.document; else globalThis.document = old; });
+  return () => { tab.visibilityState = 'visible'; tab.dispatchEvent(new Event('visibilitychange')); };
+}
+
+test('automatic membership polls wait for visibility, then share the resume check and rearm', async t => {
+  const show = hiddenTab(t);
+  let calls = 0;
+  const h = harness(() => ({ isGold: ++calls === 1, tier: 'gold', features: full }));
+  await h.access.refresh();
+  h.advance(5 * 60_000); h.fire(); await flush();
+  assert.equal(calls, 1); assert.equal(h.task, undefined);
+  show(); await h.access.refresh(); show();
+  assert.equal(calls, 2); assert.deepEqual(h.session.features, locked);
+  assert.equal(h.task.delay, 5 * 60_000);
+});
+
+test('expiry revokes access while hidden and rechecks even before the usual five-minute interval on return', async t => {
+  const show = hiddenTab(t);
+  let calls = 0;
+  const h = harness(() => ({ isGold: true, tier: 'gold', features: full, tierExpiresAt: ++calls === 1 ? '2026-12-12T00:00:05Z' : null }));
+  await h.access.refresh();
+  h.advance(5000); h.fire(); await flush();
+  assert.equal(calls, 1); assert.deepEqual(h.session.features, locked);
+  show(); await flush();
+  assert.equal(calls, 2); assert.deepEqual(h.session.features, full);
+});
+
+test('logout discards a deferred automatic membership check', async t => {
+  const show = hiddenTab(t);
+  let calls = 0;
+  const h = harness(() => { calls++; return { isGold: true, tier: 'gold', features: full }; });
+  await h.access.refresh();
+  h.advance(5 * 60_000); h.fire();
+  h.session.authenticated = false; await h.access.refresh();
+  show(); await flush();
+  assert.equal(calls, 1); assert.deepEqual(h.session.features, locked); assert.equal(h.task, undefined);
+});
+
 test('a delayed session snapshot cannot restore rights rejected by the latest membership check', async () => {
   let calls = 0;
   const h = harness(async () => { calls++; return { isGold: false, tier: 'free', features: locked }; });

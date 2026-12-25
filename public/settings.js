@@ -84,8 +84,11 @@ export function createServiceWorkerUpdateCoordinator({
     }, retryMs);
   }
   return {
-    activate(worker) {
-      if (!worker || requested) return false;
+    activate(registration) {
+      // A first install briefly has a waiting worker too. It claims this page
+      // by itself. Reloading it would repeat the whole signed-in bootstrap.
+      const worker = registration?.waiting;
+      if (!registration?.active || !worker || requested) return false;
       requested = true;
       try { worker.postMessage({ type: 'SKIP_WAITING' }); }
       catch (error) { requested = false; throw error; }
@@ -280,7 +283,7 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
   async function checkForUpdates() {
     if (!registration) { report('Bộ nhớ giao diện chưa sẵn sàng trên trình duyệt này.', true); return; }
     if (registration.waiting) {
-      updateCoordinator.activate(registration.waiting);
+      updateCoordinator.activate(registration);
       return;
     }
     updateButton.disabled = true;
@@ -332,7 +335,7 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
         if (!installing) return;
         const onStateChange = () => {
           showWorkerState();
-          if (installing.state === 'installed' && registration.waiting) updateCoordinator.activate(registration.waiting);
+          if (installing.state === 'installed') updateCoordinator.activate(registration);
         };
         installing.addEventListener('statechange', onStateChange);
         cleanup.push(() => installing.removeEventListener('statechange', onStateChange));
@@ -340,7 +343,7 @@ export function mountSettings({ container, notify = () => {}, getMembershipTier 
       registration.addEventListener('updatefound', onUpdateFound);
       cleanup.push(() => registration.removeEventListener('updatefound', onUpdateFound));
       onUpdateFound(); showWorkerState();
-      if (registration.waiting) updateCoordinator.activate(registration.waiting);
+      updateCoordinator.activate(registration);
     } catch {
       workerStatus.textContent = 'Chưa chuẩn bị được bộ nhớ giao diện. Các chức năng trực tuyến vẫn dùng bình thường khi máy chủ đang chạy.';
       updateButton.disabled = true;

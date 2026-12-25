@@ -4,15 +4,20 @@
   "private": true,
   "type": "module",
   "description": "Local experimental client for a user's own Locket account",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "prestart": "node scripts/build-streak.mjs",
     "start": "node --env-file-if-exists=.env src/server.mjs",
     "prebuild": "node scripts/build-streak.mjs",
-    "build": "node scripts/build-public-cache.mjs && node scripts/check-build.mjs",
+    "build": "node scripts/check-build.mjs && node scripts/build-web.mjs && node scripts/build-public-cache.mjs dist && node scripts/check-build.mjs dist",
     "admin:setup": "node --env-file-if-exists=.env scripts/setup-admin.mjs",
     "pretest": "node scripts/build-streak.mjs",
     "test": "node --test",
     "diagnose:auth": "node --env-file-if-exists=.env scripts/check-connection.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
   }
 }

@@ -18,6 +18,7 @@ data/
 work/
 source-assets/
 node_modules/
+/dist/
 *.log
 .DS_Store
 /supabase/.temp/

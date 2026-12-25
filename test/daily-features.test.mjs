@@ -55,7 +55,8 @@ function mountTools(t, state = { tier: 'gold', available: true }) {
   const api = async path => {
     requests.push(path);
     if (path === '/api/streak-shield') return { month: '2026-12', allowance: 1, used: 1, remaining: 0, protectedDays: ['2026-12-12'] };
-    if (path === '/api/scheduled-posts') return { jobs: [], available: state.available };
+    if (path === '/api/scheduled-posts') return state.list ? state.list() : { jobs: state.jobs || [], available: state.available };
+    if (path.endsWith('/cancel')) return { cancelled: true };
     if (path.startsWith('/api/live-music?')) return { title: 'Bài hát thử' };
     if (path.startsWith('/api/live-weather?')) return { temperature: 23.9, description: 'Nắng' };
     throw new Error(path);
@@ -69,7 +70,7 @@ function mountTools(t, state = { tier: 'gold', available: true }) {
 test('normal feed keeps its filters and content, with no album, secret or co-op entry points or requests', async t => {
   const { tools, requests, body, feed, filters, content, button, logout } = mountTools(t);
   await tools.refresh();
-  assert.deepEqual(requests, ['/api/streak-shield', '/api/scheduled-posts']);
+  assert.deepEqual(requests, ['/api/streak-shield']);
   assert.deepEqual(feed.children, [filters, content]);
   assert.doesNotMatch(body.querySelectorAll('*').map(node => node.textContent).join(' '), /Tải album|ảnh bí mật|ảnh đôi|Feed LocketQMST|khung bạn thân|Hưởng ứng/i);
   const source = await readFile(new URL('../public/daily-features.js', import.meta.url), 'utf8');
@@ -80,13 +81,14 @@ test('normal feed keeps its filters and content, with no album, secret or co-op 
   assert.deepEqual(tools.getProtectedDays(), []);
   assert.equal(body.querySelector('.daily-camera-tools').hidden, true);
   await tools.refresh({ force: true });
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 1);
 });
 
 test('scheduled posts keep an independent multi-recipient picker and the 1–5 photo workflow', async t => {
   const { tools, camera, requests, button, logout } = mountTools(t);
   await tools.refresh();
   const [extras, schedule] = camera.querySelectorAll('details');
+  schedule.open = true; await schedule.fire('toggle');
   assert.equal(extras.querySelector('summary').textContent, 'Thêm vào ảnh');
   assert.equal(schedule.querySelector('summary').textContent, 'Hẹn giờ đăng ảnh');
   const recipients = schedule.querySelectorAll('select').find(node => node.multiple);
@@ -113,6 +115,7 @@ test('schedule controls honor tier changes, server availability and the seven-da
   const { tools, camera, button } = mountTools(t, state);
   const submit = button('Xếp hàng đăng ảnh');
   const schedule = camera.querySelectorAll('details')[1];
+  schedule.open = true; await schedule.fire('toggle');
   const [files, start] = schedule.querySelectorAll('input');
   const count = files.parentElement.querySelector('span');
   await tools.refresh();
@@ -135,6 +138,54 @@ test('schedule controls honor tier changes, server availability and the seven-da
   assert.equal(submit.disabled, false);
   state.tier = 'free'; await tools.refresh();
   assert.equal(submit.disabled, true); assert.equal(files.disabled, true);
+});
+
+test('schedule reads are lazy, deduplicated and restricted to visible, due jobs without polling the shield', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse('2026-12-12T00:00:00Z') });
+  const state = { tier: 'gold', available: true, jobs: [{ id: 'one', position: 0, status: 'pending', scheduledAt: '2026-12-12T00:03:00Z' }] };
+  const { tools, requests, button, camera } = mountTools(t, state);
+  const schedule = camera.querySelectorAll('details')[1];
+  const tick = async () => { t.mock.timers.tick(60_000); await new Promise(resolve => setImmediate(resolve)); };
+  await tools.refresh();
+  assert.deepEqual(requests, ['/api/streak-shield']);
+  schedule.open = true;
+  await Promise.all([schedule.fire('toggle'), schedule.fire('toggle'), tools.refresh()]);
+  assert.deepEqual(requests.splice(0), ['/api/streak-shield', '/api/scheduled-posts']);
+  schedule.open = false; await schedule.fire('toggle');
+  schedule.open = true; await schedule.fire('toggle');
+  await tick(); await tick();
+  assert.deepEqual(requests, []);
+  await tick();
+  assert.deepEqual(requests.splice(0), ['/api/scheduled-posts']);
+  schedule.open = false; await tick();
+  schedule.open = true; document.visibilityState = 'hidden'; await tick();
+  document.visibilityState = 'visible'; schedule.closest = () => camera; await tick();
+  assert.deepEqual(requests, []);
+  schedule.closest = () => null;
+  state.jobs = []; await tick(); await tick();
+  assert.deepEqual(requests.splice(0), ['/api/scheduled-posts']);
+  await button('Làm mới lịch đăng').fire('click');
+  await button('Làm mới lịch đăng').fire('click');
+  assert.deepEqual(requests, ['/api/scheduled-posts', '/api/scheduled-posts']);
+});
+
+test('an old schedule read cannot undo a cancellation or repopulate a signed-out panel', async t => {
+  const job = { id: 'one', position: 0, status: 'pending', scheduledAt: '2026-12-12T00:03:00Z' };
+  const state = { tier: 'gold', available: true, jobs: [{ ...job }] };
+  const { camera, button, logout } = mountTools(t, state);
+  const schedule = camera.querySelectorAll('details')[1];
+  schedule.open = true; await schedule.fire('toggle');
+  let finish;
+  state.list = () => new Promise(resolve => { finish = () => resolve({ available: true, jobs: [{ ...job }] }); });
+  const first = button('Làm mới lịch đăng').fire('click');
+  await button('Hủy ảnh này').fire('click');
+  finish(); await first;
+  assert.equal(button('Hủy ảnh này'), undefined);
+  assert.match(schedule.querySelector('strong').textContent, /Đã hủy/);
+  const second = button('Làm mới lịch đăng').fire('click');
+  logout(); finish(); await second;
+  assert.equal(schedule.querySelector('.daily-jobs').children.length, 0);
+  assert.equal(button('Xếp hàng đăng ảnh').disabled, true);
 });
 
 test('caption tools request location only on demand and keep one compact pane open at a time', async t => {
