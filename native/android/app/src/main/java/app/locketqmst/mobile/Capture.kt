@@ -76,7 +76,8 @@ import kotlin.math.*
     }
     val choose={picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))}
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
-        val width=(maxHeight-212.dp).coerceIn(280.dp,520.dp)
+        val controls=if(s.draft!=null) 294.dp else if(frameMode) 280.dp else 222.dp
+        val width=(maxHeight-controls).coerceIn(238.dp,520.dp)
         Column(Modifier.widthIn(max=width+32.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),
             horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
             val draft=s.draft
@@ -173,7 +174,7 @@ import kotlin.math.*
         } catch(_:Exception) {failed()}
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-        Action(if(flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,if(flash) "Tắt đèn flash" else "Bật đèn flash",ready && flashCapable && !busy,if(flash) Honey else Color.White) {flash=!flash}
+        Action(if(flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,if(flash) "Tắt đèn flash" else "Bật đèn flash",ready && flashCapable && !busy,if(flash) Honey else PageText) {flash=!flash}
         Text(if(booth) "Tấm "+(s.frames.size+1)+" / 4" else "Camera",Modifier.weight(1f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,fontSize=18.sp)
         if(s.demo) Action(Icons.Rounded.Collections,"Dùng ảnh mẫu",!busy && !importing) {
             val id=if(s.frames.size%2==0) R.drawable.highland else R.drawable.afterglow
@@ -195,7 +196,7 @@ import kotlin.math.*
             Icon(Icons.Rounded.PhotoCamera,null,Modifier.size(48.dp),tint=Honey)
             Hint(when {denied -> "Cho phép camera trong Cài đặt hoặc chọn ảnh có sẵn.";problem.isNotEmpty() -> problem;else -> "Ảnh chỉ được gửi khi bạn chọn người nhận và nhấn gửi."},center=true)
             Box(Modifier.widthIn(max=206.dp)) { Primary(if(denied) "Mở Cài đặt" else "Bật camera") {enable()} }
-            TextButton(onClick=pick) {Text("Chọn từ thư viện",color=Color.White,fontWeight=FontWeight.Bold)}
+            TextButton(onClick=pick) {Text("Chọn từ thư viện",color=PageText,fontWeight=FontWeight.Bold)}
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -224,12 +225,12 @@ import kotlin.math.*
         Image(image.asImageBitmap(),"Kéo hoặc chụm hai ngón tay để căn ảnh",Modifier.fillMaxSize().transformable(state).graphicsLayer {
             translationX=s.x*side;translationY=s.y*side;scaleX=s.zoom;scaleY=s.zoom;clip=false
         },contentScale=ContentScale.Crop,colorFilter=tone)
-        IconButton(onClick=s::centerPhoto,modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(.55f),CircleShape)) { Icon(Icons.Rounded.CenterFocusStrong,"Căn giữa ảnh") }
+        IconButton(onClick=s::centerPhoto,modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(.55f),CircleShape)) { Icon(Icons.Rounded.CenterFocusStrong,"Căn giữa ảnh",tint=Color.White) }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
         Action(Icons.Rounded.Flip,"Lật ảnh") {s.draft=turn(image,mirror=true);s.x = -s.x}
         Look.entries.forEach { option -> FilterChip(selected=option==s.look,onClick={s.look=option},label={Text(option.title)},
-            colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Honey,selectedLabelColor=Ink)) }
+            colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Sun,selectedLabelColor=Ink)) }
     }
     Field(s.caption,{s.caption=it.takeCodePoints(200)},"Thêm chú thích…",keyboard=KeyboardOptions(imeAction=ImeAction.Done),lines=3,
         trailing={Text(""+s.caption.codePointCount(0,s.caption.length)+"/200",Modifier.padding(end=10.dp),color=Muted,fontSize=12.sp)})

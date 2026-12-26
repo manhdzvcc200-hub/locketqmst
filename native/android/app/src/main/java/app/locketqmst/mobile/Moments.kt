@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -50,6 +51,7 @@ import java.util.UUID
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun Screen(s:MobileState,tab:Tab,content:LazyListScope.()->Unit) {
     val list=rememberLazyListState()
+    val tight=tab==Tab.PROFILE && CompactProfile
     val active=when(tab) {
         Tab.HOME -> if(s.mine) "history" else "feed"
         Tab.PROFILE -> "history"
@@ -62,8 +64,8 @@ import java.util.UUID
         last=s.collapseCount
     }
     PullToRefreshBox(isRefreshing=active in s.loading,onRefresh={s.visit(tab,true)},modifier=Modifier.fillMaxSize()) {
-        LazyColumn(state=list,modifier=Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=18.dp,vertical=15.dp),
-            verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
+        LazyColumn(state=list,modifier=Modifier.fillMaxSize(),contentPadding=if(tab==Tab.PROFILE) PaddingValues(horizontal=10.dp,vertical=if(tight) 4.dp else 8.dp) else PaddingValues(horizontal=18.dp,vertical=15.dp),
+            verticalArrangement=Arrangement.spacedBy(if(tight) 8.dp else if(tab==Tab.PROFILE) 12.dp else 16.dp),content=content)
     }
 }
 @Composable internal fun Loading(s:MobileState,key:String) {
@@ -82,9 +84,10 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
 @Composable internal fun Avatar(person:Person,side:Dp=48.dp) {
     val color=if(person.id.firstOrNull()?.code?.rem(2)==0) Color(0xff493866) else Color(0xff294f58)
     Box(Modifier.size(side).clip(CircleShape).background(color).clearAndSetSemantics { },contentAlignment=Alignment.Center) {
-        Text(person.initials,fontWeight=FontWeight.Bold,fontSize=(side.value*.34f/LocalDensity.current.fontScale).sp)
+        Text(person.initials,color=Color.White,fontWeight=FontWeight.Bold,fontSize=(side.value*.34f/LocalDensity.current.fontScale).sp)
         val ctx=LocalContext.current
-        https(person.avatar)?.let { url -> AsyncImage(remember(url) { imageRequest(ctx,url,240) },null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
+        if(person.localAvatar!=0) Image(painterResource(person.localAvatar),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        else https(person.avatar)?.let { url -> AsyncImage(remember(url) { imageRequest(ctx,url,240) },null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
     }
 }
 @Composable internal fun Photo(s:MobileState,m:Moment,modifier:Modifier=Modifier) {
@@ -99,7 +102,7 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
             if(image.state is AsyncImagePainter.State.Error) Action(Icons.Rounded.Refresh,"Tải lại ảnh") { attempt++ }
             else if(image.state is AsyncImagePainter.State.Loading) Progress()
         } else Icon(Icons.Rounded.Image,"Ảnh chưa sẵn sàng",tint=Muted)
-        if(https(m.video)!=null) Box(Modifier.size(52.dp).background(Color.Black.copy(.58f),CircleShape),contentAlignment=Alignment.Center) {Icon(Icons.Rounded.PlayArrow,"Video",Modifier.size(32.dp))}
+        if(https(m.video)!=null) Box(Modifier.size(52.dp).background(Color.Black.copy(.58f),CircleShape),contentAlignment=Alignment.Center) {Icon(Icons.Rounded.PlayArrow,"Video",Modifier.size(32.dp),tint=Color.White)}
     }
 }
 @Composable internal fun Timeline(s:MobileState) {
@@ -113,13 +116,13 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
                     else if(maxWidth>=64.dp) Text("QMST",fontWeight=FontWeight.Black,color=Honey,fontSize=(19f/LocalDensity.current.fontScale.coerceAtLeast(1f)).sp,maxLines=1)
                     else Icon(Icons.Rounded.Favorite,"LocketQMST",tint=Honey)
                 }
-                Row(Modifier.clip(CircleShape).background(Honey.copy(alpha=.10f)).clickable { s.push(Panel.Streak) }.heightIn(min=48.dp)
+                Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable { s.push(Panel.Streak) }.heightIn(min=48.dp)
                     .padding(horizontal=10.dp).semantics(mergeDescendants=true) { contentDescription="Chuỗi "+s.streak+" ngày" },verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Rounded.LocalFireDepartment,null,Modifier.size(20.dp),tint=Honey)
                     Text(s.streak.toString(),fontWeight=FontWeight.Bold,color=Honey,fontSize=15.sp)
                 }
                 Box {
-                    Action(Icons.Rounded.NotificationsNone,"Thông báo") { s.push(Panel.Activity) }
+                    Action(Icons.Rounded.ChatBubbleOutline,"Hộp thư") { s.switch(Tab.INBOX) }
                     if(s.unread>0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).background(Honey,CircleShape))
                 }
                 Action(Icons.Rounded.MoreHoriz,"Mở thêm công cụ") { s.push(Panel.Tools) }
@@ -130,10 +133,10 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
             Row(Modifier.fillMaxWidth().background(SurfaceShade,RoundedCornerShape(15.dp)).padding(4.dp)) {
                 listOf("Mới nhất","Của mình").forEachIndexed { n,t ->
                     val active=(n==1)==s.mine
-                    val bg by animateColorAsState(if(active) Color(0xff47474f) else Color.Transparent,label="Bảng ảnh")
+                    val bg by animateColorAsState(if(active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,label="Bảng ảnh")
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(bg).clickable {s.mine=n==1}
                         .semantics {selected=active; role=Role.Tab}.heightIn(min=40.dp),contentAlignment=Alignment.Center) {
-                        Text(t,fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,fontSize=14.sp,color=if(active) Color.White else Muted)
+                        Text(t,fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,fontSize=14.sp,color=if(active) PageText else Muted)
                     }
                 }
             }
@@ -178,7 +181,7 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
                 Icon(Icons.AutoMirrored.Rounded.Reply,null,tint=Muted,modifier=Modifier.size(19.dp));Text("Trả lời",Modifier.weight(1f).padding(start=8.dp),fontWeight=FontWeight.Medium,color=Muted,fontSize=14.sp)
                 Icon(Icons.AutoMirrored.Rounded.Send,null,tint=Muted,modifier=Modifier.size(19.dp))
             }
-            Action(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,if(liked) "Đã thả tim" else "Thả tim",enabled=!s.writing,tint=if(liked) Pink else Color.White) { react() }
+            Action(if(liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,if(liked) "Đã thả tim" else "Thả tim",enabled=!s.writing,tint=if(liked) Pink else PageText) { react() }
         }
     }
 }
@@ -196,7 +199,7 @@ internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
     var sharing by remember { mutableStateOf(false) }
     var scale by remember { mutableFloatStateOf(1f) }; var offset by remember { mutableStateOf(Offset.Zero) }
     val video=https(m.video)
-    Column(Modifier.fillMaxSize().background(Color.Black),horizontalAlignment=Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(PageColor),horizontalAlignment=Alignment.CenterHorizontally) {
         Toolbar(s,s.person(m.author.id,m.author).name) {
             if(video==null) Action(Icons.Rounded.Share,"Chia sẻ ảnh",enabled=!sharing) {
                 sharing=true; val local=s.localPhotos[m.id]

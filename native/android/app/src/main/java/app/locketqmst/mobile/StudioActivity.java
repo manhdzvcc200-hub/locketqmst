@@ -60,6 +60,10 @@ public final class StudioActivity extends Activity {
     private static final int PICK_FILE = 102;
     private static final int SAVE_FILE = 103;
     private final ExecutorService files = Executors.newSingleThreadExecutor();
+    private FrameLayout root;
+    private Button done;
+    private TextView title, detail;
+    private boolean light;
     private WebView web;
     private LinearLayout offline;
     private ProgressBar loading;
@@ -77,11 +81,8 @@ public final class StudioActivity extends Activity {
         String page = getIntent().getStringExtra("page");
         if ("recap".equals(page)) home = ORIGIN + "/?tool=recap#profile";
         else if (page != null && page.matches("camera|profile|chat|settings|streak|notifications|rollcall|friends")) home = ORIGIN + "/#" + page;
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(getColor(R.color.obsidian));
+        root = new FrameLayout(this);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(false);
-        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(false);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
@@ -90,14 +91,12 @@ public final class StudioActivity extends Activity {
         });
         setContentView(root);
         web = new WebView(this);
-        web.setBackgroundColor(getColor(R.color.obsidian));
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         LinearLayout stack = new LinearLayout(this);
         stack.setOrientation(LinearLayout.VERTICAL);
-        Button done = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        done = new Button(this, null, android.R.attr.borderlessButtonStyle);
         done.setText("‹   Trở về ứng dụng");
-        done.setTextColor(getColor(R.color.champagne_gold));
         done.setAllCaps(false);
         done.setMinHeight(dp(48));
         done.setOnClickListener(v -> finish());
@@ -108,6 +107,7 @@ public final class StudioActivity extends Activity {
         FrameLayout.LayoutParams progress = new FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP);
         root.addView(loading, progress);
         createOffline(root);
+        applyAppearance();
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -141,7 +141,10 @@ public final class StudioActivity extends Activity {
             }
             @Override public void onPageFinished(WebView view, String url) {
                 loading.setVisibility(View.GONE);
-                if (trusted(Uri.parse(url)) && bridgeScript != null) web.evaluateJavascript(bridgeScript, null);
+                if (trusted(Uri.parse(url)) && bridgeScript != null) {
+                    web.evaluateJavascript(bridgeScript, null);
+                    syncAppearance();
+                }
                 CookieManager.getInstance().flush();
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
@@ -196,21 +199,41 @@ public final class StudioActivity extends Activity {
         if (state == null || web.restoreState(state) == null) web.loadUrl(home);
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        applyAppearance();
+    }
+    private void applyAppearance() {
+        if (offline == null) return;
+        boolean night = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        light = !Appearance.Companion.read(this).dark(night);
+        int pageColor = light ? 0xfffffdf9 : 0xff0b0b0e;
+        root.setBackgroundColor(pageColor);
+        web.setBackgroundColor(pageColor);
+        offline.setBackgroundColor(pageColor);
+        title.setTextColor(light ? Color.BLACK : Color.WHITE);
+        detail.setTextColor(light ? Color.DKGRAY : Color.LTGRAY);
+        done.setTextColor(light ? 0xff815200 : getColor(R.color.champagne_gold));
+        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(light);
+        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(light);
+        syncAppearance();
+    }
+    private void syncAppearance() {
+        if (trustedPage()) web.evaluateJavascript("window.__qmstSetLight && window.__qmstSetLight(" + light + ")", null);
+    }
     private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
     private void createOffline(FrameLayout root) {
         offline = new LinearLayout(this);
         offline.setOrientation(LinearLayout.VERTICAL);
         offline.setGravity(Gravity.CENTER);
         offline.setPadding(dp(24), dp(24), dp(24), dp(24));
-        offline.setBackgroundColor(getColor(R.color.obsidian));
-        TextView title = new TextView(this);
+        title = new TextView(this);
         title.setText("Chưa kết nối được LocketQMST");
-        title.setTextColor(Color.WHITE);
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
-        TextView detail = new TextView(this);
+        detail = new TextView(this);
         detail.setText("Kiểm tra kết nối Internet rồi thử lại nhé.");
-        detail.setTextColor(Color.LTGRAY);
         detail.setGravity(Gravity.CENTER);
         detail.setPadding(0, dp(16), 0, dp(24));
         Button retry = new Button(this);
@@ -250,7 +273,8 @@ public final class StudioActivity extends Activity {
             byte[] buffer = new byte[8192];
             int count;
             while ((count = input.read(buffer)) != -1) bytes.write(buffer, 0, count);
-            bridgeScript = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
+            bridgeScript = new String(bytes.toByteArray(), StandardCharsets.UTF_8)
+                    .replace("/*QMST_LIGHT*/false", Boolean.toString(light));
         } catch (Exception error) { throw new IllegalStateException("Missing native-bridge.js asset", error); }
         WebViewCompat.addWebMessageListener(web, "LocketNative", Collections.singleton(ORIGIN), (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
             if (!isMainFrame || !trusted(sourceOrigin) || !trustedPage() || destroyed) return;

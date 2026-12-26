@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -20,6 +19,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -41,32 +41,12 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 
-internal val Ink = Color(0xff0b0b0e)
-internal val SurfaceShade = Color(0xff1c1c21)
-internal val Muted = Color(0xffbcbcc7)
-internal val Honey = Color(0xffffd252)
-internal val Pink = Color(0xffff6d91)
-private val mobileColors = darkColorScheme(primary=Honey, onPrimary=Ink, secondary=Honey, onSecondary=Ink,
-    background=Ink, surface=Ink, onBackground=Color.White, onSurface=Color.White,
-    surfaceVariant=SurfaceShade, onSurfaceVariant=Muted, error=Pink, surfaceContainerHigh=SurfaceShade)
-
 class MainActivity : ComponentActivity() {
     private val state by viewModels<MobileState>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Surfaces stay dark even when the system is in light mode.
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
-        setContent {
-            MaterialTheme(colorScheme=mobileColors) {
-                // Compose's default content color is black outside a Material surface.
-                Surface(modifier=Modifier.fillMaxSize(),color=Ink,contentColor=mobileColors.onBackground) {
-                    MobileRoot(state)
-                }
-            }
-        }
+        enableEdgeToEdge()
+        setContent { AppAppearance(window) { MobileRoot(state) } }
     }
     internal fun studio(page: String) {
         if (state.demo || state.user == null || state.writing || state.authBusy) return
@@ -93,7 +73,7 @@ class MainActivity : ComponentActivity() {
     }
     LaunchedEffect(s.tab,panel) { focus.clearFocus() }
     // Reserve space for a notice below system bars, above any active panel.
-    Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding().imePadding(),horizontalAlignment=Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(PageColor).safeDrawingPadding().imePadding(),horizontalAlignment=Alignment.CenterHorizontally) {
         s.notice?.let { message ->
             val manager = LocalAccessibilityManager.current
             LaunchedEffect(message) {
@@ -112,7 +92,7 @@ class MainActivity : ComponentActivity() {
                         s.launching -> Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)) { Brand(); Progress() }
                         s.user == null -> Welcome(s)
                         else -> Column(Modifier.fillMaxSize()) {
-                            if (s.demo) Row(Modifier.padding(horizontal=18.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            if (s.demo && s.tab != Tab.PROFILE) Row(Modifier.padding(horizontal=18.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Visibility,null,tint=Honey,modifier=Modifier.size(18.dp))
                                 Text(if (LocalDensity.current.fontScale >= 1.5f) "Bản thử" else "Bản thử trên máy",Modifier.weight(1f).padding(start=8.dp),fontSize=13.sp,color=Muted)
                                 TextButton(onClick={ s.signOut() },enabled=!s.writing) { Text("Thoát",fontWeight=FontWeight.Bold) }
@@ -126,6 +106,7 @@ class MainActivity : ComponentActivity() {
                                             Tab.FRIENDS -> Contacts(s)
                                             Tab.CAMERA -> if (s.tab==tab && panel==null) Capture(s)
                                             Tab.INBOX -> Inbox(s)
+                                            Tab.NOTIFICATIONS -> ActivityList(s,standalone=true)
                                             Tab.PROFILE -> Profile(s)
                                         }
                                     }
@@ -139,11 +120,12 @@ class MainActivity : ComponentActivity() {
                 s.panels.forEachIndexed { index,p ->
                     key(p) {
                         val visible = index==s.panels.lastIndex
-                        Box(Modifier.fillMaxSize().background(Ink).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }.then(if(visible) Modifier.semantics { isTraversalGroup=true } else Modifier.clearAndSetSemantics { })) {
+                        Box(Modifier.fillMaxSize().background(PageColor).pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }.then(if(visible) Modifier.semantics { isTraversalGroup=true } else Modifier.clearAndSetSemantics { })) {
                             when (p) {
                                 Panel.Login -> SignIn(s)
                                 Panel.Tools,Panel.Settings -> Tools(s)
                                 Panel.Recipients -> Recipients(s)
+                                Panel.Visits -> ProfileVisitors(s)
                                 Panel.Activity -> ActivityList(s)
                                 Panel.Streak -> Streak(s)
                                 Panel.Rollcall -> Rollcall(s)
@@ -163,13 +145,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable internal fun NoticeCard(message:String, modifier:Modifier=Modifier, dismiss:(()->Unit)?=null) {
     val shape=RoundedCornerShape(18.dp)
-    Row(modifier.fillMaxWidth().background(Color(0xff27241e),shape).border(1.dp,Honey.copy(alpha=.28f),shape)
+    Row(modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer,shape).border(1.dp,Honey.copy(alpha=.28f),shape)
         .padding(start=14.dp,end=if(dismiss==null) 14.dp else 4.dp,top=4.dp,bottom=4.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Rounded.NotificationsNone,null,Modifier.size(21.dp),tint=Honey)
         val scrolling=if(dismiss==null) Modifier else Modifier.heightIn(max=136.dp).verticalScroll(rememberScrollState())
         Text(message,Modifier.weight(1f).then(scrolling).padding(vertical=9.dp).semantics {liveRegion=LiveRegionMode.Polite},
-            color=Color.White,fontWeight=FontWeight.Medium,fontSize=15.sp,lineHeight=21.sp)
+            color=PageText,fontWeight=FontWeight.Medium,fontSize=15.sp,lineHeight=21.sp)
         if(dismiss!=null) IconButton(onClick=dismiss,modifier=Modifier.size(48.dp)) {
             Icon(Icons.Rounded.Close,"Đóng thông báo",Modifier.size(20.dp),tint=Muted)
         }
@@ -178,49 +160,52 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun Navigation(s:MobileState) {
     val feedback = LocalHapticFeedback.current
-    HorizontalDivider(color=Color.White.copy(alpha=.08f))
-    Row(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-        for (tab in Tab.entries) {
-            val chosen = tab==s.tab
-            val color by animateColorAsState(if (chosen) Honey else Muted,label="Màu tab")
-            val icon = when (tab) {
-                Tab.HOME -> Icons.Rounded.Home
-                Tab.FRIENDS -> Icons.Rounded.PeopleAlt
-                Tab.CAMERA -> Icons.Rounded.PhotoCamera
+    val density=LocalDensity.current
+    val labels=density.fontScale<1.31f && LocalConfiguration.current.screenHeightDp>=450
+    val shape=RoundedCornerShape(36.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp,vertical=5.dp).shadow(4.dp,shape)
+        .background(ProfileSurface,shape).border(1.dp,PageText.copy(.11f),shape).padding(4.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        for (tab in Tab.entries.filterNot { it==Tab.INBOX }) {
+            val chosen=tab==s.tab
+            val camera=tab==Tab.CAMERA
+            val color by animateColorAsState(if(chosen) Honey else Muted,label="Màu tab")
+            val icon=when(tab) {
+                Tab.HOME -> Icons.Outlined.Home
+                Tab.FRIENDS -> Icons.Outlined.PeopleAlt
+                Tab.CAMERA -> Icons.Outlined.PhotoCamera
+                Tab.NOTIFICATIONS -> Icons.Outlined.Notifications
+                Tab.PROFILE -> Icons.Outlined.FavoriteBorder
                 Tab.INBOX -> Icons.AutoMirrored.Rounded.Chat
-                Tab.PROFILE -> Icons.Rounded.AccountCircle
             }
-            val badge = when (tab) { Tab.INBOX -> s.unread>0; Tab.CAMERA -> s.draft!=null; else -> false }
-            val camera = tab==Tab.CAMERA
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).selectable(chosen,role=Role.Tab,onClick={
-                if (!chosen) feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            val badge=when(tab) {Tab.NOTIFICATIONS -> s.unread>0;Tab.CAMERA -> s.draft!=null || s.frames.isNotEmpty();else -> false}
+            val bg by animateColorAsState(if(chosen && !camera) Honey.copy(.11f) else Color.Transparent,label="Nền tab")
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(30.dp)).background(bg).selectable(chosen,role=Role.Tab,onClick={
+                if(!chosen) feedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 s.switch(tab)
-            }).heightIn(min=54.dp).semantics(mergeDescendants=true) {
+            }).heightIn(min=if(labels) 56.dp else 48.dp).semantics(mergeDescendants=true) {
                 contentDescription=tab.title
                 if(badge) stateDescription=if(camera) "Có ảnh nháp" else "Có thông báo"
             },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                Box(if (camera) Modifier.size(58.dp,48.dp).background(Honey,RoundedCornerShape(18.dp)) else Modifier.size(30.dp),contentAlignment=Alignment.Center) {
-                    Icon(icon,null,Modifier.size(if(camera) 28.dp else 25.dp),tint=if(camera) Ink else color)
-                    if(badge) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(if(camera) Color.White else Honey,CircleShape))
+                Box(if(camera) Modifier.size(43.dp,39.dp).background(Sun,RoundedCornerShape(14.dp)) else Modifier.size(27.dp),contentAlignment=Alignment.Center) {
+                    Icon(icon,null,Modifier.size(if(camera) 26.dp else 23.dp),tint=if(camera) Ink else color)
+                    if(badge) Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(if(camera) Ink else Honey,CircleShape))
                 }
-                if(!camera && LocalDensity.current.fontScale<1.3f) Text(tab.title,Modifier.clearAndSetSemantics { },fontSize=11.sp,maxLines=1,
-                    fontWeight=if(chosen) FontWeight.Bold else FontWeight.Medium,color=color)
+                if(labels) Text(tab.title,Modifier.clearAndSetSemantics { },fontSize=(if(LocalConfiguration.current.screenWidthDp<350) 10f else 11f).div(density.fontScale.coerceAtLeast(1f)).sp,
+                    lineHeight=14.sp,maxLines=1,fontWeight=if(chosen || camera) FontWeight.Bold else FontWeight.Medium,color=if(camera) PageText else color)
             }
         }
     }
 }
 
 @Composable internal fun Brand(modifier:Modifier=Modifier) {
-    Row(modifier.semantics(mergeDescendants=true) { },horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.rotate(-8f).size(33.dp).background(Honey,RoundedCornerShape(11.dp)),contentAlignment=Alignment.Center) {
-            Icon(Icons.Rounded.Favorite,null,Modifier.size(20.dp),tint=Ink)
-        }
+    Row(modifier.semantics(mergeDescendants=true) { },horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.brandmark),null,Modifier.size(34.dp))
         val scale=LocalDensity.current.fontScale.coerceAtLeast(1f)
-        Text(buildAnnotatedString { append("Locket"); withStyle(SpanStyle(color=Honey)) { append("QMST") } },
-            fontWeight=FontWeight.Black,fontSize=(21f/scale).sp,letterSpacing=(-.55).sp,maxLines=1)
+        Text("LocketQMST",color=Honey,fontWeight=FontWeight.ExtraBold,fontSize=(20f/scale).sp,letterSpacing=(-.55).sp,maxLines=1)
     }
 }
-@Composable internal fun Action(icon:ImageVector,description:String,enabled:Boolean=true,tint:Color=Color.White,
+@Composable internal fun Action(icon:ImageVector,description:String,enabled:Boolean=true,tint:Color=PageText,
                                 background:Color=SurfaceShade,click:()->Unit) {
     FilledIconButton(onClick=click,enabled=enabled,modifier=Modifier.size(48.dp),colors=IconButtonDefaults.filledIconButtonColors(
         containerColor=background,contentColor=tint,disabledContainerColor=background.copy(alpha=.55f),disabledContentColor=tint.copy(alpha=.4f))) {
@@ -229,8 +214,8 @@ class MainActivity : ComponentActivity() {
 }
 @Composable internal fun Primary(title:String, enabled:Boolean=true,busy:Boolean=false,primary:Boolean=true,icon:ImageVector?=null,click:()->Unit) {
     Button(onClick=click,enabled=enabled && !busy,modifier=Modifier.fillMaxWidth().heightIn(min=55.dp),
-        colors=ButtonDefaults.buttonColors(containerColor=if(primary) Honey else SurfaceShade,contentColor=if(primary) Ink else Color.White)) {
-        if(busy) Progress() else {
+        colors=ButtonDefaults.buttonColors(containerColor=if(primary) Sun else SurfaceShade,contentColor=if(primary) Ink else PageText)) {
+        if(busy) CircularProgressIndicator(Modifier.size(23.dp),color=if(primary) Ink else Honey,strokeWidth=2.5.dp) else {
             Text(title,fontSize=16.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
             if(icon!=null) Icon(icon,null,Modifier.padding(start=10.dp).size(20.dp))
         }
@@ -242,7 +227,7 @@ class MainActivity : ComponentActivity() {
 }
 @Composable internal fun Head(text:String) { Text(text,fontWeight=FontWeight.Bold,fontSize=18.sp,modifier=Modifier.semantics { heading() }) }
 @Composable internal fun Hint(text:String,center:Boolean=false,warning:Boolean=false) {
-    if(text.isNotBlank()) Text(text,color=if(warning) Color(0xffffae84) else Muted,fontSize=14.sp,lineHeight=20.sp,
+    if(text.isNotBlank()) Text(text,color=if(warning) MaterialTheme.colorScheme.tertiary else Muted,fontSize=14.sp,lineHeight=20.sp,
         textAlign=if(center) TextAlign.Center else TextAlign.Start,modifier=if(warning) Modifier.semantics {liveRegion=LiveRegionMode.Polite} else Modifier)
 }
 @Composable internal fun Field(value:String,onChange:(String)->Unit,hint:String,modifier:Modifier=Modifier,
@@ -270,11 +255,14 @@ class MainActivity : ComponentActivity() {
         val h=maxHeight
         Column(Modifier.widthIn(max=480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=h)
             .padding(horizontal=24.dp,vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.SpaceBetween) {
-            Brand(Modifier.padding(top=12.dp,bottom=8.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Brand() }
+                AppearanceMenu(compact=true)
+            }
             Image(painterResource(R.drawable.postcards),null,modifier=Modifier.fillMaxWidth().height((h*.39f).coerceIn(176.dp,332.dp))
-                .background(Brush.radialGradient(listOf(Color(0xff372141).copy(alpha=.62f),Color.Transparent),radius=with(LocalDensity.current) {215.dp.toPx()})).scale(enter))
+                .background(Brush.radialGradient(listOf(if(LightPage) Color(0x23ffba52) else Color(0xff372141).copy(alpha=.62f),Color.Transparent),radius=with(LocalDensity.current) {215.dp.toPx()})).scale(enter))
             Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp),modifier=Modifier.padding(vertical=18.dp)) {
-                Text(buildAnnotatedString { append("Mỗi ngày,\n"); withStyle(SpanStyle(color=Honey)) {append("gần nhau hơn.")} },fontSize=35.sp,
+                Text(buildAnnotatedString { append("Mỗi ngày,\n"); withStyle(SpanStyle(color=Honey)) {append("gần nhau hơn.")} },color=PageText,fontSize=35.sp,
                     fontWeight=FontWeight.Black,lineHeight=40.sp,letterSpacing=(-1.1).sp,textAlign=TextAlign.Center)
                 Text("Chia sẻ những điều nhỏ xíu trong ngày với hội bạn thân.",Modifier.widthIn(max=310.dp),fontSize=17.sp,lineHeight=23.sp,color=Muted,textAlign=TextAlign.Center)
             }

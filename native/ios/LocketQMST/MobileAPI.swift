@@ -107,6 +107,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
 
 struct Person: Identifiable, Equatable {
     var id: String, name: String, username: String, avatar: String
+    var localAvatar:String?
     init(_ raw: Object) {
         id = raw.text("id").nonempty ?? raw.text("uid")
         username = raw.text("username")

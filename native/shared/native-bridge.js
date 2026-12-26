@@ -4,6 +4,79 @@
   const native = window.webkit?.messageHandlers?.locketNative || window.LocketNative;
   if (!native?.postMessage) return;
   window.__locketNativeInstalled = true;
+  // Native appearance is local to this view. Keep the site's saved preference
+  // and the colours of images, canvases and exported media untouched.
+  function installAppearance() {
+    const root = document.documentElement;
+    if (!root?.style) return;
+    const light = {
+      'color-scheme':'light', '--ds-bg':'#fffdf9', '--ds-surface':'#f3f1f2', '--ds-surface-solid':'#ffffff',
+      '--ds-text':'#000000', '--ds-muted':'#555460', '--ds-muted-subtle':'#61616b',
+      '--ds-border':'#dddce0', '--ds-border-strong':'#c8ab65', '--ds-gold':'#815200',
+      '--ds-gold-hover':'#ffdd7d', '--gold-solid':'#ffd252', '--gold-text':'#815200',
+      '--ds-gold-soft':'#fff3d5', '--ds-gold-soft-2':'#ffefbf', '--surface-input':'#efedf0',
+      '--ds-control-hover':'#e9e6eb', '--ds-card-hover':'#ede9e5', '--error':'#b01241',
+      '--ds-shadow':'0 6px 20px #3b2b1310', '--yellow':'#ffd252', '--text-on-gold':'#0b0b0e',
+    };
+    const originals = new Map();
+    function paint(element, values) {
+      if (!originals.has(element)) originals.set(element, new Map());
+      const previous = originals.get(element);
+      for (const [key, value] of Object.entries(values)) {
+        if (!previous.has(key)) previous.set(key, [element.style.getPropertyValue(key),element.style.getPropertyPriority(key)]);
+        element.style.setProperty(key, value, 'important');
+      }
+    }
+    const controls = [
+      ['#clip-dialog .clip-fields select, #settings-root .settings-utilities, #app-topbar, .mobile-dock',
+        {background:'#fffdf9',color:'#000000','border-color':'#dddce0'}],
+      ['.button.primary, .membership-submit, #publish-photo, .social-button.primary, .clip-primary',
+        {background:'#ffd252',color:'#0b0b0e'}],
+    ];
+    function paintControls(container = document) {
+      for (const [selector, colors] of controls) {
+        if (container.matches?.(selector) && !originals.has(container)) paint(container,colors);
+        for (const element of container.querySelectorAll(selector)) {
+          if (!originals.has(element)) paint(element,colors);
+        }
+      }
+    }
+    function restoreControl(element, properties) {
+      for (const [key,[value,priority]] of properties) {
+        if (value) element.style.setProperty(key,value,priority);
+        else element.style.removeProperty(key);
+      }
+    }
+    // Large galleries and running camera timers frequently change text nodes.
+    // Paint only controls in inserted subtrees and release detached controls.
+    function updateControls(records) {
+      let removed = false;
+      for (const record of records) {
+        if (record.removedNodes.length) removed = true;
+        for (const node of record.addedNodes) if (node.nodeType === 1 && node.isConnected) paintControls(node);
+      }
+      if (removed) for (const [element, properties] of originals) if (!element.isConnected) {
+        restoreControl(element,properties);
+        originals.delete(element);
+      }
+    }
+    let observer;
+    window.__qmstSetLight = enabled => {
+      observer?.disconnect();
+      if (enabled === true) {
+        paint(root,light);
+        paintControls();
+        observer = new MutationObserver(updateControls);
+        observer.observe(root,{ childList:true,subtree:true });
+      } else {
+        for (const [element,properties] of originals) restoreControl(element,properties);
+        originals.clear();
+      }
+    };
+    window.__qmstSetLight(/*QMST_LIGHT*/false);
+  }
+  if (document.documentElement) installAppearance();
+  else if (document.addEventListener) document.addEventListener('readystatechange',installAppearance,{once:true});
   // Studio already sits below the native status bar and return button. Let
   // announcements take their actual height, including when the text changes.
   function layoutAnnouncement() {

@@ -35,41 +35,6 @@ import java.time.temporal.WeekFields
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-@Composable internal fun Profile(s:MobileState) {
-    val me=s.user ?:return
-    val ctx=LocalContext.current as MainActivity
-    var leave by remember {mutableStateOf(false)}
-    var story by remember(s.session, me.id) { mutableStateOf(false) }
-    if(story) StoryEditor(s) { story=false }
-    Screen(s,Tab.PROFILE) {
-        item { Row(verticalAlignment=Alignment.CenterVertically) {Title("Cá nhân",Modifier.weight(1f));Action(Icons.Rounded.Settings,"Cài đặt và công cụ") {s.push(Panel.Settings)} } }
-        item {
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                Avatar(me,78.dp)
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(me.name,fontWeight=FontWeight.Bold,fontSize=22.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    if(me.username.isNotEmpty()) Hint("@"+me.username)
-                    if(s.gold) Text("★  Gold",color=Honey,fontWeight=FontWeight.Bold,fontSize=14.sp)
-                }
-                Action(Icons.Rounded.Edit,"Chỉnh sửa hồ sơ") {s.push(Panel.EditProfile)}
-            }
-        }
-        item { Entry(Icons.Rounded.LocalFireDepartment,"Chuỗi "+s.streak+" ngày",if(s.streak>0) "Giữ nhịp nhé!" else "Bắt đầu hôm nay") {s.push(Panel.Streak)} }
-        item { Entry(Icons.Rounded.AutoAwesome,"Story QMST","Ghép tối đa 4 ảnh thành một story") { story=true } }
-        if(!s.demo) item { Entry(Icons.Rounded.Movie,"QMST Recap","Kỷ niệm của bạn") {ctx.studio("recap")} }
-        item { Head("Khoảnh khắc của bạn") }
-        grid(s,s.history.items)
-        if(s.history.loaded && s.history.items.isEmpty()) item { Empty(Icons.Rounded.Image,"Chưa có ảnh","Khoảnh khắc bạn đăng sẽ xuất hiện ở đây.") }
-        if(s.history.cursor!=null && "history" !in s.loading) item { Primary("Xem thêm ảnh",primary=false) {s.refresh("history",true)} }
-        item {
-            Loading(s,"history")
-            TextButton(onClick={leave=true},enabled=!s.writing && !s.authBusy,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) {
-                if(s.authBusy) Progress() else Text(if(s.demo) "Rời bản thử" else "Đăng xuất",color=Pink)
-            }
-        }
-    }
-    if(leave) Confirm(if(s.demo) "Rời bản thử?" else "Đăng xuất?",if(s.demo) "Ảnh và tin nhắn thử sẽ bị xóa khỏi bộ nhớ." else "Bạn sẽ cần đăng nhập lại trên máy này.",if(s.demo) "Rời bản thử" else "Đăng xuất",{leave=false}) {leave=false;s.signOut()}
-}
 @Composable internal fun Entry(icon:ImageVector,title:String,detail:String="",click:()->Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(SurfaceShade).clickable(role=Role.Button,onClick=click).padding(16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -79,9 +44,13 @@ import java.util.UUID
 @Composable internal fun Tools(s:MobileState) {
     val ctx=LocalContext.current as MainActivity
     val settings=s.panels.lastOrNull()==Panel.Settings
+    var story by remember(s.session) { mutableStateOf(false) }
+    if(story) StoryEditor(s) { story=false }
     Column(Modifier.fillMaxSize()) {
-        Toolbar(s,if(settings) "Cài đặt" else "Công cụ")
+        Toolbar(s,if(settings) "Cài đặt" else "Tiện ích")
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(!settings) Entry(Icons.Rounded.AutoAwesome,"Story QMST","Ghép tối đa 4 ảnh") { story=true }
+            AppearanceMenu()
             Entry(Icons.Rounded.Person,"Chỉnh sửa hồ sơ") { s.push(Panel.EditProfile) }
             Entry(Icons.Rounded.LocalFireDepartment,"Chuỗi và thành tích") { s.push(Panel.Streak) }
             Entry(Icons.Rounded.DateRange,"Rollcall","Album theo tuần") { s.push(Panel.Rollcall) }
@@ -177,6 +146,7 @@ import java.util.UUID
             Hint(if(s.partialStreak) "Chuỗi tạm tính từ phần lịch sử đã tải." else "Đăng mỗi ngày để giữ chuỗi của bạn.",center=true)
             LinearProgressIndicator(progress={count.toFloat()/next},modifier=Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),color=Honey,trackColor=SurfaceShade)
             Head("Còn "+(next-count)+" ngày đến mốc "+next)
+            s.shields?.let { Hint("Khiên bảo vệ còn lại trong tháng · "+it,center=true) }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
                 listOf(3,7,14,30,100,365).forEach { n -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
                     Icon(if(n<=count) Icons.Rounded.Stars else Icons.Rounded.Lock,null,tint=if(n<=count) Honey else Muted)
@@ -251,7 +221,7 @@ import java.util.UUID
     } }
 }
 
-@Composable internal fun ActivityList(s:MobileState) {
+@Composable internal fun ActivityList(s:MobileState,standalone:Boolean=false) {
     var current by remember {mutableStateOf<Moment?>(null)}
     var report by remember {mutableStateOf<JSONObject?>(null)}
     var busy by remember {mutableStateOf(false)};var retry by remember {mutableIntStateOf(0)}
@@ -273,10 +243,20 @@ import java.util.UUID
         finally {busy=false}
     }
     Column(Modifier.fillMaxSize()) {
-        Toolbar(s,"Thông báo")
-        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        if(!standalone) Toolbar(s,"Thông báo")
+        val list=rememberLazyListState()
+        var last by rememberSaveable { mutableIntStateOf(s.collapseCount) }
+        LaunchedEffect(s.collapseCount) {
+            if(standalone && last!=s.collapseCount && s.tab==Tab.NOTIFICATIONS) list.animateScrollToItem(0)
+            last=s.collapseCount
+        }
+        LazyColumn(Modifier.fillMaxSize(),state=list,contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            if(standalone) item { Row(verticalAlignment=Alignment.CenterVertically) {
+                Title("Thông báo",Modifier.weight(1f))
+                Action(Icons.Rounded.Refresh,"Làm mới thông báo",enabled="banner" !in s.loading) { s.visit(Tab.NOTIFICATIONS,true) }
+            } }
             if(s.banner.isNotBlank() || s.demo) item("announcement") {
-                NoticeCard(if (s.demo) "Thông báo mẫu · Mở Cá nhân → Story QMST để ghép và chia sẻ tối đa 4 ảnh." else s.banner)
+                NoticeCard(if (s.demo) "Thông báo mẫu · Mở Cá nhân → Tiện ích → Story QMST để ghép và chia sẻ tối đa 4 ảnh." else s.banner)
             }
             invitations(s)
             item {

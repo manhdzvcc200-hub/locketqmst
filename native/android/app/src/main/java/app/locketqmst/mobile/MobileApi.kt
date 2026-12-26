@@ -40,7 +40,7 @@ internal fun relative(raw: String, now: Instant = Instant.now()): String {
         else -> DateTimeFormatter.ofPattern("dd/MM/yyyy").withZone(ZoneId.systemDefault()).format(date)
     }
 }
-internal data class Person(val id: String, val name: String, val username: String = "", val avatar: String = "") {
+internal data class Person(val id: String, val name: String, val username: String = "", val avatar: String = "", val localAvatar: Int = 0) {
     constructor(o: JSONObject) : this(o.str("id").ifEmpty { o.str("uid") }, o.str("name").ifEmpty { o.str("displayName") }.ifEmpty { o.str("username") }.ifEmpty { "Bạn Locket" }, o.str("username"), o.str("avatar").ifEmpty { o.str("avatarUrl") })
     val initials get() = name.split(' ').takeLast(2).joinToString("") { it.take(1) }.uppercase()
 }

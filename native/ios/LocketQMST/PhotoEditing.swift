@@ -126,8 +126,8 @@ struct PhotoLooks: View {
                 RoundAction(symbol:"arrow.left.and.right",label:"Lật ảnh") { editor.transform(mirror:true) }.disabled(editor.processing)
                 ForEach(PhotoEditor.Look.allCases,id:\.rawValue) { option in
                     let active = option == editor.look
-                    Button(option.rawValue) { editor.apply(option) }.font(.subheadline.bold()).foregroundColor(active ? .ink:.white)
-                        .padding(.horizontal,15).frame(minHeight:44).background(active ? Color.gold:.panel,in:Capsule())
+                    Button(option.rawValue) { editor.apply(option) }.font(.subheadline.bold()).foregroundColor(active ? .onGold:.pageText)
+                        .padding(.horizontal,15).frame(minHeight:44).background(active ? Color.sunFill:.panel,in:Capsule())
                         .accessibilityAddTraits(active ? .isSelected:[])
                 }
             }

@@ -33,7 +33,7 @@ struct ExtraScreen: View {
                 content.frame(maxWidth:560).padding(18).frame(maxWidth:.infinity)
             }.background(Color.ink.ignoresSafeArea()).navigationTitle(page.rawValue).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() }.disabled(s.writing) } }
-        }.navigationViewStyle(.stack).preferredColorScheme(.dark).tint(.gold).interactiveDismissDisabled(s.writing)
+        }.navigationViewStyle(.stack).tint(.gold).interactiveDismissDisabled(s.writing)
     }
 }
 struct EditAccount:View {
@@ -109,7 +109,7 @@ struct EditAccount:View {
                 if s.writing { ProgressView().tint(.gold) }
                 if !feedback.isEmpty { Text(feedback).foregroundColor(.gold) }
             }
-            if !problem.isEmpty { Text(problem).foregroundColor(.orange); if original == nil { Button("Thử lại") { Task { await load() } } } }
+            if !problem.isEmpty { Text(problem).foregroundColor(.warningText); if original == nil { Button("Thử lại") { Task { await load() } } } }
         }.disabled(s.writing).task { await load() }.sheet(isPresented:$picker) {
             PhotoPicker { image in
                 picker = false
@@ -140,6 +140,7 @@ struct StreakDetails:View {
             Text(s.partialStreak ? "Chuỗi tạm tính từ phần lịch sử đã tải.":"Đăng mỗi ngày để giữ chuỗi của bạn.").foregroundColor(.muted).multilineTextAlignment(.center)
             ProgressView(value:Double(s.streak),total:Double(target)).tint(.gold)
             Text("Còn \(target-s.streak) ngày đến mốc \(target)").font(.headline)
+            if let shields = s.shields { Text("Khiên bảo vệ còn lại trong tháng · \(shields)").font(.subheadline).foregroundColor(.muted) }
             LazyVGrid(columns:[GridItem(.adaptive(minimum:42),spacing:7)]) {
                 ForEach(milestones,id:\.self) { days in
                     VStack(spacing:4) { Image(systemName:days<=s.streak ? "star.circle.fill":"lock.fill");Text(String(days)).font(.footnote.bold()) }.foregroundColor(days<=s.streak ? .gold:.muted)
@@ -186,7 +187,7 @@ struct WeeklyAlbum:View {
                 RoundAction(symbol:"chevron.right",label:"Tuần sau") { offset = max(0,offset-1) }.disabled(offset==0).opacity(offset==0 ? 0.45:1)
             }
             if loading { ProgressView().tint(.gold) }
-            else if !problem.isEmpty { Text(problem).foregroundColor(.orange);Button("Thử lại") { Task { await load() } }.frame(minHeight:44) }
+            else if !problem.isEmpty { Text(problem).foregroundColor(.warningText);Button("Thử lại") { Task { await load() } }.frame(minHeight:44) }
             else if photos.isEmpty { EmptyPanel(icon:"calendar",title:"Chưa có ảnh",detail:"Tuần này chưa có ảnh trong Rollcall.") }
             ForEach(photos) { photo in
                 VStack(alignment:.leading,spacing:12) {
@@ -202,6 +203,7 @@ struct WeeklyAlbum:View {
 }
 
 struct PhotoActivity:View {
+    var standalone = false
     @EnvironmentObject private var s:MobileStore
     @State private var current:Moment?
     @State private var data:Object?
@@ -227,7 +229,7 @@ struct PhotoActivity:View {
         }
         let reactions = report.rows("reactions")
         Text("Cảm xúc · \(reactions.count)").font(.headline)
-        if let message = report.rows("warnings").first?.text("message") { Text(message).foregroundColor(.orange) }
+        if let message = report.rows("warnings").first?.text("message") { Text(message).foregroundColor(.warningText) }
         ForEach(reactions.indices,id:\.self) { index in
             let raw = reactions[index]
             HStack { PersonLine(person:s.person(raw.text("userId")),subtitle:raw.text("createdAt").relative); Text(raw.text("reaction")).font(.title) }
@@ -236,7 +238,7 @@ struct PhotoActivity:View {
     var body:some View {
         LazyVStack(alignment:.leading,spacing:14) {
             if s.isDemo {
-                NoticeCard(message:"Thông báo mẫu · Mở Cá nhân → Story QMST để ghép và chia sẻ tối đa 4 ảnh.")
+                NoticeCard(message:"Thông báo mẫu · Mở Cá nhân → Tiện ích → Story QMST để ghép và chia sẻ tối đa 4 ảnh.")
             } else if !s.banner.isEmpty { NoticeCard(message:s.banner) }
             Invites()
             Button {
@@ -271,12 +273,10 @@ struct PhotoActivity:View {
                 }.padding(3)
             }.frame(height:102)
             if busy {ProgressView().tint(.gold)}
-            if !problem.isEmpty, let item = current {Text(problem).foregroundColor(.orange);Button("Thử lại") {Task {await load(item)}}}
+            if !problem.isEmpty, let item = current {Text(problem).foregroundColor(.warningText);Button("Thử lại") {Task {await load(item)}}}
             if s.isDemo {Text("Ảnh thử không có lượt xem thật.").foregroundColor(.muted)}
             if let report = data { detail(report) }
-        }.task { await s.load("history"); await s.load("friends") }
-            .task { await s.load("friend-requests",force:true); await s.load("conversations",force:true) }
-            .task { await s.refreshBanner() }
+        }.task { if !standalone { await s.openTab(.notifications) } }
     }
 }
 struct ScheduleList: View {
@@ -317,7 +317,7 @@ struct ScheduleList: View {
     var body:some View {
         LazyVStack(spacing:14) {
             if loading || s.writing {ProgressView().tint(.gold)}
-            if !problem.isEmpty {Text(problem).foregroundColor(.orange)}
+            if !problem.isEmpty {Text(problem).foregroundColor(.warningText)}
             if !feedback.isEmpty {Text(feedback).foregroundColor(.gold)}
             if !loading && problem.isEmpty && jobs.isEmpty {EmptyPanel(icon:"clock",title:"Chưa hẹn giờ",detail:"Bạn có thể chọn thời gian ở màn hình người nhận.")}
             ForEach(jobs.indices,id:\.self) { index in
@@ -326,7 +326,7 @@ struct ScheduleList: View {
                     VStack(alignment:.leading,spacing:6) {
                         Text(dateLabel(job.text("scheduledAt"))).font(.headline)
                         Text(label(job.text("status"))).font(.subheadline).foregroundColor(.muted)
-                        if !job.text("error").isEmpty {Text(job.text("error")).foregroundColor(.orange)}
+                        if !job.text("error").isEmpty {Text(job.text("error")).foregroundColor(.warningText)}
                     }
                     Spacer()
                     if job.text("status") == "pending" { Button("Hủy lịch",role:.destructive) { pending = job.text("id") }.frame(minHeight:44) }

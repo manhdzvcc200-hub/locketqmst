@@ -13,7 +13,9 @@ xcrun simctl boot "$sim" || true
 trap 'xcrun simctl shutdown "$sim" || true' EXIT
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" "$app"
-for view in verify welcome 0 1 2 3 4 login editor recipients chat viewer streak rollcall activity profile mine story notice notice-sheet banner; do
+xcrun simctl ui "$sim" appearance dark
+xcrun simctl ui "$sim" content_size large
+for view in verify welcome 0 1 2 3 4 5 login editor recipients chat viewer streak rollcall activity profile mine story visits pinned byday profile-tools notice notice-sheet banner; do
     SIMCTL_CHILD_QMST_SCREEN="$view" xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile
     if [[ "$view" == verify ]]; then
         container="$(xcrun simctl get_app_container "$sim" app.locketqmst.mobile data)"
@@ -32,8 +34,26 @@ for view in verify welcome 0 1 2 3 4 login editor recipients chat viewer streak 
         xcrun simctl io "$sim" screenshot "$output/iOS-$view.png"
     fi
 done
+# The banner screen is still open. Changing the OS setting must repaint it in place.
+xcrun simctl ui "$sim" appearance light
+sleep 2
+xcrun simctl io "$sim" screenshot "$output/iOS-Light-banner.png"
+for view in welcome 0 1 2 3 4 5 login editor recipients chat viewer story notice notice-sheet; do
+    SIMCTL_CHILD_QMST_SCREEN="$view" xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile
+    sleep 3
+    xcrun simctl spawn "$sim" launchctl list | grep 'app.locketqmst.mobile'
+    xcrun simctl io "$sim" screenshot "$output/iOS-Light-$view.png"
+done
+# A launch argument overrides defaults only for that process. No settings are persisted.
+SIMCTL_CHILD_QMST_SCREEN=welcome xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile -qmst.appearance dark
+sleep 3
+xcrun simctl io "$sim" screenshot "$output/iOS-Manual-dark.png"
+xcrun simctl ui "$sim" appearance dark
+SIMCTL_CHILD_QMST_SCREEN=welcome xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile -qmst.appearance light
+sleep 3
+xcrun simctl io "$sim" screenshot "$output/iOS-Manual-light.png"
 xcrun simctl ui "$sim" content_size accessibility-extra-extra-extra-large
-for view in welcome 0 2 login notice-sheet banner; do
+for view in welcome 0 2 4 5 login notice-sheet banner; do
     SIMCTL_CHILD_QMST_SCREEN="$view" xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile
     sleep 3
     xcrun simctl io "$sim" screenshot "$output/iOS-DynamicType-$view.png"

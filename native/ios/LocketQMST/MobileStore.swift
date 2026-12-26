@@ -3,9 +3,9 @@ import UIKit
 
 @MainActor final class MobileStore: ObservableObject {
     enum Tab: Int, CaseIterable {
-        case home, friends, camera, inbox, profile
-        var title: String { ["Trang chủ", "Bạn bè", "Camera", "Hộp thư", "Cá nhân"][rawValue] }
-        var symbol: String { ["house", "person.2", "camera", "bubble.left.and.bubble.right", "person.crop.circle"][rawValue] }
+        case home, friends, camera, inbox, profile, notifications
+        var title: String { ["Trang chủ", "Bạn bè", "Camera", "Hộp thư", "Cá nhân", "Thông báo"][rawValue] }
+        var symbol: String { ["house", "person.2", "camera", "bubble.left.and.bubble.right", "heart", "bell"][rawValue] }
     }
     @Published var tab: Tab = .home
     @Published var user: Person?
@@ -20,6 +20,11 @@ import UIKit
     @Published var history = PageData()
     @Published var timelineFilter: TimelineFilter = .latest
     @Published var streak = 0
+    @Published var shields:Int?
+    @Published var profileAccess = ProfileAccess()
+    @Published var showBadge = false
+    @Published var profileVisits:ProfileVisits?
+    @Published var savedPins = [String]()
     @Published var gold = false
     @Published var banner = ""
     @Published var friends = [Person]()
@@ -75,6 +80,7 @@ import UIKit
         sessionNumber += 1; api.invalidate(); user = nil; isDemo = false; tab = .home
         feed = PageData(); history = PageData(); timelineFilter = .latest
         historyRequestedDuringBootstrap = false
+        shields = nil; profileAccess = ProfileAccess(); showBadge = false; profileVisits = nil; savedPins = []
         streak = 0; gold = false; banner = ""
         friends = []; requests = []; conversations = []; hearts = []; errors = [:]; completed = []; loading = []
         clearDraft(); faces = [:]; demoMessages = [:]; extra = nil; partialStreak = false; studio = nil; chat = nil; preview = nil; writing = false
@@ -94,10 +100,10 @@ import UIKit
                 } else { toast = "Đã thêm vào bản thử trên máy." }
                 return
             }
-            if ["editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","verify"].contains(value) {
+            if ["editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","visits","pinned","byday","profile-tools","verify"].contains(value) {
                 demo()
                 if value == "verify" { await simulatorChecks(); return }
-                if value == "story" { tab = .profile }
+                if ["story","visits","pinned","byday","profile-tools"].contains(value) { tab = .profile }
                 if value == "mine" { timelineFilter = .mine }
                 if ["editor","recipients"].contains(value) {
                     tab = .camera; draft = UIImage(named:"afterglow"); draftCaption = "Nắng cuối ngày ☀️"; draftPeople = ["an"]
@@ -133,6 +139,7 @@ import UIKit
             historyRequestedDuringBootstrap = false
             if !history.loaded { await load("history") }
         }
+        if tab == .profile { await loadBadge() }
     }
     private func fetchBootstrap(_ tick: Int, revision: Int) async {
         do {
@@ -147,6 +154,11 @@ import UIKit
                 }
                 user = profile; gold = ["gold","diamond"].contains(raw.text("membershipTier")); streak = raw.object("streak").int("currentCount")
                 partialStreak = raw.object("streak").flag("isPartial")
+                shields = raw.object("streak").object("shield").countOrNil("remaining")
+                profileAccess = ProfileAccess(raw)
+                if profileAccess.valid() {
+                    savedPins = ProfilePins.read(UserDefaults.standard.stringArray(forKey:"qmst.pins."+profile.id) ?? [])
+                } else { clearGoldProfile() }
                 let announcement = raw.object("system").object("banner")
                 banner = announcement.flag("enabled") ? announcement.text("message") : ""
                 if let page = history.bootstrapHistory(raw.object("history"), owner:profile.id, inFlight:loading.contains("history")) {
@@ -195,11 +207,16 @@ import UIKit
         guard !signingIn, !signingOut else { return }
         reset(); isDemo = true; launching = false
         user = Person(["id":"me","name":"Bạn","username":"ban"])
+        user?.localAvatar = "pup"
         friends = [Person(["id":"an","name":"An Nhiên","username":"nhien.an"]), Person(["id":"minh","name":"Minh Anh","username":"minhanh"])]
         let iso = ISO8601DateFormatter()
         let a = Moment(["id":"sun", "userId":"an", "userName":"An Nhiên", "caption":"Mặt trời xuống biển rồi, còn cậu?", "createdAt":iso.string(from:Date().addingTimeInterval(-612))],art:"afterglow")
         let b = Moment(["id":"hill", "userId":"me", "userName":"Bạn", "caption":"Sáng nay ở trên đồi", "createdAt":iso.string(from:Date().addingTimeInterval(-9400))],art:"highland")
-        feed = PageData(items:[a,b],loaded:true); history = PageData(items:[b],loaded:true)
+        let c = Moment(["id":"camp","userId":"me","userName":"Bạn","caption":"Một đêm đầy sao","createdAt":iso.string(from:Date().addingTimeInterval(-86400))],art:"mooncamp")
+        let d = Moment(["id":"sea","userId":"me","userName":"Bạn","caption":"Chiều trên biển","createdAt":iso.string(from:Date().addingTimeInterval(-172800))],art:"afterglow")
+        feed = PageData(items:[a,b,c,d],loaded:true); history = PageData(items:[b,c,d],loaded:true)
+        shields = 2; savedPins = ["hill"]
+        profileVisits = ProfileVisits(["count":1,"viewers":[["id":"an","viewedAt":a.date]]],canSeePeople:true)
         demoMessages["an"] = [ChatLine(["id":"sample","text":"Hôm nay trời đẹp ghê!"])]
         conversations = [ContactThread(["id":"demo", "peerId":"an", "lastMessage":"Hôm nay trời đẹp ghê!", "updatedAt":a.date])]
         completed = ["friends", "friend-requests", "conversations"]; streak = 3
@@ -259,11 +276,47 @@ import UIKit
         case .home:
             await load(timelineFilter.rawValue,force:force)
             if force { await refreshBanner() }
-        case .profile: await load("history",force:force)
+        case .profile:
+            await load("history",force:force); await load("friends"); await loadBadge(force:force)
+        case .notifications:
+            await refreshBanner(); await load("history"); await load("friends")
+            await load("friend-requests",force:true); await load("conversations",force:true)
         case .friends: await load("friends",force:force); await load("friend-requests",force:force)
         case .inbox: await load("conversations",force:force); await load("friends"); await load("friend-requests",force:force)
         case .camera: if draft != nil { await load("friends") }
         }
+    }
+    func clearGoldProfile() {
+        showBadge = false; savedPins = []; profileVisits?.people = []; completed.remove("profile-preferences")
+    }
+    func setPins(_ values:[String],owner:String) {
+        guard owner == user?.id, !owner.isEmpty, isDemo || profileAccess.valid() else { return }
+        savedPins = ProfilePins.read(values)
+        if !isDemo { UserDefaults.standard.set(savedPins,forKey:"qmst.pins."+owner) }
+    }
+    func loadBadge(force:Bool = false) async {
+        let key = "profile-preferences", tick = sessionNumber
+        guard let owner = user?.id, !isDemo, profileAccess.valid(), !loading.contains(key), force || !completed.contains(key) else { return }
+        loading.insert(key)
+        defer { if sessionNumber == tick { loading.remove(key) } }
+        do {
+            let raw = try await request(key)
+            guard tick == sessionNumber, owner == user?.id, profileAccess.valid() else { return }
+            showBadge = raw.text("user_id") == owner && raw.flag("show_gold_badge")
+            completed.insert(key)
+        } catch { if tick == sessionNumber && (error as? MobileFailure)?.expired == true { handle(error) } }
+    }
+    func loadProfileVisits(force:Bool = false) async {
+        let key = "profile-views", tick = sessionNumber
+        guard let owner = user?.id, !isDemo, !loading.contains(key), force || profileVisits?.fresh() != true else { return }
+        loading.insert(key); errors.removeValue(forKey:key)
+        defer { if sessionNumber == tick { loading.remove(key) } }
+        do {
+            let raw = try await request(key)
+            guard tick == sessionNumber, owner == user?.id else { return }
+            guard let visits = ProfileVisits(raw,canSeePeople:profileAccess.valid()) else { throw MobileFailure("Chưa đọc được lượt xem hồ sơ.") }
+            profileVisits = visits
+        } catch { if tick == sessionNumber { handle(error,key:key) } }
     }
     func react(_ moment: Moment) async {
         guard !writing, !hearts.contains(moment.id) else { return }
@@ -297,6 +350,7 @@ import UIKit
             let post = Moment(["id":uuid,"userId":"me","userName":"Bạn","caption":draftCaption,"createdAt":ISO8601DateFormatter().string(from: Date())])
             faces[uuid] = picture; feed.items.insert(post,at:0); history.items.insert(post,at:0)
             if faces.count > 8, let last = history.items.last(where:{faces[$0.id] != nil}) { faces[last.id] = nil; feed.items.removeAll{$0.id == last.id}; history.items.removeAll{$0.id == last.id} }
+            savedPins = savedPins.filter { pin in history.items.contains { $0.id == pin } }
             clearDraft(); tab = .home; notice("Đã thêm vào bản thử trên máy."); return
         }
         let image = try await Task.detached(priority: .userInitiated) { try ExportPhoto.jpeg(picture) }.value
@@ -362,10 +416,16 @@ extension MobileStore {
             do {try await sendPhoto();preconditionFailure("An empty selection should be rejected")} catch {precondition(draft != nil)}
             draftPeople = ["an"];try await sendPhoto()
             precondition(draft == nil && history.items.first?.caption == "Bản thử" && feed.items.first?.id == history.items.first?.id)
+            let album = ProfileAlbum(history.items,owner:"me")
+            precondition(shields == 2 && profileVisits?.people.first?.id == "an" && savedPins == ["hill"])
+            precondition(album.visible(.pinned,pins:savedPins,day:nil).first?.id == "hill")
+            setPins(["camp","camp","sea"],owner:"me"); precondition(savedPins == ["camp","sea"])
+            setPins([],owner:"other"); precondition(savedPins.count == 2)
+            precondition(!album.visible(.date,pins:savedPins,day:album.days.first).isEmpty)
             let friend = feed.items.first(where:{$0.userId == "an"})!
             await react(friend);await react(friend);precondition(hearts.count == 1)
-            await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty)
-            try "Story (12 layouts), photo export, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
+            await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty && savedPins.isEmpty && profileVisits == nil)
+            try "Story (12 layouts), photo export, profile pins, date filters, visits, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
         } catch {preconditionFailure("Local simulator check failed: " + error.localizedDescription)}
     }
 }

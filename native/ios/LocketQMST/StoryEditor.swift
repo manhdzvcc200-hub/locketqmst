@@ -84,14 +84,14 @@ private struct StoryThumbnail: View {
         let shape = RoundedRectangle(cornerRadius:16,style:.continuous)
         Color.panel.frame(width:72,height:72).overlay {
             if let image = selectedImage ?? thumbnail { Image(uiImage:image).resizable().scaledToFill() }
-            else if selectionFailed || failed { Image(systemName:"exclamationmark.triangle").foregroundColor(.orange) }
+            else if selectionFailed || failed { Image(systemName:"exclamationmark.triangle").foregroundColor(.warningText) }
             else { ProgressView().tint(.gold) }
         }.clipShape(shape)
             .overlay(shape.strokeBorder(position == nil ? Color.edge : .gold, lineWidth:position == nil ? 1 : 3))
             .overlay(alignment:.topTrailing) {
                 if let number = position {
-                    Text("\(number)").font(.system(size:13,weight:.black,design:.rounded)).foregroundColor(.ink)
-                        .frame(width:23,height:23).background(Color.gold,in:Circle()).padding(4)
+                    Text("\(number)").font(.system(size:13,weight:.black,design:.rounded)).foregroundColor(.onGold)
+                        .frame(width:23,height:23).background(Color.sunFill,in:Circle()).padding(4)
                 }
             }
             .task(id:position != nil) {
@@ -173,7 +173,7 @@ private struct StoryThumbnail: View {
                 .buttonStyle(Press(primary:true)).disabled(current == nil).opacity(current == nil ? 0.45 : 1)
                 .padding(.horizontal,18).padding(.vertical,10)
         }.frame(maxWidth:580).frame(maxWidth:.infinity)
-            .background(Color.ink.ignoresSafeArea()).foregroundColor(.white).tint(.gold).preferredColorScheme(.dark)
+            .background(Color.ink.ignoresSafeArea()).foregroundColor(.pageText).tint(.gold)
             .sheet(item:$share) { result in if active { SharePhoto(image:result.image) } }
             .onAppear { reconcile(photos) }
             .onChange(of:photos,perform:reconcile)
@@ -256,7 +256,7 @@ private struct StoryThumbnail: View {
 
     private func accent(_ option: StoryTheme) -> Color {
         switch option {
-        case .sun: return .gold
+        case .sun: return .sunFill
         case .night: return Color(red:0.60,green:0.68,blue:1)
         case .rose: return Color(red:1,green:0.62,blue:0.76)
         }
@@ -270,7 +270,7 @@ private struct StoryThumbnail: View {
                 Button { theme = option; typing = false } label: {
                     HStack(spacing:7) {
                         Circle().fill(tint).frame(width:20,height:20).overlay {
-                            if selected { Image(systemName:"checkmark").font(.system(size:11,weight:.black)).foregroundColor(.ink) }
+                            if selected { Image(systemName:"checkmark").font(.system(size:11,weight:.black)).foregroundColor(.onGold) }
                         }
                         Text(option.title).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.75)
                     }.frame(maxWidth:.infinity,minHeight:46)
@@ -278,7 +278,7 @@ private struct StoryThumbnail: View {
                         .overlay(Capsule().strokeBorder(selected ? tint : Color.clear,lineWidth:1.5))
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.accessibilityElement(children:.contain).accessibilityLabel("Màu story")
+        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityElement(children:.contain).accessibilityLabel("Màu story")
     }
 
     private func photoPicker(_ photos: [StoryPhoto]) -> some View {
@@ -306,7 +306,7 @@ private struct StoryThumbnail: View {
             }
             if s.loading.contains("history") { ProgressView().tint(.gold).frame(maxWidth:.infinity) }
             else if let error = s.errors["history"] {
-                Text(error).font(.footnote).foregroundColor(.orange)
+                Text(error).font(.footnote).foregroundColor(.warningText)
                 Button("Tải lại ảnh") { loadNextPage() }.frame(minHeight:44).foregroundColor(.gold)
             } else if photos.count > 1 {
                 Text(chosen.count == 4 ? "Bỏ chọn một ảnh để thay ảnh khác." : "Story ghép ảnh theo thứ tự bạn chọn.")

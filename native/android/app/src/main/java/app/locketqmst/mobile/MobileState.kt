@@ -10,10 +10,11 @@ import org.json.JSONObject
 import java.time.Instant
 import java.util.UUID
 
-internal enum class Tab(val title: String) { HOME("Trang chủ"), FRIENDS("Bạn bè"), CAMERA("Camera"), INBOX("Hộp thư"), PROFILE("Cá nhân") }
+internal enum class Tab(val title: String) { HOME("Trang chủ"), FRIENDS("Bạn bè"), CAMERA("Camera"), NOTIFICATIONS("Thông báo"), PROFILE("Cá nhân"), INBOX("Hộp thư") }
 internal sealed interface Panel {
     data object Login: Panel
     data object Tools: Panel
+    data object Visits: Panel
     data object Activity: Panel
     data object Settings: Panel
     data object EditProfile: Panel
@@ -43,6 +44,11 @@ internal class MobileState : ViewModel() {
     var invites by mutableStateOf<List<Person>>(emptyList()); private set
     var threads by mutableStateOf<List<Conversation>>(emptyList()); private set
     var streak by mutableIntStateOf(0); private set
+    var shields by mutableStateOf<Int?>(null); private set
+    var profileAccess by mutableStateOf(ProfileAccess()); private set
+    var showBadge by mutableStateOf(false); private set
+    var visits by mutableStateOf<ProfileVisits?>(null); private set
+    var demoPins by mutableStateOf(emptyList<String>())
     var gold by mutableStateOf(false); private set
     var partialStreak by mutableStateOf(false); private set
     var banner by mutableStateOf(""); private set
@@ -84,6 +90,7 @@ internal class MobileState : ViewModel() {
         session++; api.invalidate(); user = null; demo = false; tab = Tab.HOME; panels.clear(); loginError = ""; notice = null
         feed = PhotoPage(); history = PhotoPage(); historyRequestedDuringBootstrap = false
         friends = emptyList(); invites = emptyList(); threads = emptyList()
+        shields=null; profileAccess=ProfileAccess(); visits=null; showBadge=false; demoPins=emptyList()
         streak = 0; partialStreak = false; gold = false; banner = ""; liked = emptySet(); loading = emptySet(); complete = emptySet(); errors.clear()
         clearDraft(); localPhotos.clear(); demoChat.clear(); mine = false; writing = false; returnFromTools = false
     }
@@ -95,11 +102,14 @@ internal class MobileState : ViewModel() {
     }
     fun sample() {
         if (authBusy) return
-        reset(); launching = false; demo = true; user = Person("me","Bạn","ban"); streak = 3
+        reset(); launching = false; demo = true; user = Person("me","Bạn","ban",localAvatar=R.drawable.pup); streak = 3
         friends = listOf(Person("an","An Nhiên","nhien.an"),Person("minh","Minh Anh","minhanh"))
         val a = Moment("sun",friends[0],"Mặt trời xuống biển rồi, còn cậu?", Instant.now().minusSeconds(612).toString(),art=R.drawable.afterglow)
         val b = Moment("hill",user!!,"Sáng nay ở trên đồi",Instant.now().minusSeconds(9400).toString(),art=R.drawable.highland)
-        feed = PhotoPage(listOf(a,b),loaded=true); history = PhotoPage(listOf(b),loaded=true)
+        val c=Moment("camp",user!!,"Một đêm đầy sao",Instant.now().minusSeconds(86400).toString(),art=R.drawable.mooncamp)
+        val d=Moment("sea",user!!,"Chiều trên biển",Instant.now().minusSeconds(172800).toString(),art=R.drawable.afterglow)
+        feed = PhotoPage(listOf(a,b,c,d),loaded=true); history = PhotoPage(listOf(b,c,d),loaded=true)
+        shields=2; demoPins=listOf("hill"); visits=ProfileVisits(1,listOf(ProfileVisit("an",a.date)),System.currentTimeMillis())
         demoChat["an"] = listOf(ChatLine("sample","Hôm nay trời đẹp ghê!",false))
         threads = listOf(Conversation("demo","an","Hôm nay trời đẹp ghê!",a.date)); complete = setOf("friends","friend-requests","conversations")
     }
@@ -138,6 +148,7 @@ internal class MobileState : ViewModel() {
     fun resumeNative() {
         if (demo || user==null) return
         api.invalidate()
+        complete -= "profile-preferences"
         viewModelScope.launch {
             // Studio can have published a new photo. Allow bootstrap to supply
             // the fresh page that would otherwise require a second request.
@@ -170,6 +181,9 @@ internal class MobileState : ViewModel() {
                 if (user != null && user?.id != person.id) { reset(); launching = true; refreshSession(); return }
                 gold = raw.str("membershipTier") in setOf("gold","diamond"); streak = raw.obj("streak").optInt("currentCount",0)
                 partialStreak=raw.obj("streak").optBoolean("isPartial")
+                shields=raw.obj("streak").obj("shield").countOrNull("remaining")
+                profileAccess=ProfileAccess.read(raw)
+                if(!profileAccess.valid()) { showBadge=false; visits=visits?.copy(people=emptyList()); complete -= "profile-preferences" }
                 val info = raw.obj("system").obj("banner"); banner = if (info.optBoolean("enabled")) info.str("message") else ""
                 raw.optJSONObject("feed")?.let { feed = feed.applyResponse(it); errors.remove("feed") }
                 history.bootstrapHistory(raw.obj("history"), person.id, "history" in loading)?.let {
@@ -191,6 +205,7 @@ internal class MobileState : ViewModel() {
                     historyRequestedDuringBootstrap = false
                     if (!history.loaded) load("history")
                 }
+                if (tab==Tab.PROFILE && user!=null) loadBadge(false)
             }
         }
     }
@@ -232,10 +247,41 @@ internal class MobileState : ViewModel() {
                 Tab.HOME -> { load(if (mine) "history" else "feed",force); if(force) refreshBanner() }
                 Tab.FRIENDS -> { load("friends",force); load("friend-requests",force) }
                 Tab.INBOX -> { load("conversations",force); load("friends"); load("friend-requests",force) }
-                Tab.PROFILE -> load("history",force)
+                Tab.PROFILE -> {
+                    load("history",force); load("friends")
+                    loadBadge(force)
+                }
+                Tab.NOTIFICATIONS -> if(force) { refreshBanner(); load("friend-requests",true); load("conversations",true) }
                 Tab.CAMERA -> if (draft != null) load("friends")
             }
         }
+    }
+    private suspend fun loadBadge(force:Boolean) {
+        val owner=user?.id ?: return
+        val key="profile-preferences"
+        if(demo || !profileAccess.valid() || key in loading || (!force && key in complete)) return
+        val tick=session; loading += key
+        try {
+            val raw=request(key)
+            if(tick==session && user?.id==owner && profileAccess.valid()) {
+                showBadge=raw.str("user_id")==owner && raw.opt("show_gold_badge")==true
+                complete += key
+            }
+        } catch(e:Exception) { if(tick==session && (e as? AppError)?.expired==true) handle(e) }
+        finally { if(tick==session) loading -= key }
+    }
+    // Views are optional and read only when the owner opens the detail panel.
+    suspend fun loadVisits(force:Boolean=false) {
+        val owner=user?.id ?: return
+        val key="profile-views"
+        if(demo || key in loading || (!force && visits?.fresh(System.currentTimeMillis())==true)) return
+        val tick=session; loading += key; errors.remove(key)
+        try {
+            val raw=request(key)
+            if(tick!=session || user?.id!=owner) return
+            visits=profileVisits(raw,profileAccess.valid(),System.currentTimeMillis()) ?: throw AppError("Chưa đọc được lượt xem hồ sơ.")
+        } catch(e:Exception) { if(tick==session) handle(e,key) }
+        finally { if(tick==session) loading -= key }
     }
     fun write(onError:(String)->Unit={ notice=it }, task:suspend ()->Unit) {
         if (writing || authBusy) return
@@ -284,6 +330,7 @@ internal class MobileState : ViewModel() {
                 if (localPhotos.size>8) history.items.lastOrNull { it.id in localPhotos }?.let { localPhotos.remove(it.id) }
                 feed=feed.copy(items=listOf(post)+feed.items.filter { it.id in localPhotos || it.art!=0 })
                 history=history.copy(items=listOf(post)+history.items.filter { it.id in localPhotos || it.art!=0 })
+                demoPins=demoPins.filter { pin -> history.items.any { it.id==pin } }
                 notice="Đã thêm vào bản thử trên máy."
             } else {
                 val image = withContext(Dispatchers.Default) { jpeg(prepared) }

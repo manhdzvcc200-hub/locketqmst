@@ -166,7 +166,7 @@ struct CaptureScreen: View {
                 VStack(spacing:18) {
                     HStack {
                         if s.draft != nil { RoundAction(symbol:"xmark",label:"Bỏ ảnh") { discard = true } }
-                        else { RoundAction(symbol:"bolt" + (camera.flash ? ".fill":".slash"),label:camera.flash ? "Tắt đèn flash":"Bật đèn flash",color:camera.flash ? .gold:.white) { camera.flash.toggle() }.disabled(!camera.torchAvailable).opacity(camera.torchAvailable ? 1 : 0.38) }
+                        else { RoundAction(symbol:"bolt" + (camera.flash ? ".fill":".slash"),label:camera.flash ? "Tắt đèn flash":"Bật đèn flash",color:camera.flash ? .gold:.pageText) { camera.flash.toggle() }.disabled(!camera.torchAvailable).opacity(camera.torchAvailable ? 1 : 0.38) }
                         Spacer(minLength:2)
                         Text(s.draft == nil ? (editor.booth ? "Tấm \(editor.frames.count+1) / 4" : "Camera"):"Ảnh của bạn")
                             .font(.headline).lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -205,7 +205,7 @@ struct CaptureScreen: View {
                             }.accessibilityLabel(camera.active ? "Chụp ảnh":"Mở camera").disabled(camera.busy)
                             Spacer(); RoundAction(symbol:"arrow.triangle.2.circlepath.camera",label:"Đổi camera") { camera.configure(flip:true) }.disabled(!camera.active || !camera.canSwap || camera.busy).opacity(camera.canSwap ? 1:0.4)
                         }.padding(.horizontal,24)
-                        if !camera.message.isEmpty && camera.active { Text(camera.message).font(.footnote).foregroundColor(.orange) }
+                        if !camera.message.isEmpty && camera.active { Text(camera.message).font(.footnote).foregroundColor(.warningText) }
                         boothControls
                     }
                 }.frame(maxWidth:textSize.isAccessibilitySize ? 500 : min(500,max(255,g.size.height-210))).padding(.vertical,14).padding(.horizontal,16).frame(maxWidth:.infinity)
@@ -230,7 +230,7 @@ struct CaptureScreen: View {
                 if let image = img { setDraft(image) } else { s.notice("Không mở được ảnh này.") }
             }
         }
-        .sheet(isPresented:$recipients) { Recipients().notices(s).environmentObject(s).preferredColorScheme(.dark) }
+        .sheet(isPresented:$recipients) { Recipients().notices(s).environmentObject(s) }
         .confirmationDialog("Bỏ ảnh đang chỉnh?",isPresented:$discard,titleVisibility:.visible) {
             Button("Bỏ ảnh",role:.destructive) { editor.reset(); s.clearDraft(); camera.begin(request:false) }; Button("Giữ lại",role:.cancel) {}
         }
@@ -267,7 +267,7 @@ struct CaptureScreen: View {
                     if camera.blocked, let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } else { camera.begin() }
                 }.buttonStyle(Press(primary:true)).frame(maxWidth:textSize.isAccessibilitySize ? .infinity : 206)
                 Button("Chọn từ thư viện") { camera.stop(); picker = true }.font(.subheadline.bold()).frame(minHeight:44)
-            }.padding(20)
+            }.dynamicTypeSize(...DynamicTypeSize.accessibility1).padding(20)
         }
     }
 }
@@ -302,12 +302,12 @@ struct Recipients: View {
                         }
                     }.padding(.horizontal,18)
                 }
-                if !problem.isEmpty { Text(problem).foregroundColor(.orange).font(.footnote).padding(.horizontal) }
+                if !problem.isEmpty { Text(problem).foregroundColor(.warningText).font(.footnote).padding(.horizontal) }
                 if s.isDemo { Text("Ảnh thử chỉ ở trên máy và mất khi thoát bản thử.").font(.footnote).foregroundColor(.muted).multilineTextAlignment(.center).padding(.horizontal) }
                 Button { Task {
                     do { try await s.sendPhoto(); dismiss() } catch { problem = error.localizedDescription; if (error as? MobileFailure)?.expired == true { s.handle(error) } }
                 } } label: {
-                    if s.writing { ProgressView().tint(.ink) } else { Text(s.isDemo ? "Thêm vào bản thử" : (s.draftDate == nil ? "Gửi cho \(s.draftPeople.count) bạn":"Đặt lịch cho \(s.draftPeople.count) bạn")) }
+                    if s.writing { ProgressView().tint(.onGold) } else { Text(s.isDemo ? "Thêm vào bản thử" : (s.draftDate == nil ? "Gửi cho \(s.draftPeople.count) bạn":"Đặt lịch cho \(s.draftPeople.count) bạn")) }
                 }.buttonStyle(Press(primary:true)).disabled(s.draftPeople.isEmpty).opacity(s.draftPeople.isEmpty ? 0.46:1).padding(.horizontal,18).padding(.bottom,8)
             }.disabled(s.writing).navigationTitle("Gửi đến").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement:.cancellationAction) { Button("Quay lại") { dismiss() }.disabled(s.writing) } }

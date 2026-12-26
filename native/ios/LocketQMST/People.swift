@@ -7,7 +7,7 @@ struct PersonLine: View {
         HStack(spacing:12) {
             Avatar(person:person,size:48)
             VStack(alignment:.leading,spacing:4) {
-                Text(person.name).font(.headline).foregroundColor(.white).lineLimit(2)
+                Text(person.name).font(.headline).foregroundColor(.pageText).lineLimit(2)
                 if !subtitle.isEmpty || !person.username.isEmpty {
                     Text(subtitle.nonempty ?? ("@" + person.username)).font(.subheadline).foregroundColor(.muted).lineLimit(2)
                 }
@@ -53,7 +53,7 @@ struct Contacts: View {
             if !search.clean.isEmpty && !s.isDemo {
                 Button { lookup() } label: { Label(searching ? "Đang tìm…":"Tìm trên Locket",systemImage:"person.badge.plus").frame(minHeight:44) }.disabled(searching)
             }
-            if !problem.isEmpty { Text(problem).foregroundColor(.orange).font(.callout) }
+            if !problem.isEmpty { Text(problem).foregroundColor(.warningText).font(.callout) }
             if let p = result, !s.friends.contains(where:{$0.id == p.id}) {
                 HStack { PersonLine(person:p); Button(invited ? "Đã mời":"Kết bạn") { Task {
                     do { try await s.friendAction(p.id,action:"request"); invited = true } catch { s.handle(error) }
@@ -106,7 +106,7 @@ struct FriendHistory: View {
                 VStack(spacing:18) {
                     Avatar(person:person,size:86); Text(person.name).font(.title2.bold())
                     if !person.username.isEmpty { Text("@" + person.username).foregroundColor(.muted) }
-                    if !error.isEmpty { Text(error).foregroundColor(.orange); Button("Thử lại") { Task { await load() } } }
+                    if !error.isEmpty { Text(error).foregroundColor(.warningText); Button("Thử lại") { Task { await load() } } }
                     if page.loaded && page.items.isEmpty { Text("Chưa có ảnh được chia sẻ.").foregroundColor(.muted) }
                     LazyVGrid(columns:[GridItem(.adaptive(minimum:90),spacing:6)],spacing:6) {
                         ForEach(page.items) { item in Button { focus = item } label: { Color.panel.aspectRatio(1,contentMode:.fit).overlay { Photo(moment:item) }.clipShape(RoundedRectangle(cornerRadius:15)) }.buttonStyle(.plain) }
@@ -147,7 +147,7 @@ struct Inbox: View {
                 } label: {
                     HStack { PersonLine(person:peer,subtitle:thread.text.nonempty ?? "Khoảnh khắc")
                         VStack(alignment:.trailing) { Text(thread.date.relative).font(.caption).foregroundColor(.muted)
-                            if thread.unread > 0 { Text(String(thread.unread)).foregroundColor(.ink).font(.footnote.bold()).padding(5).background(Color.gold,in:Capsule()) }
+                            if thread.unread > 0 { Text(String(thread.unread)).foregroundColor(.onGold).font(.footnote.bold()).padding(5).background(Color.sunFill,in:Capsule()) }
                         }
                     }.padding(.vertical,4)
                 }.buttonStyle(.plain)
@@ -231,8 +231,8 @@ struct Conversation: View {
                         ForEach(messages) { m in
                             HStack {
                                 if m.isMe { Spacer(minLength:42) }
-                                Text(m.text.nonempty ?? "Khoảnh khắc").foregroundColor(m.isMe ? .ink:.white).padding(.horizontal,16).padding(.vertical,12)
-                                    .background(m.isMe ? Color.gold:Color.panel,in:RoundedRectangle(cornerRadius:21,style:.continuous)).textSelection(.enabled)
+                                Text(m.text.nonempty ?? "Khoảnh khắc").foregroundColor(m.isMe ? .onGold:.pageText).padding(.horizontal,16).padding(.vertical,12)
+                                    .background(m.isMe ? Color.sunFill:Color.panel,in:RoundedRectangle(cornerRadius:21,style:.continuous)).textSelection(.enabled)
                                 if !m.isMe { Spacer(minLength:42) }
                             }
                         }
@@ -244,13 +244,13 @@ struct Conversation: View {
                 HStack { Photo(moment:m).frame(width:44,height:44).clipShape(RoundedRectangle(cornerRadius:10)); Text("Trả lời khoảnh khắc").font(.footnote); Spacer()
                     RoundAction(symbol:"xmark",label:"Bỏ trả lời ảnh") { reply = nil } }.padding(.horizontal)
             }
-            if !warning.isEmpty { Text(warning).foregroundColor(.orange).font(.footnote).padding(.horizontal) }
+            if !warning.isEmpty { Text(warning).foregroundColor(.warningText).font(.footnote).padding(.horizontal) }
             if route.peer.id.isEmpty {
                 Text("LocketQMST hiện chỉ hỗ trợ đọc tin nhắn nhóm.").font(.footnote).foregroundColor(.muted).padding()
             } else { HStack {
                 TextField("Nhắn gì đó…",text:$text).fieldSkin().submitLabel(.send).onSubmit { Task { await send() } }.disabled(sending)
                 Button { Task { await send() } } label: {
-                    Image(systemName:"arrow.up").font(.title3.bold()).frame(width:48,height:48).foregroundColor(.ink).background(Color.gold,in:Circle())
+                    Image(systemName:"arrow.up").font(.title3.bold()).frame(width:48,height:48).foregroundColor(.onGold).background(Color.sunFill,in:Circle())
                 }.disabled(text.clean.isEmpty || sending || busy).opacity(text.clean.isEmpty || sending ? 0.5 : 1).accessibilityLabel("Gửi tin nhắn")
             }.padding(.horizontal,16).padding(.bottom,12) }
         }.background(Color.ink.ignoresSafeArea()).tint(.gold).task { await load() }.interactiveDismissDisabled(sending)

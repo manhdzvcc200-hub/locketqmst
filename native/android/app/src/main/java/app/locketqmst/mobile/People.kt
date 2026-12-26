@@ -147,7 +147,7 @@ internal fun LazyListScope.invitations(s:MobileState) {
                 PersonRow(peer,Modifier.weight(1f),thread.last.ifBlank {"Khoảnh khắc"})
                 Column(horizontalAlignment=Alignment.End) {
                     Text(relative(thread.date),fontSize=12.sp,color=Muted)
-                    if(thread.unread>0) Text(thread.unread.toString(),Modifier.background(Honey,CircleShape).padding(horizontal=8.dp,vertical=3.dp),color=Ink,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                    if(thread.unread>0) Text(thread.unread.toString(),Modifier.background(Sun,CircleShape).padding(horizontal=8.dp,vertical=3.dp),color=Ink,fontWeight=FontWeight.Bold,fontSize=12.sp)
                 }
             }
         }
@@ -209,7 +209,7 @@ internal fun LazyListScope.invitations(s:MobileState) {
                     if(line.me) Spacer(Modifier.width(46.dp))
                     Column(Modifier.weight(1f,fill=false)) {
                         if(group && !line.me) Text(s.person(line.sender).name,color=Muted,fontSize=12.sp)
-                        SelectionContainer { Text(line.text.ifBlank {"Khoảnh khắc"},Modifier.background(if(line.me) Honey else SurfaceShade,RoundedCornerShape(21.dp)).padding(horizontal=16.dp,vertical=12.dp),color=if(line.me) Ink else Color.White) }
+                        SelectionContainer { Text(line.text.ifBlank {"Khoảnh khắc"},Modifier.background(if(line.me) Sun else SurfaceShade,RoundedCornerShape(21.dp)).padding(horizontal=16.dp,vertical=12.dp),color=if(line.me) Ink else PageText) }
                     }
                     if(!line.me) Spacer(Modifier.width(46.dp))
                 }
@@ -224,7 +224,7 @@ internal fun LazyListScope.invitations(s:MobileState) {
         if(group) Box(Modifier.padding(16.dp)) {Hint("LocketQMST hiện chỉ hỗ trợ đọc tin nhắn nhóm.")}
         else Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Field(text,{text=it},"Nhắn gì đó…",Modifier.weight(1f),lines=4,enabled=!s.writing,keyboard=KeyboardOptions(imeAction=ImeAction.Send),actions=KeyboardActions(onSend={send()}))
-            if(s.writing) Progress() else Action(Icons.Rounded.ArrowUpward,"Gửi tin nhắn",enabled=text.isNotBlank() && !busy,tint=Ink,background=Honey) {send()}
+            if(s.writing) Progress() else Action(Icons.Rounded.ArrowUpward,"Gửi tin nhắn",enabled=text.isNotBlank() && !busy,tint=Ink,background=Sun) {send()}
         }
     }
 }

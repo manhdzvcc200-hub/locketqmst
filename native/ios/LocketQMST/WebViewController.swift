@@ -7,7 +7,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     var startPage = "camera"
     private static let home = URL(string: "https://locketqmst.vercel.app/#feed")!
     private static let maxDownloadSize = 128 * 1024 * 1024
-    private static let obsidian = UIColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0, alpha: 1)
+    private static let obsidian = UIColor.qmstPage
     private static let champagneGold = UIColor(red: 232.0 / 255.0, green: 198.0 / 255.0, blue: 112.0 / 255.0, alpha: 1)
     private static let onChampagneGold = UIColor(red: 20.0 / 255.0, green: 18.0 / 255.0, blue: 12.0 / 255.0, alpha: 1)
     private var webView: WKWebView!
@@ -32,7 +32,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         content.add(WeakMessageHandler(self), name: "locketNative")
         if let scriptURL = Bundle.main.url(forResource: "native-bridge", withExtension: "js"),
            let script = try? String(contentsOf: scriptURL, encoding: .utf8) {
-            content.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            let coloredScript = script.replacingOccurrences(of:"/*QMST_LIGHT*/false",with:lightScriptValue)
+            content.addUserScript(WKUserScript(source:coloredScript,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .default()
@@ -63,7 +64,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.load(URLRequest(url: URL(string: "https://locketqmst.vercel.app/" + path)!))
     }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    override var preferredStatusBarStyle: UIStatusBarStyle { .default }
 
     private func configureErrorPanel() {
         errorPanel.axis = .vertical
@@ -74,7 +75,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let label = UILabel()
         label.text = "Chưa thể mở LocketQMST.\nBạn kiểm tra kết nối mạng rồi thử lại nhé."
         label.font = .preferredFont(forTextStyle: .body)
-        label.textColor = .white
+        label.textColor = .label
         label.numberOfLines = 0
         label.textAlignment = .center
         let retry = UIButton(type: .system)
@@ -136,7 +137,19 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         cancelTransfer(error: "Trang đã chuyển. Bạn thử tải lại tệp nhé.")
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { errorPanel.isHidden = true }
+    private var lightScriptValue: String { traitCollection.userInterfaceStyle == .light ? "true" : "false" }
+    private func updateAppearance() {
+        guard let web = webView, let page = web.url, isTrusted(page) else { return }
+        web.evaluateJavaScript("window.__qmstSetLight && window.__qmstSetLight(" + lightScriptValue + ")",completionHandler:nil)
+    }
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if traitCollection.hasDifferentColorAppearance(comparedTo:previousTraitCollection) { updateAppearance() }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        errorPanel.isHidden = true
+        updateAppearance()
+    }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { showLoadError(error) }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { showLoadError(error) }

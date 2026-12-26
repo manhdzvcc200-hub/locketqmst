@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">@color/champagne_gold</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:statusBarColor">@color/obsidian</item>
-        <item name="android:navigationBarColor">@color/obsidian</item>
-        <item name="android:windowBackground">@color/obsidian</item>
+        <item name="android:colorAccent">#815200</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#FFFDF9</item>
+        <item name="android:navigationBarColor">#FFFDF9</item>
+        <item name="android:windowBackground">#FFFDF9</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>

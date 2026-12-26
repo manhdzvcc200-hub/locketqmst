@@ -24,6 +24,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.size.Precision
@@ -115,9 +116,10 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
         catch(_:Exception) { problem="Chưa ghép được ảnh. Hãy thử lại." }
     }
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
+        SystemBarContrast((LocalView.current.parent as? DialogWindowProvider)?.window)
         val focus=LocalFocusManager.current
         val height=(LocalConfiguration.current.screenHeightDp.dp*.38f).coerceIn(220.dp,430.dp)
-        Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().background(PageColor).safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
             Column(Modifier.widthIn(max=580.dp).fillMaxSize().padding(horizontal=18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("Story ",fontSize=23.sp,fontWeight=FontWeight.Black)
@@ -209,7 +211,7 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
 }
 
 private val StoryTheme.swatch:Color get()=when(this) {
-    StoryTheme.SUN -> Honey
+    StoryTheme.SUN -> Sun
     StoryTheme.NIGHT -> Color(0xff99adff)
     StoryTheme.ROSE -> Color(0xffff9ec2)
 }
@@ -218,13 +220,13 @@ private val StoryTheme.swatch:Color get()=when(this) {
     val ctx=LocalContext.current
     val shape=RoundedCornerShape(16.dp)
     Box(Modifier.size(72.dp).clip(shape).background(SurfaceShade).alpha(if(enabled) 1f else .55f)
-        .border(if(index>=0) 3.dp else 1.dp,if(index>=0) Honey else Color.White.copy(.14f),shape)
+        .border(if(index>=0) 3.dp else 1.dp,if(index>=0) Honey else PageText.copy(.14f),shape)
         .clickable(enabled=enabled,role=Role.Checkbox,onClick=click).semantics {
             selected=index>=0; contentDescription=photo.label + if(index>=0) ", ảnh số "+(index+1) else ""
         }) {
         if (bitmap!=null) Image(bitmap.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         else if (index<0) AsyncImage(remember(photo) { imageRequest(ctx,photo.source,216) },null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        if(index>=0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(23.dp).background(Honey,CircleShape),contentAlignment=Alignment.Center) {
+        if(index>=0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(23.dp).background(Sun,CircleShape),contentAlignment=Alignment.Center) {
             Text((index+1).toString(),color=Ink,fontWeight=FontWeight.Bold,fontSize=13.sp)
         }
     }

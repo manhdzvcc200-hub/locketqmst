@@ -8,7 +8,8 @@ struct Avatar: View {
         ZStack {
             Circle().fill(person.id.utf8.first.map { $0 % 2 == 0 } == true ? Color(red:0.27,green:0.21,blue:0.41) : Color(red:0.15,green:0.31,blue:0.34))
             Text(person.initials).font(.system(size:size*0.34,weight:.bold,design:.rounded)).foregroundColor(.white)
-            if let url = person.avatar.https { AsyncImage(url:url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear } }
+            if let local = person.localAvatar { Image(local).resizable().scaledToFill() }
+            else if let url = person.avatar.https { AsyncImage(url:url) { image in image.resizable().scaledToFill() } placeholder: { Color.clear } }
         }.frame(width:size,height:size).clipShape(Circle()).accessibilityHidden(true)
     }
 }
@@ -30,7 +31,7 @@ struct Photo: View {
                     }
                 }.id(attempt)
             } else { Image(systemName:"photo").foregroundColor(.muted) }
-            if moment.video.https != nil { Image(systemName:"play.fill").font(.title2).foregroundColor(.white).frame(width:52,height:52).background(.ultraThinMaterial,in:Circle()) }
+            if moment.video.https != nil { Image(systemName:"play.fill").font(.title2).foregroundColor(.white).frame(width:52,height:52).background(Color.black.opacity(0.56),in:Circle()) }
         }.clipped().accessibilityLabel(Text(moment.caption.nonempty ?? "Ảnh của " + moment.name))
     }
 }
@@ -61,12 +62,19 @@ struct ScreenList<Content: View>: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators:false) {
-                LazyVStack(alignment:.leading,spacing:16) {
+                LazyVStack(alignment:.leading,spacing:tab == .profile ? 12 : 16) {
                     Color.clear.frame(height:1).id("top")
                     content()
                     Color.clear.frame(height:8)
-                }.frame(maxWidth:600).padding(.horizontal,18).frame(maxWidth:.infinity)
+                }.frame(maxWidth:600).padding(.horizontal,tab == .profile ? 10 : 18).frame(maxWidth:.infinity)
             }.refreshable { await s.openTab(tab,force:true) }
+            #if DEBUG && targetEnvironment(simulator)
+            .task {
+                guard tab == .profile, let check = ProcessInfo.processInfo.environment["QMST_SCREEN"], ["byday","pinned"].contains(check) else { return }
+                try? await Task.sleep(nanoseconds:650_000_000)
+                proxy.scrollTo("profile-filters",anchor:.top)
+            }
+            #endif
             .onReceive(NotificationCenter.default.publisher(for:.init("qmst.scroll"))) { event in
                 if event.object as? Int == tab.rawValue { withAnimation(reduce ? nil : .easeOut(duration:0.24)) { proxy.scrollTo("top",anchor:.top) } }
             }
@@ -85,7 +93,7 @@ struct Timeline: View {
                         .dynamicTypeSize(...DynamicTypeSize.xLarge).padding(.horizontal,10).frame(minWidth:44,minHeight:44)
                         .foregroundColor(.gold).background(Color.gold.opacity(0.12),in:Capsule())
                 }.accessibilityLabel("Chuỗi \(s.streak) ngày")
-                RoundAction(symbol:"bell",label:"Thông báo") { s.extra = .activity }
+                RoundAction(symbol:"bubble.left",label:"Hộp thư") { s.tab = .inbox }
                     .overlay(alignment:.topTrailing) {
                         if s.unread > 0 { Circle().fill(Color.gold).frame(width:10,height:10).padding(4).allowsHitTesting(false) }
                     }
@@ -138,7 +146,7 @@ struct MomentCell: View {
                         HStack { Image(systemName:"arrowshape.turn.up.left"); Text("Trả lời"); Spacer(); Image(systemName:"paperplane") }
                             .font(.subheadline.weight(.semibold)).padding(.horizontal,16).foregroundColor(.muted).frame(minHeight:48).background(Color.panel,in:Capsule())
                     }
-                    RoundAction(symbol:liked ? "heart.fill":"heart", label:liked ? "Đã thả tim":"Thả tim",color:liked ? .pink : .white) { Task { await s.react(moment) } }
+                    RoundAction(symbol:liked ? "heart.fill":"heart", label:liked ? "Đã thả tim":"Thả tim",color:liked ? .berry : .pageText) { Task { await s.react(moment) } }
                         .disabled(liked || s.writing).animation(reduce ? nil : .spring(response:0.24,dampingFraction:0.63),value:liked)
                 }
             }
@@ -169,10 +177,10 @@ struct PhotoViewer: View {
             }
             Spacer()
             if preparing { ProgressView() }
-            if shareError { Text("Chưa tải được ảnh để chia sẻ.").foregroundColor(.orange) }
+            if shareError { Text("Chưa tải được ảnh để chia sẻ.").foregroundColor(.warningText) }
             if !moment.caption.isEmpty { Text(moment.caption).lineLimit(4).multilineTextAlignment(.center).padding(.horizontal) }
             Text(moment.date.relative).font(.footnote).foregroundColor(.muted).padding(.bottom,16)
-        }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black.ignoresSafeArea())
+        }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.ink.ignoresSafeArea())
         .onAppear { if let url = moment.video.https { video = AVPlayer(url:url); video?.play() } }.onDisappear { video?.pause() }
         .sheet(isPresented:Binding(get:{share != nil},set:{ if !$0 { share = nil } })) { if let img = share { SharePhoto(image:img) } }
     }
@@ -207,84 +215,22 @@ struct SharePhoto: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems:[image],applicationActivities:nil) }
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
-struct ProfileScreen: View {
-    @EnvironmentObject var s: MobileStore
-    @State private var tools = false
-    @State private var signOut = false
-    @State private var story: StoryEditor.Owner?
-    var body: some View {
-        ScreenList(tab:.profile) {
-            HStack { Text("Cá nhân").font(.largeTitle.bold()); Spacer(); RoundAction(symbol:"gearshape",label:"Cài đặt và công cụ") { tools = true } }
-            if let me = s.user {
-                HStack(spacing:18) {
-                    Avatar(person:me,size:76)
-                    VStack(alignment:.leading,spacing:4) {
-                        Text(me.name).font(.title2.bold()).lineLimit(2)
-                        if !me.username.isEmpty { Text("@" + me.username).foregroundColor(.muted).font(.subheadline) }
-                        if s.gold { Label("Gold",systemImage:"star.fill").font(.caption.bold()).foregroundColor(.gold) }
-                    }
-                    Spacer(minLength:0); RoundAction(symbol:"pencil",label:"Chỉnh sửa hồ sơ") {s.extra = .edit}
-                }
-            }
-            Button {s.extra = .streak} label: { HStack { Label("Chuỗi \(s.streak) ngày",systemImage:"flame.fill").font(.headline).foregroundColor(.gold); Spacer(); Text(s.streak > 0 ? "Giữ nhịp nhé!":"Bắt đầu hôm nay").font(.footnote).foregroundColor(.muted) }.padding(18).background(Color.panel,in:RoundedRectangle(cornerRadius:22)) }.buttonStyle(.plain)
-            if let me = s.user {
-                Button { story = StoryEditor.Owner(id:me.id, session:s.sessionNumber) } label: {
-                    HStack(spacing:12) {
-                        Image(systemName:"rectangle.portrait.on.rectangle.portrait.angled")
-                            .font(.title2).foregroundColor(.gold).accessibilityHidden(true)
-                        VStack(alignment:.leading,spacing:4) {
-                            Text("Story QMST").font(.headline)
-                            Text("Ghép tối đa 4 ảnh thành một story").font(.subheadline).foregroundColor(.muted)
-                        }
-                        Spacer()
-                        Image(systemName:"chevron.right").foregroundColor(.muted).accessibilityHidden(true)
-                    }.padding(18).background(Color.panel,in:RoundedRectangle(cornerRadius:22))
-                }.buttonStyle(.plain).disabled(s.signingOut)
-            }
-            if !s.isDemo {
-                Button { s.studio = StudioRoute(id:"recap") } label: {
-                    HStack(spacing:12) {
-                        Image(systemName:"film").font(.title2).foregroundColor(.gold)
-                        VStack(alignment:.leading,spacing:4) {
-                            Text("QMST Recap").font(.headline)
-                            Text("Ghép ảnh kỷ niệm thành video").font(.subheadline).foregroundColor(.muted)
-                        }
-                        Spacer()
-                        Image(systemName:"chevron.right").foregroundColor(.muted)
-                    }.padding(18).background(Color.panel,in:RoundedRectangle(cornerRadius:22))
-                }.buttonStyle(.plain).accessibilityHint("Mở trình tạo video trong ứng dụng")
-            }
-            Text("Khoảnh khắc của bạn").font(.title3.bold()).padding(.top,8)
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:88,maximum:166),spacing:7)],spacing:7) {
-                ForEach(s.history.items) { moment in
-                    Button { s.preview = moment } label: { Color.panel.aspectRatio(1,contentMode:.fit).overlay { Photo(moment:moment) }.clipShape(RoundedRectangle(cornerRadius:16,style:.continuous)) }.buttonStyle(.plain)
-                }
-            }
-            LoadState(key:"history")
-            if s.history.loaded && s.history.items.isEmpty { EmptyPanel(icon:"photo",title:"Chưa có ảnh",detail:"Những khoảnh khắc bạn đăng sẽ xuất hiện ở đây.") }
-            if s.history.cursor != nil { Button("Xem thêm ảnh") { Task { await s.load("history",more:true) } }.buttonStyle(Press()) }
-            Button(s.isDemo ? "Rời bản thử":"Đăng xuất") { signOut = true }.frame(maxWidth:.infinity,minHeight:52).foregroundColor(.pink).disabled(s.writing || s.signingOut)
-        }.sheet(isPresented:$tools) { Tools().notices(s).environmentObject(s) }
-        #if DEBUG && targetEnvironment(simulator)
-        .onAppear {
-            if s.isDemo, let me = s.user, ProcessInfo.processInfo.environment["QMST_SCREEN"] == "story" {
-                story = StoryEditor.Owner(id:me.id,session:s.sessionNumber)
-            }
-        }
-        #endif
-        .fullScreenCover(item:$story) { owner in StoryEditor(owner:owner).notices(s).environmentObject(s) }
-        .confirmationDialog(s.isDemo ? "Rời bản thử? Ảnh thử sẽ được xóa khỏi bộ nhớ.":"Đăng xuất trên máy này?",isPresented:$signOut,titleVisibility:.visible) {
-            Button(s.isDemo ? "Rời bản thử":"Đăng xuất",role:.destructive) { Task { await s.signOut() } }; Button("Hủy", role:.cancel) {}
-        }
-    }
-}
 struct Tools: View {
+    var settings = false
+    @State private var story:StoryEditor.Owner?
     @EnvironmentObject var s: MobileStore
     @Environment(\.dismiss) var dismiss
     var body: some View {
         NavigationView {
             ScrollView(showsIndicators:false) {
               VStack(alignment:.leading,spacing:12) {
+                if !settings, let me = s.user {
+                    Button { story = StoryEditor.Owner(id:me.id,session:s.sessionNumber) } label: {
+                        HStack { Label("Story QMST",systemImage:"sparkles"); Spacer(); Image(systemName:"chevron.right").foregroundColor(.muted) }
+                            .padding(16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
+                    }
+                }
+                AppearanceMenu()
                 ForEach(ExtraPage.allCases) { page in
                     if page != .schedule || (s.gold && !s.isDemo) {
                         Button {
@@ -308,8 +254,9 @@ struct Tools: View {
                 }
                 Section { Text("LocketQMST · 2.0.0").font(.footnote).foregroundColor(.muted) }
               }.padding(18)
-            }.background(Color.ink.ignoresSafeArea()).navigationTitle("Thêm").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
-        }.navigationViewStyle(.stack).preferredColorScheme(.dark).tint(.gold)
+            }.background(Color.ink.ignoresSafeArea()).navigationTitle(settings ? "Cài đặt" : "Tiện ích").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
+        }.navigationViewStyle(.stack).tint(.gold)
+        .fullScreenCover(item:$story) { owner in StoryEditor(owner:owner).notices(s).environmentObject(s) }
     }
     func tool(_ key:String,_ symbol:String,_ label:String) -> some View {
         Button { dismiss(); DispatchQueue.main.asyncAfter(deadline:.now()+0.38) { if s.user != nil && !s.isDemo { s.studio = StudioRoute(id:key) } } } label: {
