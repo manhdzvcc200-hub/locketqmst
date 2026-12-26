@@ -95,7 +95,9 @@ struct Welcome: View {
 struct SignIn: View {
     @EnvironmentObject var s: MobileStore
     @Environment(\.dismiss) private var dismiss
-    @State private var name = "", password = "", visible = false
+    @State private var name = ""
+    @State private var password = ""
+    @State private var visible = false
     @FocusState private var focus: Field?
     enum Field { case name, password }
     func submit() {

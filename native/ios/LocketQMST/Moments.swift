@@ -144,9 +144,11 @@ struct PhotoViewer: View {
     @EnvironmentObject var s: MobileStore
     @State private var zoom: CGFloat = 1
     @State private var video: AVPlayer?
-    @State private var offset = CGSize.zero, saved = CGSize.zero
+    @State private var offset = CGSize.zero
+    @State private var saved = CGSize.zero
     @State private var share: UIImage?
-    @State private var shareError = false, preparing = false
+    @State private var shareError = false
+    @State private var preparing = false
     var body: some View {
         VStack(spacing:12) {
             HStack { RoundAction(symbol:"xmark",label:"Đóng ảnh") { dismiss() }; Spacer(); Text(moment.name).font(.headline); Spacer()
@@ -156,15 +158,7 @@ struct PhotoViewer: View {
             Spacer()
             if let player = video { VideoPlayer(player:player) }
             else {
-                Color.black.aspectRatio(1,contentMode:.fit).overlay {
-                    Photo(moment:moment).scaleEffect(zoom).offset(offset)
-                        .gesture(MagnificationGesture().onChanged { zoom = min(4,max(1,$0)) }.onEnded { _ in offset = .zero; saved = .zero })
-                        .simultaneousGesture(DragGesture().onChanged { value in
-                            if zoom > 1 { offset = CGSize(width:saved.width + value.translation.width,height:saved.height + value.translation.height) }
-                        }.onEnded { value in
-                            if zoom == 1 && value.translation.height > 100 { dismiss() }; saved = offset
-                        }).onTapGesture(count:2) { zoom = zoom == 1 ? 2 : 1; offset = .zero; saved = .zero }
-                }.clipped()
+                zoomableImage
             }
             Spacer()
             if preparing { ProgressView() }
@@ -174,6 +168,17 @@ struct PhotoViewer: View {
         }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.black.ignoresSafeArea())
         .onAppear { if let url = moment.video.https { video = AVPlayer(url:url); video?.play() } }.onDisappear { video?.pause() }
         .sheet(isPresented:Binding(get:{share != nil},set:{ if !$0 { share = nil } })) { if let img = share { SharePhoto(image:img) } }
+    }
+    private var zoomableImage: some View {
+                Color.black.aspectRatio(1,contentMode:.fit).overlay {
+                    Photo(moment:moment).scaleEffect(zoom).offset(offset)
+                        .gesture(MagnificationGesture().onChanged { zoom = min(4,max(1,$0)) }.onEnded { _ in offset = .zero; saved = .zero })
+                        .simultaneousGesture(DragGesture().onChanged { value in
+                            if zoom > 1 { offset = CGSize(width:saved.width + value.translation.width,height:saved.height + value.translation.height) }
+                        }.onEnded { value in
+                            if zoom == 1 && value.translation.height > 100 { dismiss() }; saved = offset
+                        }).onTapGesture(count:2) { zoom = zoom == 1 ? 2 : 1; offset = .zero; saved = .zero }
+                }.clipped()
     }
     private func prepareShare() {
         if let cached = s.faces[moment.id] { share = cached; return }
@@ -197,7 +202,8 @@ struct SharePhoto: UIViewControllerRepresentable {
 }
 struct ProfileScreen: View {
     @EnvironmentObject var s: MobileStore
-    @State private var tools = false, signOut = false
+    @State private var tools = false
+    @State private var signOut = false
     var body: some View {
         ScreenList(tab:.profile) {
             HStack { Text("Cá nhân").font(.largeTitle.bold()); Spacer(); RoundAction(symbol:"gearshape",label:"Cài đặt và công cụ") { tools = true } }

@@ -18,9 +18,11 @@ struct PersonLine: View {
 }
 struct Contacts: View {
     @EnvironmentObject var s: MobileStore
-    @State private var search = "", problem = ""
+    @State private var search = ""
+    @State private var problem = ""
     @State private var result: Person?
-    @State private var searching = false, invited = false
+    @State private var searching = false
+    @State private var invited = false
     var matches: [Person] {
         let term = search.clean.replacingOccurrences(of:"@",with:"")
         return s.friends.filter { term.isEmpty || $0.name.localizedStandardContains(term) || $0.username.localizedStandardContains(term) }
@@ -85,7 +87,9 @@ struct FriendHistory: View {
     var person: Person
     @EnvironmentObject var s: MobileStore
     @Environment(\.dismiss) var dismiss
-    @State private var page = PageData(), error = "", loading = false
+    @State private var page = PageData()
+    @State private var error = ""
+    @State private var loading = false
     @State private var focus: Moment?
     func load() async {
         guard !loading else { return }; loading = true; error = ""; defer { loading = false }
@@ -158,9 +162,14 @@ struct Conversation: View {
     @EnvironmentObject var s: MobileStore
     @Environment(\.dismiss) private var dismiss
     @State private var messages = [ChatLine]()
-    @State private var thread: String?, cursor: String?, reply: Moment?
-    @State private var text = "", warning = ""
-    @State private var busy = false, sending = false, initialized = false
+    @State private var thread: String?
+    @State private var cursor: String?
+    @State private var reply: Moment?
+    @State private var text = ""
+    @State private var warning = ""
+    @State private var busy = false
+    @State private var sending = false
+    @State private var initialized = false
     @State private var scrollTag = 0
     func load(more: Bool = false) async {
         guard !busy, !sending else { return }; busy = true; warning = ""; defer { busy = false }

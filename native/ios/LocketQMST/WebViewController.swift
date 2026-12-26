@@ -82,7 +82,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         retry.backgroundColor = Self.champagneGold
         retry.setTitleColor(Self.onChampagneGold, for: .normal)
         retry.layer.cornerRadius = 12
-        retry.contentEdgeInsets = UIEdgeInsets(top: 12, left: 24, bottom: 12, right: 24)
+        retry.widthAnchor.constraint(greaterThanOrEqualToConstant: 130).isActive = true
         retry.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         retry.addTarget(self, action: #selector(retryLoading), for: .touchUpInside)
         errorPanel.addArrangedSubview(label)

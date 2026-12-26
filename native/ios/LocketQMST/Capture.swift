@@ -155,7 +155,9 @@ struct CaptureScreen: View {
     @StateObject private var camera = CaptureEngine()
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
-    @State private var picker = false, recipients = false, discard = false
+    @State private var picker = false
+    @State private var recipients = false
+    @State private var discard = false
     var body: some View {
         GeometryReader { g in
             ScrollView(showsIndicators:false) {
@@ -225,7 +227,8 @@ struct CaptureScreen: View {
 struct Recipients: View {
     @EnvironmentObject var s: MobileStore
     @Environment(\.dismiss) var dismiss
-    @State private var search = "", problem = ""
+    @State private var search = ""
+    @State private var problem = ""
     private var people: [Person] { s.friends.filter { search.clean.isEmpty || $0.name.localizedStandardContains(search) || $0.username.localizedStandardContains(search) } }
     var body: some View {
         NavigationView {
