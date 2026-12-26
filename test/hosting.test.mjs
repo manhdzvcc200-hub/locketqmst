@@ -135,6 +135,7 @@ test('admin HTML is server protected across direct paths, cold instances, expiry
       const denied = await request(app, path, { method });
       assert.equal(denied.status, 302, path);
       assert.equal(denied.headers.location, '/admin/login');
+      assert.equal(denied.headers['set-cookie'], undefined);
       assert.match(denied.headers['cache-control'], /no-store/);
       assert.doesNotMatch(denied.body, /admin-dashboard/);
     }
@@ -142,6 +143,7 @@ test('admin HTML is server protected across direct paths, cold instances, expiry
   for (const method of ['GET', 'HEAD']) {
     const loginPage = await request(app, '/api/index?__luma_path=admin/login-page', { method, handler: createVercelHandler(cold()) });
     assert.equal(loginPage.status, 200);
+    assert.equal(loginPage.headers['set-cookie'], undefined);
     assert.equal(loginPage.headers['cache-control'], 'private, no-store');
     assert.match(loginPage.headers['content-type'], /^text\/html/);
     if (method === 'HEAD') assert.equal(loginPage.body, '');
@@ -306,7 +308,7 @@ test('the Vercel handler retains one app and routes API paths including the fram
   const first = await request(app, '/api/index?__luma_path=session', { handler });
   const second = await request(app, '/api/index?__luma_path=session', { handler, headers: { cookie: first.headers['set-cookie'].split(';')[0] } });
   assert.equal(second.data.csrfToken, first.data.csrfToken);
-  assert.match(second.headers['set-cookie'], /Max-Age=2592000; Secure/, 'active sessions receive a renewed persistent cookie');
+  assert.match(second.headers['set-cookie'], /Max-Age=86400; Secure/, 'guest sessions renew for one day');
   const gallery = await request(app, '/api/index?__luma_path=frame-library', { handler });
   assert.equal(gallery.status, 200);
   assert.match(gallery.headers['cache-control'], /s-maxage=3600/);

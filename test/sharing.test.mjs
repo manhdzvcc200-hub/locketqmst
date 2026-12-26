@@ -72,3 +72,95 @@ test('Gold can export more than 300 photos across an entire year', async () => {
   assert.equal(result.count, 301);
   assert.equal(result.filename, 'LocketQMST_2026.zip');
 });
+
+const zipOptions = { ownerId: 'owner', tier: 'gold', year: 2026, month: 12 };
+const original = (id, uid = 'owner') => ({ ...moment(id), directImageUrl:
+  'https://firebasestorage.googleapis.com/v0/b/locket-img/o/users%2F' + uid + '%2Fmoments%2Fthumbnails%2F' + id + '.jpg?alt=media&token=synthetic-token' });
+
+test('30 eligible originals use one listing and zero image proxies, without placing URLs in the ZIP', async () => {
+  const moments = Array.from({ length: 30 }, (_, i) => original('photo' + i));
+  const listings = [], downloads = [];
+  const result = await exportMemories({ ...zipOptions,
+    api: async path => { listings.push(path); return { moments, complete: true }; },
+    fetchImpl: async (url, options) => {
+      downloads.push(url);
+      assert.equal(options.credentials, 'omit'); assert.equal(options.mode, 'cors');
+      assert.equal(options.cache, 'no-store'); assert.equal(options.redirect, 'error');
+      assert.equal(options.referrerPolicy, 'no-referrer');
+      return imageResponse();
+    } });
+  assert.deepEqual(listings, ['/api/memories?year=2026&month=12&direct=1']);
+  assert.deepEqual(downloads, moments.map(item => item.directImageUrl));
+  assert.equal(result.count, 30);
+  const archive = await result.blob.text();
+  assert.ok(archive.includes('2026-12-13_0030.jpg'));
+  assert.ok(archive.includes(JSON.stringify(moments.map(({ id, caption, createdAt }) => ({ id, caption, createdAt })), null, 2)));
+  assert.doesNotMatch(archive, /synthetic-token|firebasestorage|memory-image|directImageUrl/);
+});
+
+test('ZIP uses the authorized fallback for old listings, wrong owners and malformed links', async () => {
+  const moments = [moment('legacy'), original('borrowed', 'other'), { ...moment('bad'), directImageUrl: 'https://untrusted.invalid/' }];
+  const calls = [];
+  await exportMemories({ ...zipOptions, api: async () => ({ moments }), fetchImpl: async (url, options) => {
+    calls.push(url); assert.equal(options.credentials, 'same-origin'); assert.equal(options.mode, 'same-origin');
+    return imageResponse();
+  } });
+  assert.deepEqual(calls, moments.map(item => item.imageUrl));
+});
+
+test('ZIP retries only the affected image for stale, malformed or oversized direct responses', async () => {
+  const moments = ['expired', 'invalid', 'large', 'good'].map(id => original(id));
+  const calls = [];
+  await exportMemories({ ...zipOptions, api: async () => ({ moments }), fetchImpl: async url => {
+    calls.push(url);
+    if (url === moments[0].directImageUrl) return new Response(null, { status: 403 });
+    if (url === moments[1].directImageUrl) return new Response('bad image', { headers: { 'Content-Type': 'image/jpeg' } });
+    if (url === moments[2].directImageUrl) {
+      const bytes = new Uint8Array(4 * 1024 * 1024 + 1); bytes.set([255, 216, 255]);
+      return new Response(bytes);
+    }
+    return imageResponse();
+  } });
+  assert.deepEqual(calls, [...moments.slice(0, 3).flatMap(item => [item.directImageUrl, item.imageUrl]), moments[3].directImageUrl]);
+});
+
+test('ZIP recovers after a slow photo and stops probing after a second direct timeout', async t => {
+  const moments = ['first', 'second', 'third', 'fourth'].map(id => original(id));
+  const calls = [];
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await exportMemories({ ...zipOptions, api: async () => ({ moments }), fetchImpl: async (url, opts) => {
+    calls.push(url);
+    if (url === moments[0].directImageUrl || url === moments[2].directImageUrl) {
+      t.mock.timers.tick(8000);
+      opts.signal.throwIfAborted();
+    }
+    return imageResponse();
+  } });
+  assert.deepEqual(calls, [moments[0].directImageUrl, moments[0].imageUrl, moments[1].directImageUrl,
+    moments[2].directImageUrl, moments[2].imageUrl, moments[3].imageUrl]);
+});
+
+test('CORS failure only probes direct storage once per ZIP', async () => {
+  const moments = [original('first'), original('second')], calls = [];
+  await exportMemories({ ...zipOptions, api: async () => ({ moments }), fetchImpl: async url => {
+    calls.push(url);
+    if (url.startsWith('https:')) throw new TypeError('CORS');
+    return imageResponse();
+  } });
+  assert.deepEqual(calls, [moments[0].directImageUrl, moments[0].imageUrl, moments[1].imageUrl]);
+});
+
+test('cancelled or rate-limited direct ZIP reads stop without any proxy retry', async () => {
+  const moments = [original('first'), original('second')];
+  for (const cancel of [true, false]) {
+    const controller = new AbortController(), calls = [];
+    await assert.rejects(exportMemories({ ...zipOptions, signal: controller.signal, api: async () => ({ moments }),
+      fetchImpl: async (url, options) => {
+        calls.push(url);
+        if (!cancel) return new Response(null, { status: 429 });
+        controller.abort(); assert.equal(options.signal.aborted, true);
+        throw new TypeError('cancelled');
+      } }), cancel ? { name: 'AbortError' } : /thử lại sau/);
+    assert.deepEqual(calls, [moments[0].directImageUrl]);
+  }
+});

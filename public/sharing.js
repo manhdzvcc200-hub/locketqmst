@@ -93,7 +93,14 @@ export function mountSharing({ api, getSession, getTier, getFriends, getRecipien
   const exportButton = button('Tải album ZIP', () => act(exportButton, exportStatus, async selected => {
     if (!hasGold()) throw new Error('Album ZIP dành cho thành viên Gold.');
     exportController = new AbortController(); stopExport.hidden = false;
-    try { const result = await exportMemories({ api, year: Number(year.value), tier: getTier(), month: month.value ? Number(month.value) : undefined, preserveCaption: keepCaption.checked, signal: exportController.signal, onProgress: value => { if (current(selected)) notice(exportStatus, value); } }); if (!current(selected)) return; download(result.blob, result.filename); notice(exportStatus, `Đã đóng gói đầy đủ ${result.count} ảnh. Tệp ZIP đang tải về.`); }
+    try {
+      const result = await exportMemories({ api, ownerId: getSession().user?.id, year: Number(year.value), tier: getTier(),
+        month: month.value ? Number(month.value) : undefined, preserveCaption: keepCaption.checked, signal: exportController.signal,
+        onProgress: value => { if (current(selected)) notice(exportStatus, value); } });
+      if (!current(selected)) return;
+      download(result.blob, result.filename);
+      notice(exportStatus, `Đã đóng gói đầy đủ ${result.count} ảnh. Tệp ZIP đang tải về.`);
+    }
     catch (error) { if (error.name === 'AbortError') notice(exportStatus, 'Đã hủy tải album.'); else throw error; }
     finally { exportController = undefined; stopExport.hidden = true; }
   }), true);

@@ -131,6 +131,25 @@ test('author history filters upstream and pages ten with a scoped date/name curs
   assert.equal(calls.length, 2);
 });
 
+test('export pagination keeps the Vietnam period bound and disambiguates equal timestamps', async () => {
+  const range = { start: '2025-12-31T17:00:00.000Z', end: '2026-01-31T17:00:00.000Z' };
+  const row = id => ({ document: { name: 'projects/locket-4252a/databases/locket/documents/history/self/entries/' + id,
+    fields: { user: string('self'), date: date(range.start), canonical_uid: string(id) } } });
+  const { adapter, calls } = mock([response([row('b'), row('a')]), response([row('a')])]);
+  const options = { range, userId: 'self', limit: 1 };
+  const first = await adapter.history(session, options);
+  const second = await adapter.history(session, { ...options, cursor: first.cursor });
+  assert.deepEqual([...first.moments, ...second.moments].map(item => item.id), ['b', 'a']);
+  assert.equal(second.hasMore, false);
+  const [initial, next] = calls.map(call => JSON.parse(call.body).structuredQuery);
+  assert.deepEqual(initial.startAt, { values: [date(range.end)], before: false });
+  assert.deepEqual(next.startAt, { values: [date(range.start), { referenceValue: row('b').document.name }], before: false });
+  assert.deepEqual(next.endAt, { values: [date(range.start)], before: false });
+  await assert.rejects(adapter.history(session, { ...options, cursor: first.cursor,
+    range: { start: range.end, end: '2026-02-28T17:00:00.000Z' } }), { code: 'INVALID_INPUT' });
+  assert.equal(calls.length, 2);
+});
+
 test('author history never falls back to scanning after denial or missing upstream index', async () => {
   const { adapter, calls } = mock([response([{ readTime: '2026-12-07T00:00:00Z' }])]);
   assert.deepEqual(await adapter.history(session, { userId: 'friend', limit: 10 }), { moments: [], cursor: null, hasMore: false });

@@ -160,17 +160,19 @@ export async function loadRecapPhotos({ api, ownerId, tier, year, month, signal,
   }
   try {
     // Keep only one full-resolution decode alive at a time on mobile.
-    let tryDirect = true;
+    let tryDirect = true, timeouts = 0;
+    const oversized = new Set();
     const failures = new Set();
     for (let i = 0; i < selected.length; i++) {
       const { createdAt, imageUrl, direct } = selected[i];
       onProgress(`Đang chuẩn bị ảnh ${i + 1}/${selected.length}…`);
       checkAbort(signal);
       let image;
-      if (tryDirect && direct) {
+      if (tryDirect && direct && !oversized.has(direct)) {
         const result = await downloadPhoto(direct, signal, fetchImpl, true);
         // A single expired link or corrupt file says nothing about other photos.
-        if (['network', 'timeout', 'size'].includes(result.reason)) tryDirect = false;
+        if (result.reason === 'size') oversized.add(direct);
+        if (result.reason === 'network' || (result.reason === 'timeout' && ++timeouts >= 2)) tryDirect = false;
         image = await decodePhoto(result.blob, signal);
       }
       if (!image) {

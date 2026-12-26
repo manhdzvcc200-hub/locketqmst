@@ -21,6 +21,7 @@ const MAX_BODY = 1_500_000;
 const MAX_VIDEO_REQUEST = 4 * 1024 * 1024;
 const MAX_IMAGE = 799_999;
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
+const GUEST_TTL = 24 * 60 * 60 * 1000;
 const COOKIE = 'luma_session';
 let photoboothLibraryPromise;
 let photoboothAssetPaths;
@@ -570,37 +571,31 @@ export function createApp({ adapter = new LocketVideoAdapter({
     }
     return adminServicePromise;
   }
-  async function getSession(req, res) {
+  async function getSession(req, res, { deferGuest = false } = {}) {
     cleanup();
     const id = /(?:^|;\s*)luma_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-    if (sessionStore) {
-      const handle = id ? await sessionStore.open(id) : null;
-      if (handle) {
-        handle.record.lastActive = now();
-        handle.record.expiresAt = now() + SESSION_TTL;
-        setCookie(res, handle.record.id);
-        return handle;
-      }
-      const record = { id: nonce(), csrfToken: nonce(), createdAt: now(), lastActive: now(), expiresAt: now() + SESSION_TTL };
-      const created = await sessionStore.create(record);
-      setCookie(res, record.id);
-      return created;
-    }
-    if (id && sessions.has(id)) {
-      const record = sessions.get(id);
+    const handle = id && (sessionStore ? await sessionStore.open(id) : sessions.has(id) && { record: sessions.get(id) });
+    if (handle) {
+      const { record } = handle;
+      const ttl = record.auth ? SESSION_TTL : GUEST_TTL;
       record.lastActive = now();
-      record.expiresAt = now() + SESSION_TTL;
-      setCookie(res, record.id);
-      return { record };
+      record.expiresAt = record.lastActive + ttl;
+      setCookie(res, record.id, ttl);
+      return handle;
     }
-    if (sessions.size >= 2000) fail(503, 'BUSY', 'Ứng dụng đang bận. Vui lòng thử lại.');
-    const record = { id: nonce(), csrfToken: nonce(), createdAt: now(), lastActive: now(), expiresAt: now() + SESSION_TTL };
-    sessions.set(record.id, record);
-    setCookie(res, record.id);
-    return { record };
+    // A new web visitor only needs the public bootstrap. The login form
+    // always calls /api/session before posting, which creates a real session.
+    if (deferGuest) return null;
+    if (!sessionStore && sessions.size >= 2000) fail(503, 'BUSY', 'Ứng dụng đang bận. Vui lòng thử lại.');
+    const createdAt = now();
+    const record = { id: nonce(), csrfToken: nonce(), createdAt, lastActive: createdAt, expiresAt: createdAt + GUEST_TTL };
+    const created = sessionStore ? await sessionStore.create(record) : { record };
+    if (!sessionStore) sessions.set(record.id, record);
+    setCookie(res, record.id, GUEST_TTL);
+    return created;
   }
-  function setCookie(res, id, clear = false) {
-    res.setHeader('Set-Cookie', `${COOKIE}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${clear ? 0 : SESSION_TTL / 1000}${hostedOrigin ? '; Secure' : ''}`);
+  function setCookie(res, id, ttl) {
+    res.setHeader('Set-Cookie', `${COOKIE}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${ttl / 1000}${hostedOrigin ? '; Secure' : ''}`);
   }
   const temporaryGoldMember = Object.freeze({ isGold: true, tier: 'gold', tierExpiresAt: null });
   const effectiveMember = (member, authenticated = Boolean(member)) => grantGoldToAll && authenticated
@@ -830,8 +825,9 @@ export function createApp({ adapter = new LocketVideoAdapter({
       }
       if (adminPage) {
         if (!['GET', 'HEAD'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
-        activeSession = await getSession(req, res);
-        if (!isAdmin(activeSession.record)) {
+        // Anonymous redirects and HTML previews do not need a database row.
+        activeSession = await getSession(req, res, { deferGuest: true });
+        if (!activeSession || !isAdmin(activeSession.record)) {
           if (loginPage) {
             await finishSession();
             return await sendAdminLogin();
@@ -962,8 +958,10 @@ export function createApp({ adapter = new LocketVideoAdapter({
         return await send(200, await requireAdminStore(adminStore).getBanner());
       }
       if (!['GET', 'POST'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
-      activeSession = await getSession(req, res);
-      const record = activeSession.record;
+      const deferGuest = req.method === 'GET' && url.pathname === '/api/bootstrap'
+        && req.headers['x-qmst-guest'] === 'defer';
+      activeSession = await getSession(req, res, { deferGuest });
+      const record = activeSession?.record ?? {};
       let currentMember;
       if (record.auth && url.pathname !== '/api/logout') {
         try { currentMember = await memberAccess(record); }
@@ -996,13 +994,20 @@ export function createApp({ adapter = new LocketVideoAdapter({
           const uid = authenticatedUid(record);
           const tier = verifiedTierFor(currentMember);
           const month = dayKey(now()).slice(0, 7);
-          // Share the first feed page with the streak component. History stays
-          // paginated and upstream availability never controls guest login.
+          // Mobile reuses the first owner page for the streak, profile and Story.
+          // An older app or a web tab still receives the mixed history cursor.
+          const ownerHistory = url.searchParams.get('history') === 'mine';
           const page = async (method, limit) => {
             if (!uid || typeof adapter[method] !== 'function') return null;
-            const data = await authenticated(record, auth => adapter[method](auth, { limit }));
+            const mine = ownerHistory && method === 'history';
+            const data = await authenticated(record, auth => adapter[method](auth, mine ? { limit, userId: uid } : { limit }));
             if (!Array.isArray(data?.moments)) return null;
-            return momentsView({ ...data, moments: data.moments.slice(0, limit) }, record);
+            const result = momentsView({ ...data, moments: data.moments.slice(0, limit) }, record);
+            if (mine) {
+              if (result.moments.some(m => m.userId !== uid)) return null;
+              result.ownerId = uid;
+            }
+            return result;
           };
           const [feed, history, shield, banner] = await Promise.all([
             page('feed', 18).catch(() => null), page('history', 30).catch(() => null),
@@ -1011,7 +1016,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
           ]);
           const session = view(record, record.auth ? currentMember : undefined);
           const system = { capabilities, banner: banner || { enabled: false, message: '' } };
-          if (!session.authenticated) return await send(200, { ...session, system, tier: 'free', streak: null });
+          if (!session.authenticated) return await send(200, { ...session, system, tier: 'free', streak: null,
+            ...(!activeSession ? { deferredGuest: true } : {}) });
           const membership = { tier: session.membershipTier, features: session.features,
             isGold: session.features.momentViewers, verifiedTier: tier, verifiedTierExpiresAt: session.verifiedTierExpiresAt,
             tierExpiresAt: grantGoldToAll ? null : session.verifiedTierExpiresAt };
@@ -1207,7 +1213,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
           sessions.delete(record.id);
           sessions.set(next.id, next);
         }
-        setCookie(res, next.id);
+        setCookie(res, next.id, SESSION_TTL);
         return await send(200, { ...view(next, loginMember), ...(warning ? { warning } : {}) });
       }
       if (req.method === 'POST' && url.pathname === '/api/logout') {
@@ -1216,7 +1222,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
           await sessionStore.remove(activeSession);
           sessionSettled = true;
         } else sessions.delete(record.id);
-        setCookie(res, '', true);
+        setCookie(res, '', 0);
         return await send(200, { authenticated: false });
       }
       if (req.method === 'GET' && url.pathname === '/api/profile') {

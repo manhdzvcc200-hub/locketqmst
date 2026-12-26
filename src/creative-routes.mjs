@@ -119,7 +119,13 @@ export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true
       const cursor = url.searchParams.get('cursor') || undefined;
       if (cursor?.length > 4096) fail(400, 'INVALID_INPUT', 'Mốc lịch sử chưa hợp lệ.');
       const recap = url.searchParams.get('recap') === '1';
-      const page = await authenticated(record, auth => adapter.history(auth, { limit: recap ? 100 : 30, cursor, userId: uid, recap }));
+      const direct = !recap && url.searchParams.get('direct') === '1';
+      // Seek directly to the selected month or year, in Vietnam local time.
+      const boundary = index => new Date(Date.UTC(Number(year), index, 1, -7)).toISOString();
+      const range = { start: boundary(month ? Number(month) - 1 : 0), end: boundary(month ? Number(month) : 12) };
+      const page = await authenticated(record, auth => adapter.history(auth, {
+        limit: recap || direct ? 100 : 30, cursor, userId: uid, recap, ...(recap || direct ? { range } : {}),
+      }));
       const photos = (page.moments || []).filter(moment => moment.userId === uid && moment.imageUrl && !moment.videoUrl && identity.test(moment.id || ''));
       const period = `${year}${month ? '-' + month.padStart(2, '0') : ''}`;
       const moments = photos.filter(moment => vietnamDate(moment.createdAt).startsWith(period)).map(moment => ({
@@ -127,12 +133,16 @@ export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true
         ...(recap ? {
           entryId: entryKey.test(moment.entryId || '') ? moment.entryId : undefined,
           directImageUrl: ownRecapImageUrl(moment.thumbnailUrl, uid) || ownRecapImageUrl(moment.imageUrl, uid),
-        } : { caption: String(moment.caption || '').slice(0, 1000) }),
+        } : {
+          caption: String(moment.caption || '').slice(0, 1000),
+          // Use only the actual photo URL for ZIP, preserving export quality.
+          ...(direct ? { directImageUrl: ownRecapImageUrl(moment.imageUrl, uid) } : {}),
+        }),
       }));
       // Owner history is newest first. Check the raw last entry (including
-      // videos), not the last matching photo, before stopping a recap.
+      // videos) before stopping either export, even for older adapters.
       const last = page.moments?.at(-1);
-      const oldest = recap && last?.userId === uid ? vietnamDate(last.createdAt) : '';
+      const oldest = (recap || direct) && last?.userId === uid ? vietnamDate(last.createdAt) : '';
       const pastPeriod = Boolean(oldest && oldest.slice(0, period.length) < period);
       const hasMore = Boolean(page.hasMore && !pastPeriod);
       const next = !pastPeriod && typeof page.cursor === 'string' ? page.cursor : null;

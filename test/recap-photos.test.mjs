@@ -188,6 +188,9 @@ test('Recap stops after an older owner entry, keeps the UTC+7 boundary photo, om
   assert.equal(recap.options.userId, 'me');
   assert.equal(recap.options.limit, 100);
   const zip = await memoryPage(query, records);
+  const directZip = await memoryPage(query + '&direct=1', records);
+  assert.deepEqual([directZip.hasMore, directZip.complete, directZip.cursor, directZip.options.limit], [false, true, null, 100]);
+  assert.deepEqual(directZip.moments, zip.moments);
   assert.deepEqual([zip.hasMore, zip.complete, zip.cursor, zip.options.limit, zip.moments[0].caption], [true, false, 'older', 30, 'private']);
   for (const last of [me, { ...earlier, createdAt: null }, { ...earlier, userId: 'other' }, { ...me, createdAt: first + 200 * day }]) {
     assert.equal((await memoryPage(query + '&recap=1', [last])).hasMore, true);
@@ -263,7 +266,8 @@ test('Recap recovers a corrupt or expired direct photo by entry ID without disab
   const next = ownUrl.replace('sample.jpg', 'next.jpg').replaceAll('%2F', '%2f');
   const moments = [{ ...photo('one'), directImageUrl: ownUrl, entryId: 'entry_1' },
     { ...photo('two'), directImageUrl: next, entryId: 'entry_2' }];
-  for (const fail of [() => image('broken'), () => new Response(null, { status: 404 }), () => new Response('<html>')]) {
+  for (const fail of [() => image('broken'), () => new Response(null, { status: 404 }), () => new Response('<html>'),
+    () => new Response(null, { headers: { 'Content-Length': String(4 * 1024 * 1024 + 1) } })]) {
     const paths = [];
     const album = await loadRecapPhotos({ ...options, ownerId: 'me', api: async () => ({ moments }), fetchImpl: async path => {
       paths.push(path);

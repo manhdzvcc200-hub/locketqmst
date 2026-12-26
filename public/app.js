@@ -289,6 +289,7 @@ async function api(path, body, requestOptions = {}) {
   const signal = requestOptions.signal && timeout && typeof globalThis.AbortSignal?.any === 'function'
     ? globalThis.AbortSignal.any([requestOptions.signal, timeout]) : requestOptions.signal || timeout;
   const options = { credentials: 'same-origin', signal, headers: { Accept: 'application/json' } };
+  if (path === '/api/bootstrap' && body === undefined) options.headers['X-QMST-Guest'] = 'defer';
   if (body !== undefined) {
     options.method = 'POST';
     options.headers['Content-Type'] = 'application/json';
@@ -541,7 +542,7 @@ function loginConnection() {
 function renderLoginAvailability() {
   const connection = loginConnection();
   const blocked = connection?.state === 'blocked';
-  const initializing = !state.session.csrfToken;
+  const initializing = !state.session.csrfToken && !state.session.deferredGuest;
   const availability = $('#login-availability');
   availability.hidden = !blocked && !initializing && !state.loginSessionError;
   availability.textContent = state.loginSessionError || (initializing ? 'Đang kết nối máy chủ…' : blocked
@@ -576,7 +577,8 @@ async function restoreLoginSession({ bootstrap = false } = {}) {
   const data = await api(bootstrap ? '/api/bootstrap' : '/api/session');
   if (state.session.csrfToken !== token) return;
   const { system, membership: tierDetails, streak: streakData, feed, history, ...session } = data;
-  if (!session.csrfToken || typeof session.authenticated !== 'boolean') throw new Error('Chưa đọc được phiên đăng nhập. Hãy thử lại.');
+  const deferred = bootstrap && session.authenticated === false && session.deferredGuest === true;
+  if ((!session.csrfToken && !deferred) || typeof session.authenticated !== 'boolean') throw new Error('Chưa đọc được phiên đăng nhập. Hãy thử lại.');
   state.session = session; state.loginSessionError = '';
   if (system) {
     state.status = { capabilities: system.capabilities || {} };
@@ -2024,19 +2026,12 @@ async function logout() {
   try {
     await api('/api/logout', {});
     if (state.session.csrfToken !== token) return;
-    state.session = { authenticated: false, csrfToken: '' };
+    state.session = { authenticated: false, deferredGuest: true };
+    state.loginSessionError = '';
     clearPrivateAccountData(); renderAccount(); renderFriends(); renderFeed(); updateRecipients();
     $('#rail-friends-list').replaceChildren(element('p', 'modal-intro', 'Kết nối để gặp lại vòng bạn bè của bạn.'));
     notify('Đã đăng xuất khỏi LocketQMST.');
-    try {
-      const guest = await api('/api/session');
-      if (!state.session.authenticated && !state.session.csrfToken) { state.session = guest; renderLoginAvailability(); }
-    } catch {
-      if (!state.session.authenticated && !state.session.csrfToken) {
-        state.loginSessionError = 'Đã đăng xuất. Thử kết nối lại để tạo phiên mới.';
-        $('#login-error').textContent = state.loginSessionError; renderLoginAvailability();
-      }
-    }
+    renderLoginAvailability();
   } catch (error) { notify(message(error), true); }
 }
 $('#logout').addEventListener('click', logout);

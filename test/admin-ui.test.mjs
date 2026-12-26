@@ -157,6 +157,36 @@ test('the admin login script checks the normal session and only redirects an aut
   }
 });
 
+test('admin login refreshes stale guest sessions once and respects accounts opened in another tab', async () => {
+  for (const scenario of ['fresh', 'expired', 'switched']) {
+    let clock = 1;
+    const nodes = new Map(), calls = [];
+    const getElementById = id => {
+      if (!nodes.has(id)) nodes.set(id, { hidden: true, value: '', firstChild: {}, setAttribute() {},
+        addEventListener(event, fn) { this[event] = fn; } });
+      return nodes.get(id);
+    };
+    await vm.runInNewContext('(async () => {' + loginJs + '\n})()', {
+      document: { getElementById, body: { dataset: {} } }, Date: { now: () => clock },
+      fetch: async (path, opts) => {
+        calls.push([path, opts.headers?.['X-CSRF-Token']]);
+        const authenticated = path === '/api/login' || (calls.length > 1 && scenario === 'switched');
+        return { ok: true, json: async () => ({ authenticated, csrfToken: 'token-' + calls.length }) };
+      },
+    });
+    clock += (scenario === 'fresh' ? 1 : 25) * 3600_000;
+    getElementById('admin-password').value = 'fixture';
+    getElementById('admin-access-form').submit({ preventDefault() {} });
+    await new Promise(resolve => setImmediate(resolve));
+    const expected = [['/api/session', undefined]];
+    if (scenario !== 'fresh') expected.push(['/api/session', undefined]);
+    if (scenario !== 'switched') expected.push(['/api/login', scenario === 'fresh' ? 'token-1' : 'token-2']);
+    assert.deepEqual(calls, expected);
+    assert.equal(getElementById('admin-password').value, '');
+    assert.equal(getElementById('admin-access-form').hidden, true);
+  }
+});
+
 test('the dashboard returns to admin login on lost access and keeps other failures in place', async () => {
   const api = js.slice(js.indexOf('async function api('), js.indexOf('function actionButton('));
   for (const [status, code, redirect] of [[401, 'AUTH_REQUIRED', true], [403, 'ADMIN_REQUIRED', true], [503, 'ADMIN_STORE_UNAVAILABLE', false]]) {

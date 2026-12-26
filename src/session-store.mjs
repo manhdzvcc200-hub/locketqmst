@@ -68,6 +68,7 @@ export function createSupabaseSessionStore({ url, serviceRoleKey, fetchImpl = fe
       if (!/^[a-f0-9]{64}$/.test(id || '')) return null;
       // Account reads start together; allow a slower friends/feed request to release its lease.
       const owner = randomUUID(), deadline = now() + 30_000;
+      let delay = 150;
       while (now() < deadline) {
         const result = await rpc('open', { p_id: id, p_owner: owner }, Math.min(8000, deadline - now()));
         if (result?.state === 'missing') return null;
@@ -78,7 +79,13 @@ export function createSupabaseSessionStore({ url, serviceRoleKey, fetchImpl = fe
         }
         if (result?.state !== 'busy') throw unavailable();
         const remaining = deadline - now();
-        if (remaining > 0) await pause(Math.min(150, remaining));
+        // Back off only while another request owns this session. Keep the
+        // first retry fast and stagger longer waits across cold instances.
+        if (remaining > 0) {
+          const jitter = delay >= 900 ? Math.floor(Math.random() * 301) : 0;
+          await pause(Math.min(delay + jitter, remaining));
+          delay = Math.min(delay * 2, 900);
+        }
       }
       throw unavailable();
     },

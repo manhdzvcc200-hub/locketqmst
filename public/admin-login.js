@@ -5,7 +5,7 @@ const form = byId('admin-access-form'), submit = byId('admin-access-submit');
 const password = byId('admin-password'), reveal = byId('admin-reveal');
 const retry = byId('admin-access-retry'), change = byId('admin-switch-account');
 const status = byId('admin-access-status'), error = byId('admin-access-error');
-let csrfToken, busy = false;
+let csrfToken, busy = false, sessionCheckedAt = 0;
 
 async function request(path, body) {
   const response = await fetch(path, {
@@ -30,6 +30,7 @@ function showSession(session) {
   if (session.authenticated && session.isAdmin) { location.replace('/admin'); return; }
   if (!session.csrfToken) throw new Error('Chưa xác nhận được phiên đăng nhập.');
   csrfToken = session.csrfToken;
+  sessionCheckedAt = Date.now();
   form.hidden = session.authenticated;
   change.hidden = !session.authenticated;
   status.textContent = session.blocked ? 'Tài khoản hiện tại đã bị khóa truy cập.'
@@ -76,6 +77,13 @@ form.addEventListener('submit', event => {
     const buttonText = submit.firstChild;
     buttonText.textContent = 'Đang đăng nhập…';
     try {
+      // A tab left open overnight can outlive the 24-hour guest cookie.
+      // Recheck before sending credentials and never replay a login POST.
+      if (Date.now() - sessionCheckedAt >= 23 * 3600_000) {
+        const current = await request('/api/session');
+        showSession(current);
+        if (current.authenticated) return;
+      }
       const session = await request('/api/login', {identifier:byId('admin-identifier').value.trim(), password:password.value});
       showSession(session);
     } finally {

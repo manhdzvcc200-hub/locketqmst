@@ -177,10 +177,10 @@ export class LocketSocialAdapter extends LocketAdapter {
     throw error('NOT_IMPLEMENTED', 'Chưa có giao thức được xác minh để đọc hộp thông báo Locket. Bạn có thể xem lời mời và tin nhắn trong các mục tương ứng.', 501, 'notifications');
   }
 
-  async history(session, { limit = 30, cursor, userId, recap = false } = {}) {
+  async history(session, { limit = 30, cursor, userId, recap = false, range } = {}) {
     this.session(session); id(session.localId, 'Tài khoản');
     if (userId) id(userId, 'Người đăng');
-    if (userId) return this.authorHistory(session, { limit, cursor, userId, recap });
+    if (userId) return this.authorHistory(session, { limit, cursor, userId, recap, range });
     // The history is always the signed-in account's accessible history. Author
     // filtering never substitutes a different account into the collection path.
     const page = await this.documentPage(`history/${part(session.localId)}/entries`, session,
@@ -196,7 +196,7 @@ export class LocketSocialAdapter extends LocketAdapter {
   }
 
   /** Filter before pagination so a profile never scans the account's entire history. */
-  async authorHistory(session, { limit, cursor, userId, recap }) {
+  async authorHistory(session, { limit, cursor, userId, recap, range }) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw error('INVALID_INPUT', 'Giới hạn dữ liệu không hợp lệ.');
     const parent = `${DATABASES}/locket/documents/history/${part(session.localId)}`;
     const documentPrefix = `projects/locket-4252a/databases/locket/documents/history/${session.localId}/entries/`;
@@ -206,6 +206,12 @@ export class LocketSocialAdapter extends LocketAdapter {
       orderBy: [{ field: { fieldPath: 'date' }, direction: 'DESCENDING' }, { field: { fieldPath: '__name__' }, direction: 'DESCENDING' }],
       limit: limit + 1,
     };
+    // Descending order. Exclude the next period and include every document
+    // at the start timestamp. Later pages retain the same lower bound.
+    if (range) {
+      if (!cursor) query.startAt = { values: [{ timestampValue: range.end }], before: false };
+      query.endAt = { values: [{ timestampValue: range.start }], before: false };
+    }
     if (cursor !== undefined && cursor !== null && typeof cursor !== 'string') throw error('INVALID_INPUT', 'Mốc tải ảnh không hợp lệ.');
     if (cursor) {
       let marker;
@@ -214,6 +220,7 @@ export class LocketSocialAdapter extends LocketAdapter {
       if (typeof cursor !== 'string' || cursor.length > 4096 || !object(marker)
         || marker.account !== session.localId || marker.author !== userId
         || typeof marker.date !== 'string' || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(marker.date) || !iso(marker.date)
+        || (range && (iso(marker.date) < range.start || iso(marker.date) >= range.end))
         || typeof marker.name !== 'string' || !marker.name.startsWith(documentPrefix) || !ID.test(marker.name.slice(documentPrefix.length))) {
         throw error('INVALID_INPUT', 'Mốc tải ảnh không thuộc hồ sơ này.');
       }

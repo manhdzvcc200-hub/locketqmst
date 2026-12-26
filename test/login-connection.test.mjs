@@ -296,15 +296,43 @@ test('older session and status replies cannot replace a newer login or re-block 
   assert.equal(h.state.session.csrfToken, 'new-login');
 });
 
-test('logout still offers retry when creating the next guest session fails', async () => {
+test('a light guest bootstrap allows login only after fetching a real session at submit time', async () => {
+  const h = harness();
+  const calls = [];
+  const outcomes = {
+    '/api/bootstrap': { authenticated: false, deferredGuest: true, system: { capabilities: {} } },
+    '/api/status': reachable, '/api/session': guest,
+    '/api/login': { authenticated: true, user: { id: 'owner' }, csrfToken: 'signed-in' },
+  };
+  h.context.fetch = async (path, options) => {
+    calls.push({ path, headers: options.headers });
+    return { ok: true, json: async () => outcomes[path] };
+  };
+  vm.runInContext(source.slice(source.indexOf('async function api('), source.indexOf('function apiWithUploadProgress(')), h.context);
+  await h.app.init();
+  assert.equal(calls[0].headers['X-QMST-Guest'], 'defer');
+  assert.equal(calls.some(call => call.path === '/api/session'), false);
+  assert.equal(h.$('#submit-login').disabled, false);
+  vm.runInContext(loginHandler, h.context);
+  await h.$('#login-form').handlers.submit({ preventDefault() {} });
+  assert.deepEqual(calls.slice(-2).map(call => call.path), ['/api/session', '/api/login']);
+  assert.equal(calls.at(-1).headers['X-CSRF-Token'], guest.csrfToken);
+  assert.ok(calls.slice(1).every(call => !call.headers['X-QMST-Guest']));
+  assert.equal(h.state.session.authenticated, true);
+});
+
+test('logout leaves the login form usable without immediately creating another guest session', async () => {
+  const calls = [];
   const h = harness(async path => {
+    calls.push(path);
     if (path === '/api/logout') return { authenticated: false };
     throw new Error('Không kết nối được.');
   });
   h.state.session = { authenticated: true, csrfToken: 'signed-in' };
   await h.app.logout();
   assert.equal(h.state.session.authenticated, false);
-  assert.equal(h.$('#retry-login-connection').hidden, false);
-  assert.equal(h.$('#retry-login-connection').disabled, false);
-  assert.match(h.$('#login-availability').textContent, /Thử kết nối lại/);
+  assert.deepEqual(calls, ['/api/logout']);
+  assert.equal(h.state.session.csrfToken, undefined);
+  assert.equal(h.$('#submit-login').disabled, false);
+  assert.equal(h.$('#retry-login-connection').hidden, true);
 });

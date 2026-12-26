@@ -39,7 +39,7 @@ Camera tải danh mục khi mở trình sửa tương ứng. Khi có bài đến
 
 Có thể tạo từng giá trị mới cho hai biến cuối bằng cách chạy riêng `openssl rand -hex 32` hai lần trên máy tin cậy. Giữ chúng độc lập và chỉ lưu trong kho bí mật của máy chủ. Giữ nguyên `SERVER_ENCRYPTION_KEY` qua các lần deploy. Mất khóa sẽ khiến máy chủ không đọc hoặc dọn được các URL đã mã hóa.
 
-Phiên Locket dùng chung giữa các instance qua Supabase. Cookie HttpOnly chỉ chứa mã phiên. Phiên có hạn 30 ngày và được gia hạn khi dùng. Đăng xuất hoặc thu hồi phiên sẽ xóa bản ghi dùng chung. Mất kết nối Supabase trả 503. Giới hạn đăng nhập là 8 lần trong 15 phút trên mỗi mã băm IP.
+Phiên Locket dùng chung giữa các instance qua Supabase. Cookie HttpOnly chỉ chứa mã phiên. Phiên khách hết hạn sau 24 giờ không hoạt động. Phiên đã đăng nhập giữ hạn 30 ngày và được gia hạn khi dùng. Phiên khách cũ được áp dụng hạn mới khi truy cập lại hoặc hết hạn theo mốc cũ. Đăng xuất hoặc thu hồi phiên sẽ xóa bản ghi dùng chung. Mất kết nối Supabase trả 503. Giới hạn đăng nhập là 8 lần trong 15 phút trên mỗi mã băm IP.
 
 ### Trang quản trị
 
@@ -79,7 +79,7 @@ Trong **Mã Giftcode**, quản trị viên có thể tạo mã Gold 3 ngày (m�
 
 - `public.luma_scheduled_posts` lưu `storage_path`, `download_url` và `image_md5` ngay khi xếp lịch. Cron xác minh lại phiên và người nhận rồi gọi `postMomentV2` bằng URL có sẵn. Khi hủy lịch đang chờ, máy chủ yêu cầu xóa tệp ngay. Nếu chưa xóa được thì hàng đợi giữ đường dẫn để thử lại. Tệp đã đăng hoặc chưa rõ kết quả đăng được giữ để tránh làm hỏng bài đã gửi.
 - **Ảnh bí mật và Khung bạn thân** cho phép thành viên Gold tạo ảnh không giới hạn số lần trong ngày. Người nhận hạng Thường có thể mở ảnh bằng tim hoặc lời nhắn. Gold có thêm các biểu tượng cảm xúc. URL ảnh được mã hóa bằng AES-256-GCM với `SERVER_ENCRYPTION_KEY`. Khi thiếu khóa, tính năng ảnh riêng tạm dừng. Khung đôi nhận một lời mời mỗi lần. Từ chối sẽ ẩn lời mời trên thiết bị.
-- **ZIP kỷ niệm** đóng gói trên thiết bị từ ảnh chính chủ. Gold xuất theo tháng hoặc năm, tối đa 1.000 ảnh và 150 MB mỗi lượt, kèm `captions.json`.
+- **ZIP kỷ niệm** đóng gói trên thiết bị từ ảnh chính chủ. Gold xuất theo tháng hoặc năm, tối đa 1.000 ảnh và 150 MB mỗi lượt, kèm `captions.json`. ZIP và Recap giới hạn truy vấn theo kỳ đã chọn, múi giờ Việt Nam. ZIP ưu tiên tải trực tiếp ảnh hợp lệ của chủ tài khoản từ Locket. Nếu không được, ứng dụng dùng API kiểm tra quyền sở hữu. Liên kết tải ảnh không được đưa vào tệp ZIP.
 - **Hồ sơ** cho phép thành viên Gold ghim tối đa 4 ảnh trên thiết bị và xem danh sách bạn bè đã ghé hồ sơ trên LocketQMST trong 24 giờ qua. Mỗi máy chủ lưu tạm tối đa 500 người xem khác nhau. Khi đổi máy chủ hoặc khởi động lại, số liệu có thể thay đổi.
 - **Tin nhắn** hỗ trợ trả lời bằng văn bản có tham chiếu khoảnh khắc. Bản ghi âm có thể phát lại, tải về hoặc chia sẻ qua hệ điều hành. Trạng thái đang nhắn, online và gọi điện phụ thuộc vào thông tin bạn bè mà Locket cung cấp.
 - Bản cập nhật giữ nguyên dữ liệu cũ trong `public.community_moments`. Tác vụ dọn ảnh cộng đồng vẫn áp dụng thời hạn 30 ngày. Mỗi lượt cron xem xét tối đa 100 bản ghi cần dọn và cần phiên hợp lệ của từng người đã tải tệp lên Firebase. Nếu thiếu phiên hoặc xóa thất bại, ứng dụng giữ metadata để thử lại.
@@ -94,7 +94,11 @@ Trình duyệt dựng video vuông 720 × 720, không âm thanh. Giữ trang m�
 
 ### Khởi tạo và chuyển tab
 
+Web gửi `X-QMST-Guest: defer` khi gọi `GET /api/bootstrap`. Nếu chưa có phiên hợp lệ, máy chủ trả `deferredGuest: true` mà không tạo bản ghi phiên, đặt cookie hay cấp mã CSRF. Web vẫn có thể đọc thông báo hệ thống. Khi người dùng đăng nhập, biểu mẫu gọi `/api/session` để nhận phiên và mã CSRF trước khi gửi thông tin. Đăng xuất không tự tạo phiên khách mới. Nếu nhiều yêu cầu dùng cùng một phiên đang bận, máy chủ giãn thời gian chờ giữa các lần kiểm tra, tối đa 1,2 giây mỗi lần trong tổng thời gian 30 giây.
+
 `GET /api/bootstrap` trả thông tin phiên, hạng thành viên, chuỗi, khiên và cấu hình hệ thống. Với tài khoản đã đăng nhập, máy chủ lấy song song tối đa 18 bài Feed và 30 mục lịch sử để tính chuỗi. Giao diện dùng lại dữ liệu này khi mở trang.
+
+Ứng dụng di động dùng `GET /api/bootstrap?history=mine` để nhận ngay trang ảnh cá nhân trong cùng yêu cầu. Máy chủ lấy mã người đăng từ phiên hiện tại. Nếu trang không có `ownerId` khớp với tài khoản, ứng dụng tải lịch sử cá nhân riêng khi cần. Mở thêm trang và làm mới thủ công vẫn dùng API. Story ghép và xuất trên thiết bị, không gửi kết quả lên máy chủ.
 
 Camera tải từng thư viện khi người dùng mở công cụ tương ứng và có quyền sử dụng. Feed cộng đồng chỉ cần kiểm tra danh sách bạn bè hiện tại, không tải lại toàn bộ hồ sơ.
 

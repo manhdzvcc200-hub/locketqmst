@@ -28,8 +28,8 @@ function document(fields = {}, name = entry) {
 function fixture(doc, download = photo) {
   const reads = [], downloads = [];
   const adapter = new LocketVideoAdapter({ fetchImpl: async (url, opts) => {
-    const filter = opts.body && JSON.parse(opts.body).structuredQuery.where.fieldFilter;
-    reads.push({ method: opts.method, url, filter });
+    const query = opts.body && JSON.parse(opts.body).structuredQuery;
+    reads.push({ method: opts.method, url, filter: query?.where.fieldFilter, query });
     return Response.json(opts.method === 'GET' ? doc : [{ document: doc }]);
   } });
   const handle = createCreativeRoutes({ fetchImpl: async (url, opts) => {
@@ -120,4 +120,38 @@ test('ZIP preserves its caption and canonical lookup without exposing Recap fiel
   assert.deepEqual(await f.request(moments[0].imageUrl), { bytes: jpeg, type: 'image/jpeg' });
   assert.deepEqual(f.reads.map(r => r.filter.field.fieldPath), ['user', 'canonical_uid']);
   assert.deepEqual(f.downloads.map(d => d.url), [thumbnail]);
+});
+
+test('mobile ZIP and Recap seek to the selected Vietnam period, excluding the next midnight', async () => {
+  for (const [query, start, end] of [
+    ['year=2026&recap=1', '2025-12-31T17:00:00.000Z', '2026-12-31T17:00:00.000Z'],
+    ['year=2026&month=12&direct=1', '2026-11-30T17:00:00.000Z', '2026-12-31T17:00:00.000Z'],
+    ['year=2024&month=02&recap=1', '2024-01-31T17:00:00.000Z', '2024-02-29T17:00:00.000Z'],
+  ]) {
+    const f = fixture(document({ date: { timestampValue: start } }));
+    const result = await f.request('/api/memories?' + query);
+    assert.equal(result.moments.length, 1);
+    assert.equal(f.reads.length, 1);
+    const read = f.reads[0].query;
+    assert.equal(read.limit, 101);
+    assert.deepEqual(read.startAt, { values: [{ timestampValue: end }], before: false });
+    assert.deepEqual(read.endAt, { values: [{ timestampValue: start }], before: false });
+    assert.equal(read.orderBy[0].direction, 'DESCENDING');
+    assert.equal(read.where.fieldFilter.value.stringValue, 'owner');
+  }
+});
+
+test('direct ZIP requires Gold and only advertises the original owner photo, preserving the fallback', async () => {
+  const path = memories + '&direct=1';
+  const f = fixture(document());
+  await assert.rejects(f.request(path, 'free'), { code: 'GOLD_REQUIRED' });
+  assert.equal(f.reads.length, 0);
+  const result = await f.request(path);
+  assert.deepEqual(result.moments, [{ id: 'post-1', imageUrl, directImageUrl: thumbnail, createdAt, caption: 'For ZIP only' }]);
+  for (const other of ['https://cdn.locketcamera.com/full.jpg', thumbnail.replace('2Fowner%', '2Fother%')]) {
+    const source = fixture(document({ image_url: string(other) }));
+    const { moments: [item] } = await source.request(path);
+    assert.equal(item.directImageUrl, undefined);
+    assert.equal(item.imageUrl, imageUrl);
+  }
 });

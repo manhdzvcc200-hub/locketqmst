@@ -1,4 +1,5 @@
 import { effectiveMembershipTier } from './membership.js';
+import { decodeUploadImage, ownRecapImageUrl, readMemoryImage } from './locket-image.js';
 
 const encoder = new TextEncoder();
 const MAX_BYTES = 150 * 1024 * 1024;
@@ -44,9 +45,44 @@ export function buildStoredZip(entries) {
   return new Blob([...chunks, ...central, footer], { type: 'application/zip' });
 }
 function abort(signal) { if (signal?.aborted) throw signal.reason || new DOMException('Đã hủy xuất album.', 'AbortError'); }
+async function downloadPhoto(url, direct, { fetchImpl, signal, remaining, number }) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, direct ? 8000 : 25000);
+  let response;
+  try {
+    abort(signal);
+    response = await fetchImpl(url, { mode: direct ? 'cors' : 'same-origin', credentials: direct ? 'omit' : 'same-origin',
+      redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', signal: controller.signal });
+    abort(signal);
+    if (response.status === 429) throw new Error('Tạm thời chưa tải thêm được ảnh. Hãy thử lại sau ít phút.');
+    if (direct) {
+      if (!response.ok) return {};
+      const { bytes, type } = await readMemoryImage(response);
+      return bytes ? { blob: new Blob([bytes], { type }) } : {};
+    }
+    if (!response.ok || !/^image\/(jpeg|png|webp)(?:;|$)/i.test(response.headers.get('content-type') || ''))
+      throw new Error(`Chưa tải được ảnh ${number}. Album chưa được xuất; thử lại sau.`);
+    if (Number(response.headers.get('content-length')) > remaining) throw new Error('Album vượt 150 MB. Hãy xuất từng tháng.');
+    return { blob: await response.blob() };
+  } catch (error) {
+    abort(signal);
+    // A blocked connection affects the whole album. A bad object affects just one photo.
+    if (direct && response?.status !== 429) {
+      if (controller.signal.aborted) return { timedOut: true };
+      return { skipDirect: !response };
+    }
+    if (controller.signal.aborted) throw new Error('Tải ảnh mất quá nhiều thời gian. Hãy thử lại sau.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+    cancel();
+  }
+}
 async function addCaption(blob, caption) {
   if (!caption) return blob;
-  const { decodeUploadImage } = await import('./locket-image.js');
   const decoded = await decodeUploadImage(blob);
   try {
     const image = decoded.image, width = image.naturalWidth || image.width, height = image.naturalHeight || image.height;
@@ -66,13 +102,16 @@ async function addCaption(blob, caption) {
     return await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Chưa giữ được caption trên ảnh.')), 'image/jpeg', .94));
   } finally { decoded.release(); }
 }
-export async function exportMemories({ api, year, month, tier, preserveCaption = false, onProgress = () => {}, signal, fetchImpl = fetch } = {}) {
+export async function exportMemories({ api, ownerId, year, month, tier, preserveCaption = false, onProgress = () => {}, signal, fetchImpl = fetch } = {}) {
   if (!Number.isInteger(year) || year < 2015 || year > 2100 || month != null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new Error('Chọn tháng hoặc năm hợp lệ.');
   if (effectiveMembershipTier({ tier }) !== 'gold') throw new Error('Album ZIP dành cho thành viên Gold.');
   const moments = [], ids = new Set(), cursors = new Set(); let cursor, complete = false;
   for (let page = 0; page < 100; page++) {
     abort(signal);
-    const query = new URLSearchParams({ year: String(year) }); if (month != null) query.set('month', String(month)); if (cursor) query.set('cursor', cursor);
+    const query = new URLSearchParams({ year: String(year) });
+    if (month != null) query.set('month', String(month));
+    if (ownerId) query.set('direct', '1');
+    if (cursor) query.set('cursor', cursor);
     onProgress(`Đang tìm ảnh ${month ? `tháng ${month}/` : 'năm '}${year}… ${moments.length} ảnh`);
     const result = await api(`/api/memories?${query}`, undefined, { signal }); abort(signal);
     if (!Array.isArray(result?.moments)) throw new Error('Lịch sử ảnh chưa đúng định dạng.');
@@ -86,16 +125,17 @@ export async function exportMemories({ api, year, month, tier, preserveCaption =
   }
   if (!complete) throw new Error('Lịch sử quá dài. Hãy chọn một tháng để tải đầy đủ.');
   if (!moments.length) throw new Error('Chưa tìm thấy ảnh của bạn trong thời gian đã chọn.');
-  const entries = []; let total = 0;
+  const entries = []; let total = 0, tryDirect = true, timeouts = 0;
   for (let index = 0; index < moments.length; index++) {
     abort(signal); const moment = moments[index];
     if (typeof moment.imageUrl !== 'string' || !/^\/api\/memory-image\?/.test(moment.imageUrl) || moment.imageUrl.includes('#')) throw new Error('Đường dẫn ảnh kỷ niệm chưa hợp lệ.');
     onProgress(`Đang tải ảnh ${index + 1}/${moments.length}…`);
-    const response = await fetchImpl(moment.imageUrl, { credentials: 'same-origin', signal, redirect: 'error' });
-    if (!response.ok || !/^image\/(jpeg|png|webp)(?:;|$)/i.test(response.headers.get('content-type') || '')) throw new Error(`Chưa tải được ảnh ${index + 1}. Album chưa được xuất; thử lại sau.`);
-    const declared = Number(response.headers.get('content-length') || 0);
-    if (declared > MAX_BYTES - total) throw new Error('Album vượt 150 MB. Hãy xuất từng tháng.');
-    let blob = await response.blob(); abort(signal);
+    const options = { fetchImpl, signal, remaining: MAX_BYTES - total, number: index + 1 };
+    const direct = tryDirect && ownRecapImageUrl(moment.directImageUrl, ownerId);
+    const result = direct ? await downloadPhoto(direct, true, options) : {};
+    if (result.skipDirect || (result.timedOut && ++timeouts >= 2)) tryDirect = false;
+    let blob = result.blob ?? (await downloadPhoto(moment.imageUrl, false, options)).blob;
+    abort(signal);
     if (preserveCaption) blob = await addCaption(blob, moment.caption);
     const bytes = new Uint8Array(await blob.arrayBuffer()); total += bytes.length;
     if (total > MAX_BYTES) throw new Error('Album vượt 150 MB. Hãy xuất từng tháng.');

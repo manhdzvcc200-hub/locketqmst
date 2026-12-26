@@ -119,6 +119,7 @@ test('held session blocks a second instance for at most thirty seconds and expir
   const before = f.now();
   await rejectsStore(f.client().open(handle.record.id));
   assert.equal(f.now() - before, 30_000);
+  assert.ok(f.calls.filter(call => call.action === 'open').length <= 36, 'busy sessions must not poll every 150 ms');
   f.advance(150_000);
   const recovered = await f.client().open(handle.record.id);
   assert.ok(recovered);
@@ -141,7 +142,8 @@ test('a queued account request waits for a slower read then receives its saved c
   });
   const queued = await second.open(handle.record.id);
   assert.equal(released, true);
-  assert.equal(f.now() - started, 6000);
+  assert.ok(f.now() - started >= 6000 && f.now() - started <= 7200);
+  assert.ok(f.calls.filter(call => call.action === 'open').length <= 10);
   assert.equal(queued.record.auth.idToken, 'fresh-server-token');
   assert.equal(queued.record.csrfToken, handle.record.csrfToken);
   await second.finish(queued);

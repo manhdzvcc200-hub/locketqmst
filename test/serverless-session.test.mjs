@@ -136,11 +136,12 @@ test('cold hosted apps enforce the shared login limit before sending credentials
   assert.doesNotMatch(JSON.stringify(failed.data), /private rate-store|synthetic-password/);
 });
 
-async function request(app, path, { cookie = '', csrf = '', body, onEnd } = {}) {
+async function request(app, path, { cookie = '', csrf = '', body, onEnd, deferGuest = false } = {}) {
   const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
   req.url = path;
   req.method = body === undefined ? 'GET' : 'POST';
   req.headers = { host: 'locketqmst.vercel.app', cookie,
+    ...(deferGuest ? { 'x-qmst-guest': 'defer' } : {}),
     ...(body === undefined ? {} : { origin, 'content-type': 'application/json', 'x-csrf-token': csrf }) };
   req.socket = { remoteAddress: '203.0.113.4', encrypted: false };
   const res = {
@@ -303,6 +304,99 @@ test('shared storage preserves CSRF enforcement before calling the login provide
   assert.equal(h.calls.login, 0);
   assert.equal((await login(h.app(), first)).status, 200, 'a rejected request releases its lease');
   assert.equal(h.calls.login, 1);
+});
+
+test('100 web visits without a session allocate no guest records, while login and restoring a member still work', async t => {
+  const h = await harness(t);
+  const app = h.app();
+  const ops = [];
+  const before = h.store.before;
+  h.store.before = async op => { ops.push(op); return before(op); };
+  for (let i = 0; i < 100; i++) {
+    const res = await request(app, '/api/bootstrap', { deferGuest: true });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['set-cookie'], undefined);
+    assert.equal(res.data.authenticated, false);
+    assert.equal(res.data.deferredGuest, true);
+    assert.equal(res.data.csrfToken, undefined);
+    assert.equal(res.data.history, undefined);
+  }
+  assert.deepEqual(ops, []);
+  assert.equal(h.store.rows.size, 0);
+  const guest = await request(app, '/api/session', { deferGuest: true });
+  assert.ok(guest.csrf);
+  assert.equal(h.store.rows.size, 1);
+  const signedIn = await login(app, guest);
+  const restored = await request(h.app(), '/api/bootstrap', { ...signedIn, deferGuest: true });
+  assert.equal(restored.data.authenticated, true);
+  assert.equal(restored.data.user.id, 'owner');
+  assert.equal(restored.data.deferredGuest, undefined);
+  assert.equal(restored.csrf, signedIn.csrf);
+  assert.equal(h.store.rows.size, 1);
+});
+
+test('inactive guest rows expire in one day and login still gets the full 30 days', async t => {
+  const h = await harness(t);
+  const day = 86_400_000;
+  const guest = await request(h.app(), '/api/bootstrap');
+  const row = () => [...h.store.rows.values()][0].record;
+  assert.match(guest.headers['set-cookie'], /Max-Age=86400; Secure/);
+  assert.equal(row().expiresAt - row().lastActive, day);
+  h.advance(day - 1);
+  const renewed = await request(h.app(), '/api/session', guest);
+  assert.equal(renewed.cookie, guest.cookie);
+  assert.equal(row().expiresAt - row().createdAt, 2 * day - 1);
+  h.advance(day + 1);
+  const replacement = await request(h.app(), '/api/session', guest);
+  assert.notEqual(replacement.cookie, guest.cookie);
+  assert.equal(h.store.rows.size, 1);
+  const signedIn = await login(h.app(), replacement);
+  assert.equal(signedIn.status, 200);
+  assert.match(signedIn.headers['set-cookie'], /Max-Age=2592000; Secure/);
+  assert.equal(row().expiresAt - row().lastActive, 30 * day);
+  assert.equal(h.store.rows.size, 1);
+});
+
+test('a mobile bootstrap uses the session owner and one history read without persisting album data', async t => {
+  let reads = [];
+  const h = await harness(t, {
+    history: async (auth, options) => {
+      reads.push(options);
+      return { moments: [{ id: 'photo1', userId: 'owner', imageUrl: 'https://media.locketcamera.com/sample.jpg' }],
+        hasMore: true, cursor: 'own-page-2' };
+    },
+  });
+  const guest = await request(h.app(), '/api/bootstrap?history=mine');
+  assert.equal(guest.data.history, undefined);
+  assert.deepEqual(reads, []);
+  const signedIn = await login(h.app(), guest);
+  const calls = [];
+  const before = h.store.before;
+  h.store.before = async name => { calls.push(name); return before(name); };
+  const result = await request(h.app(), '/api/bootstrap?history=mine&userId=someone-else', signedIn);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['cache-control'], 'no-store');
+  assert.deepEqual(reads, [{ limit: 30, userId: 'owner' }]);
+  assert.deepEqual(calls, ['open', 'finish']);
+  assert.equal(result.data.history.ownerId, 'owner');
+  assert.equal(result.data.history.cursor, 'own-page-2');
+  assert.equal(result.data.history.moments[0].userId, 'owner');
+  assert.equal(h.store.rows.size, 1);
+  assert.doesNotMatch(JSON.stringify(await h.store.list()), /photo1|sample\.jpg|own-page-2/);
+  const original = await request(h.app(), '/api/bootstrap', signedIn);
+  assert.equal(original.data.history.ownerId, undefined);
+  assert.deepEqual(reads[1], { limit: 30 });
+});
+
+test('mixed or unavailable history is never labeled as the mobile owner album', async t => {
+  for (const result of [{ moments: [{ id: 'other', userId: 'friend' }] }, null]) {
+    const h = await harness(t, { history: async () => result });
+    const signedIn = await login(h.app(), await request(h.app(), '/api/session'));
+    const res = await request(h.app(), '/api/bootstrap?history=mine', signedIn);
+    assert.equal(res.status, 200);
+    assert.equal(res.data.authenticated, true);
+    assert.equal(res.data.history, null);
+  }
 });
 
 test('expired shared sessions become anonymous on a fresh instance', async t => {
