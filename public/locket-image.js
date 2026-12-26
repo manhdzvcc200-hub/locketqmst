@@ -1,6 +1,55 @@
 export const LOCKET_IMAGE_SIDE = 1080;
 export const LOCKET_IMAGE_MAX_BYTES = 300_000;
 
+const MEMORY_LIMIT = 4 * 1024 * 1024;
+const MEMORY_TYPES = new Set(['', 'image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/x-png', 'image/webp',
+  'application/octet-stream', 'binary/octet-stream']);
+
+// Old storage objects can have a generic MIME type. Only return a supported
+// raster format identified from bytes, including when the label says JPEG.
+function memoryType(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if ([137, 80, 78, 71, 13, 10, 26, 10].every((value, i) => bytes[i] === value)) return 'image/png';
+  if (String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF'
+    && String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP') return 'image/webp';
+}
+
+/** Shared by the private image endpoint and the on-device Recap reader. */
+export async function readMemoryImage(response) {
+  const length = Number(response.headers.get('content-length'));
+  const label = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (length > MEMORY_LIMIT || !MEMORY_TYPES.has(label)) {
+    await response.body?.cancel?.().catch(() => {});
+    return { reason: length > MEMORY_LIMIT ? 'size' : 'format' };
+  }
+  let bytes;
+  if (response.body?.getReader) {
+    const reader = response.body.getReader(), chunks = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MEMORY_LIMIT) {
+        await reader.cancel().catch(() => {});
+        return { reason: 'size' };
+      }
+      chunks.push(value);
+    }
+    bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  } else {
+    // Older WebViews expose arrayBuffer but no readable response stream.
+    if (!(length > 0) || typeof response.arrayBuffer !== 'function') return { reason: 'empty' };
+    bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MEMORY_LIMIT) return { reason: 'size' };
+  }
+  if (!bytes.length) return { reason: 'empty' };
+  const type = memoryType(bytes);
+  return type ? { bytes, type } : { reason: 'format' };
+}
+
 // Enforce the same allowlist on the server and in the browser. Other URLs
 // still go through the authenticated, owner-checked image endpoint.
 export function ownRecapImageUrl(value, ownerId) {
@@ -8,8 +57,9 @@ export function ownRecapImageUrl(value, ownerId) {
   try {
     const url = new URL(value);
     const prefix = '/v0/b/locket-img/o/' + encodeURIComponent('users/' + ownerId + '/moments/thumbnails/');
+    const path = url.pathname.replace(/%2f/g, '%2F');
     if (url.origin !== 'https://firebasestorage.googleapis.com' || url.username || url.password || url.hash
-      || !url.pathname.startsWith(prefix) || !/^[a-zA-Z0-9_-]{1,128}[.](?:jpg|jpeg|png|webp)$/i.test(url.pathname.slice(prefix.length))
+      || !path.startsWith(prefix) || !/^[a-zA-Z0-9_-]{1,128}[.](?:jpg|jpeg|png|webp)$/i.test(path.slice(prefix.length))
       || [...url.searchParams].length !== 2 || url.searchParams.get('alt') !== 'media'
       || !/^[a-zA-Z0-9_-]{1,256}$/.test(url.searchParams.get('token') || '')) return;
     return url.href;

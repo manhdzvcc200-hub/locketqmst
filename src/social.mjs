@@ -106,6 +106,14 @@ function moment(raw) {
   };
 }
 
+// Recap reads can address a specific history document even when the public
+// moment ID is different. Keep these fields out of profile and feed responses.
+function recapMoment(raw, entryId) {
+  const thumbnailUrl = https(raw.thumbnail_url);
+  return { ...moment({ ...raw, canonical_uid: raw.canonical_uid || entryId }),
+    entryId, imageUrl: https(raw.image_url) || thumbnailUrl, thumbnailUrl };
+}
+
 /** Server-only extension. All sessions are produced by the normal Luma login flow. */
 export class LocketSocialAdapter extends LocketAdapter {
   static socialCapabilities = Object.freeze({
@@ -169,10 +177,10 @@ export class LocketSocialAdapter extends LocketAdapter {
     throw error('NOT_IMPLEMENTED', 'Chưa có giao thức được xác minh để đọc hộp thông báo Locket. Bạn có thể xem lời mời và tin nhắn trong các mục tương ứng.', 501, 'notifications');
   }
 
-  async history(session, { limit = 30, cursor, userId } = {}) {
+  async history(session, { limit = 30, cursor, userId, recap = false } = {}) {
     this.session(session); id(session.localId, 'Tài khoản');
     if (userId) id(userId, 'Người đăng');
-    if (userId) return this.authorHistory(session, { limit, cursor, userId });
+    if (userId) return this.authorHistory(session, { limit, cursor, userId, recap });
     // The history is always the signed-in account's accessible history. Author
     // filtering never substitutes a different account into the collection path.
     const page = await this.documentPage(`history/${part(session.localId)}/entries`, session,
@@ -188,7 +196,7 @@ export class LocketSocialAdapter extends LocketAdapter {
   }
 
   /** Filter before pagination so a profile never scans the account's entire history. */
-  async authorHistory(session, { limit, cursor, userId }) {
+  async authorHistory(session, { limit, cursor, userId, recap }) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw error('INVALID_INPUT', 'Giới hạn dữ liệu không hợp lệ.');
     const parent = `${DATABASES}/locket/documents/history/${part(session.localId)}`;
     const documentPrefix = `projects/locket-4252a/databases/locket/documents/history/${session.localId}/entries/`;
@@ -224,6 +232,7 @@ export class LocketSocialAdapter extends LocketAdapter {
     const moments = visible.map(doc => {
       const raw = fsFields(doc.fields);
       if (raw.user !== userId || !iso(doc.fields.date?.timestampValue)) throw protocol('history');
+      if (recap && userId === session.localId) return recapMoment(raw, doc.name.slice(documentPrefix.length));
       return moment({ ...raw, canonical_uid: raw.canonical_uid || doc.name.split('/').at(-1) });
     });
     const hasMore = documents.length > limit;
@@ -277,6 +286,20 @@ export class LocketSocialAdapter extends LocketAdapter {
       }
       throw cause;
     }
+  }
+
+  async verifiedRecapPhoto(session, momentId, entryId) {
+    this.session(session); id(session.localId, 'Tài khoản'); id(momentId, 'Khoảnh khắc'); id(entryId, 'Mã lịch sử');
+    const path = 'history/' + session.localId + '/entries/' + entryId;
+    const { data } = await this.request(DATABASES + '/locket/documents/' + path, {
+      method: 'GET', headers: this.headers(session), operation: 'recapPhoto', timeoutMs: 8000,
+    });
+    if (data.name !== 'projects/locket-4252a/databases/locket/documents/' + path || !object(data.fields)) throw protocol('recapPhoto');
+    const raw = fsFields(data.fields);
+    if (raw.user !== session.localId) throw error('ACCESS_DENIED', 'Chỉ có thể tải ảnh do chính bạn đăng.', 403, 'recapPhoto');
+    const photo = recapMoment(raw, entryId);
+    if (photo.id !== momentId || photo.videoUrl) throw protocol('recapPhoto');
+    return photo;
   }
 
   async verifiedOwnMoment(session, momentId) {

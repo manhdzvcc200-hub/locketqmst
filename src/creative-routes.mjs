@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isGoldTier } from './membership.mjs';
-import { ownRecapImageUrl } from '../public/locket-image.js';
+import { ownRecapImageUrl, readMemoryImage } from '../public/locket-image.js';
 
 // Deleted only when the database grants a cleanup claim. If an enqueue
 // transaction committed but its response was lost, these IDs are no longer
@@ -17,6 +17,43 @@ async function removeStagedFile(store, id, uid, remove) {
 
 const uidOf = record => record.auth?.localId;
 const identity = /^[A-Za-z0-9_-]{1,200}$/;
+const entryKey = /^[A-Za-z0-9_-]{1,256}$/;
+const photoHosts = new Set(['firebasestorage.googleapis.com', 'storage.googleapis.com', 'cdn.locketcamera.com', 'media.locketcamera.com']);
+
+// Only the verified record supplies storage locations. Never pass session
+// headers to media hosts or follow redirects outside the allowlist.
+function photoSource(value) {
+  if (!value) return;
+  try {
+    const source = new URL(value);
+    if (source.protocol === 'https:' && !source.port && !source.username && !source.password
+      && photoHosts.has(source.hostname)) return source.href;
+  } catch { return; }
+}
+
+async function fetchMemoryImage(moment, fetchImpl, fail) {
+  const sources = new Set([moment.imageUrl, moment.thumbnailUrl].map(photoSource).filter(Boolean));
+  if (!sources.size) fail(400, 'IMAGE_SOURCE', 'Nguồn ảnh chưa được hỗ trợ.');
+  const signal = AbortSignal.timeout(15000);
+  let reason;
+  for (const source of sources) {
+    let response, image;
+    try {
+      response = await fetchImpl(source, { redirect: 'error', signal });
+      if (response.ok) image = await readMemoryImage(response);
+      else await response.body?.cancel().catch(() => {});
+    } catch {
+      if (signal.aborted) fail(504, 'IMAGE_TIMEOUT', 'Tải ảnh kỷ niệm mất quá nhiều thời gian.');
+      continue;
+    }
+    if (response.status === 429) fail(429, 'RATE_LIMITED', 'Locket đang giới hạn lượt tải ảnh.');
+    if (image?.bytes) return image;
+    reason = image?.reason || reason;
+  }
+  if (reason === 'size') fail(413, 'IMAGE_TOO_LARGE', 'Ảnh kỷ niệm vượt quá 4 MB.');
+  if (reason === 'format') fail(415, 'IMAGE_FORMAT', 'Ảnh kỷ niệm không đúng định dạng JPEG, PNG hoặc WebP.');
+  fail(502, 'IMAGE_UNAVAILABLE', 'Chưa tải được ảnh kỷ niệm.');
+}
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
 function vietnamDate(value) {
@@ -82,12 +119,15 @@ export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true
       const cursor = url.searchParams.get('cursor') || undefined;
       if (cursor?.length > 4096) fail(400, 'INVALID_INPUT', 'Mốc lịch sử chưa hợp lệ.');
       const recap = url.searchParams.get('recap') === '1';
-      const page = await authenticated(record, auth => adapter.history(auth, { limit: recap ? 100 : 30, cursor, userId: uid }));
+      const page = await authenticated(record, auth => adapter.history(auth, { limit: recap ? 100 : 30, cursor, userId: uid, recap }));
       const photos = (page.moments || []).filter(moment => moment.userId === uid && moment.imageUrl && !moment.videoUrl && identity.test(moment.id || ''));
       const period = `${year}${month ? '-' + month.padStart(2, '0') : ''}`;
       const moments = photos.filter(moment => vietnamDate(moment.createdAt).startsWith(period)).map(moment => ({
         id: moment.id, createdAt: moment.createdAt, imageUrl: `/api/memory-image?momentId=${encodeURIComponent(moment.id)}`,
-        ...(recap ? { directImageUrl: ownRecapImageUrl(moment.imageUrl, uid) } : { caption: String(moment.caption || '').slice(0, 1000) }),
+        ...(recap ? {
+          entryId: entryKey.test(moment.entryId || '') ? moment.entryId : undefined,
+          directImageUrl: ownRecapImageUrl(moment.thumbnailUrl, uid) || ownRecapImageUrl(moment.imageUrl, uid),
+        } : { caption: String(moment.caption || '').slice(0, 1000) }),
       }));
       // Owner history is newest first. Check the raw last entry (including
       // videos), not the last matching photo, before stopping a recap.
@@ -104,18 +144,17 @@ export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true
       const id = url.searchParams.get('momentId');
       if (!identity.test(id || '')) fail(400, 'INVALID_INPUT', 'Mã ảnh chưa hợp lệ.');
       // Resolve the URL from the user's authenticated history; never accept a client URL.
-      const moment = typeof adapter.verifiedOwnMoment === 'function' ? await authenticated(record, auth => adapter.verifiedOwnMoment(auth, id)) : null;
-      if (!moment?.imageUrl || moment.userId !== uid) fail(404, 'NOT_FOUND', 'Không xác minh được ảnh của bạn trong lịch sử.');
-      let source;
-      try { source = new URL(moment.imageUrl); } catch { fail(400, 'INVALID_INPUT', 'Địa chỉ ảnh chưa hợp lệ.'); }
-      if (source.protocol !== 'https:' || source.username || source.password || !['firebasestorage.googleapis.com', 'storage.googleapis.com', 'cdn.locketcamera.com', 'media.locketcamera.com'].includes(source.hostname)) fail(400, 'INVALID_INPUT', 'Nguồn ảnh chưa được hỗ trợ.');
-      const upstream = await fetchImpl(source.href, { redirect: 'error', signal: AbortSignal.timeout(15000) });
-      const type = (upstream.headers.get('content-type') || '').split(';')[0];
-      if (!upstream.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type) || Number(upstream.headers.get('content-length')) > 4 * 1024 * 1024) fail(502, 'IMAGE_UNAVAILABLE', 'Chưa tải được ảnh kỷ niệm.');
-      const chunks = []; let length = 0;
-      for await (const chunk of upstream.body) { length += chunk.byteLength; if (length > 4 * 1024 * 1024) fail(502, 'IMAGE_UNAVAILABLE', 'Ảnh kỷ niệm vượt giới hạn tải.'); chunks.push(Buffer.from(chunk)); }
-      if (!length) fail(502, 'IMAGE_UNAVAILABLE', 'Ảnh kỷ niệm trống.');
-      await sendBytes(Buffer.concat(chunks), type); return true;
+      const entryId = url.searchParams.get('entryId');
+      if (entryId !== null && !entryKey.test(entryId)) fail(400, 'INVALID_INPUT', 'Mã lịch sử chưa hợp lệ.');
+      let moment;
+      if (entryId && typeof adapter.verifiedRecapPhoto === 'function') {
+        moment = await authenticated(record, auth => adapter.verifiedRecapPhoto(auth, id, entryId));
+      } else if (typeof adapter.verifiedOwnMoment === 'function') {
+        moment = await authenticated(record, auth => adapter.verifiedOwnMoment(auth, id));
+      }
+      if (!moment?.imageUrl || moment.userId !== uid || (moment.id && moment.id !== id)) fail(404, 'NOT_FOUND', 'Không xác minh được ảnh của bạn trong lịch sử.');
+      const { bytes, type } = await fetchMemoryImage(moment, fetchImpl, fail);
+      await sendBytes(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), type); return true;
     }
     if (path === '/api/scheduled-posts') {
       if (req.method === 'GET') { await send(200, { available: schedulingAvailable, jobs: await scheduleStore.list(uid) }); return true; }

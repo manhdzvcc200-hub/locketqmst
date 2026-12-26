@@ -1,9 +1,8 @@
-import { decodeUploadImage, ownRecapImageUrl } from './locket-image.js';
+import { decodeUploadImage, ownRecapImageUrl, readMemoryImage } from './locket-image.js';
 import { effectiveMembershipTier } from './membership.js';
 
 const MAX_PHOTOS = 18;
 const MAX_PAGES = 20;
-const MAX_BYTES = 4 * 1024 * 1024;
 const VIETNAM_OFFSET = 7 * 3600_000;
 
 function checkAbort(signal) {
@@ -57,7 +56,8 @@ async function listPhotos({ api, ownerId, year, month, signal, onProgress }) {
       const createdAt = typeof value === 'number' ? (value < 1e12 ? value * 1000 : value) : Date.parse(value);
       const date = new Date(createdAt + VIETNAM_OFFSET);
       if (!Number.isFinite(date.getTime()) || !date.toISOString().startsWith(period)) continue;
-      photos.set(id, { createdAt, imageUrl: item.imageUrl, direct: ownRecapImageUrl(item.directImageUrl, ownerId) });
+      const entry = typeof item.entryId === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(item.entryId) ? '&entryId=' + item.entryId : '';
+      photos.set(id, { createdAt, imageUrl: item.imageUrl + entry, direct: ownRecapImageUrl(item.directImageUrl, ownerId) });
     }
     if (data.warning) break;
     if (!data.hasMore) {
@@ -86,24 +86,20 @@ async function downloadPhoto(path, signal, fetchImpl, direct) {
     const response = await fetchImpl(path, { credentials: direct ? 'omit' : 'same-origin', mode: direct ? 'cors' : 'same-origin',
       cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal });
     checkAbort(signal);
-    if (!direct && (response.status === 401 || response.status === 403)) throw new Error('Hãy đăng nhập và kiểm tra quyền Gold để tiếp tục.');
+    if (!direct && response.status === 401) throw new Error('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tạo Recap.');
+    if (!direct && response.status === 403) throw new Error('Chưa có quyền đọc ảnh. Hãy kiểm tra tài khoản Locket và quyền Gold.');
     if (response.status === 429) throw new Error('Tạm thời chưa tải thêm được ảnh. Hãy thử lại sau ít phút.');
-    if (!response.ok || !/^image\/(jpeg|png|webp)(?:;|$)/i.test(response.headers.get('content-type') || '')
-      || Number(response.headers.get('content-length')) > MAX_BYTES) return null;
-    if (!response.body) return null;
-    const reader = response.body.getReader(), chunks = [];
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_BYTES) { await reader.cancel(); return null; }
-      chunks.push(value);
+    if (!response.ok) {
+      const reason = { 400: 'source', 404: 'missing', 409: 'missing', 413: 'size', 415: 'format', 504: 'timeout' }[response.status];
+      return { reason: reason || 'unavailable' };
     }
-    return size ? new Blob(chunks, { type: response.headers.get('content-type') }) : null;
+    const { bytes, type, reason } = await readMemoryImage(response);
+    checkAbort(signal);
+    return bytes ? { blob: new Blob([bytes], { type }) } : { reason };
   } catch (error) {
     checkAbort(signal);
-    if (error instanceof TypeError || controller.signal.aborted) return null;
+    if (controller.signal.aborted) return { reason: 'timeout' };
+    if (error instanceof TypeError || error.name === 'NetworkError') return { reason: 'network' };
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -135,6 +131,20 @@ async function decodePhoto(blob, signal) {
   } finally { decoded.release(); }
 }
 
+function failureMessage(reasons) {
+  const messages = {
+    size: 'Các ảnh đã chọn đều vượt quá 4 MB. Hãy thử tháng khác.',
+    format: 'Không mở được ảnh đã tải. Recap chỉ đọc được ảnh JPEG, PNG hoặc WebP hợp lệ.',
+    source: 'Recap chưa hỗ trợ nguồn lưu các ảnh này. Hãy thử tháng khác.',
+    missing: 'Chưa tìm lại được ảnh trong lịch sử Locket. Hãy tải lại trang rồi thử lại.',
+    network: 'Mất kết nối khi tải ảnh. Hãy kiểm tra mạng rồi thử lại.',
+    timeout: 'Tải ảnh mất quá nhiều thời gian. Hãy kiểm tra mạng rồi thử lại.',
+    empty: 'Tệp ảnh tải về bị trống. Hãy thử lại sau ít phút.',
+  };
+  const reason = reasons.size === 1 && reasons.values().next().value;
+  return messages[reason] || 'Đã tìm thấy bài đăng nhưng chưa tải được ảnh từ Locket. Hãy thử lại sau ít phút.';
+}
+
 /** Release the returned canvases after preview/export or when changing accounts. */
 export async function loadRecapPhotos({ api, ownerId, tier, year, month, signal, onProgress = () => {}, fetchImpl = fetch } = {}) {
   checkAbort(signal);
@@ -151,21 +161,27 @@ export async function loadRecapPhotos({ api, ownerId, tier, year, month, signal,
   try {
     // Keep only one full-resolution decode alive at a time on mobile.
     let tryDirect = true;
+    const failures = new Set();
     for (let i = 0; i < selected.length; i++) {
       const { createdAt, imageUrl, direct } = selected[i];
       onProgress(`Đang chuẩn bị ảnh ${i + 1}/${selected.length}…`);
       checkAbort(signal);
-      let blob;
+      let image;
       if (tryDirect && direct) {
-        blob = await downloadPhoto(direct, signal, fetchImpl, true);
-        if (!blob) tryDirect = false;
+        const result = await downloadPhoto(direct, signal, fetchImpl, true);
+        // A single expired link or corrupt file says nothing about other photos.
+        if (['network', 'timeout', 'size'].includes(result.reason)) tryDirect = false;
+        image = await decodePhoto(result.blob, signal);
       }
-      blob ??= await downloadPhoto(imageUrl, signal, fetchImpl, false);
-      const image = await decodePhoto(blob, signal);
+      if (!image) {
+        const result = await downloadPhoto(imageUrl, signal, fetchImpl, false);
+        image = await decodePhoto(result.blob, signal);
+        if (!image) failures.add(result.reason || 'format');
+      }
       if (image) photos.push({ image, createdAt });
       checkAbort(signal);
     }
-    if (!photos.length) throw new Error('Không mở được ảnh đã chọn. Hãy thử lại hoặc chọn thời gian khác.');
+    if (!photos.length) throw new Error(failureMessage(failures));
     return { photos, total, truncated, skipped: selected.length - photos.length, release };
   } catch (error) {
     release();

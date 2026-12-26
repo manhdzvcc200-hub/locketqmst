@@ -2,11 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadRecapPhotos } from '../public/recap-photos.js';
 import { createCreativeRoutes } from '../src/creative-routes.mjs';
+import { readMemoryImage } from '../public/locket-image.js';
+import { readFile } from 'node:fs/promises';
 
 const day = 86_400_000;
 const first = Date.parse('2025-12-31T17:00:00Z'); // 1 January, UTC+7
 const photo = (id, createdAt = first) => ({ id, createdAt, imageUrl: '/api/memory-image?momentId=' + id });
-const image = (bytes = 'image', type = 'image/jpeg') => new Response(bytes, { headers: { 'Content-Type': type } });
+const jpeg = await readFile(new URL('./fixtures/tiny.jpg', import.meta.url));
+const image = (bytes = 'image', type = 'image/jpeg') => new Response(
+  typeof bytes === 'string' && bytes && type.startsWith('image/') ? Buffer.concat([jpeg, Buffer.from(bytes)]) : bytes,
+  { headers: { 'Content-Type': type } });
 const options = { tier: 'gold', year: 2026, fetchImpl: async () => image() };
 
 function mockImages(t, onDecode = () => {}) {
@@ -19,7 +24,7 @@ function mockImages(t, onDecode = () => {}) {
     }
   });
   globalThis.createImageBitmap = async blob => {
-    const id = await blob.text();
+    const id = await blob.slice(jpeg.length).text();
     if (id === 'broken') throw new Error('bad image');
     onDecode(id);
     return { width: 1440, height: 1080, close: () => closed.push(id) };
@@ -230,4 +235,53 @@ test('Recap switches to the verified proxy once on CORS refusal or oversized str
     paths.push(path); controller.abort(); assert.ok(opts.signal.aborted); throw new TypeError();
   } }), { name: 'AbortError' });
   assert.deepEqual(paths, [ownUrl]);
+});
+
+test('Recap recognizes storage JPEGs by bytes, with missing, legacy or generic MIME metadata and split headers', async () => {
+  for (const type of ['', 'image/jpg', 'IMAGE/JPEG; charset=binary', 'application/octet-stream', 'binary/octet-stream']) {
+    const stream = new ReadableStream({ start(controller) {
+      controller.enqueue(jpeg.subarray(0, 1)); controller.enqueue(jpeg.subarray(1)); controller.close();
+    } });
+    const result = await readMemoryImage(new Response(stream, { headers: type ? { 'content-type': type } : {} }));
+    assert.equal(result.type, 'image/jpeg');
+    assert.deepEqual(Buffer.from(result.bytes), jpeg);
+  }
+  const legacy = { headers: new Headers({ 'content-length': String(jpeg.length) }), arrayBuffer: () => Uint8Array.from(jpeg).buffer };
+  assert.equal((await readMemoryImage(legacy)).type, 'image/jpeg');
+  const png = await readFile(new URL('../public/brand-logo-192.png', import.meta.url));
+  const webp = await readFile(new URL('../public/brand-admin.webp', import.meta.url));
+  assert.equal((await readMemoryImage(new Response(png))).type, 'image/png');
+  assert.equal((await readMemoryImage(new Response(webp))).type, 'image/webp');
+  for (const type of ['image/jpeg', 'application/octet-stream', 'text/html', 'image/svg+xml']) {
+    const result = await readMemoryImage(new Response('<svg/>', { headers: { 'content-type': type } }));
+    assert.deepEqual(result, { reason: 'format' });
+  }
+});
+
+test('Recap recovers a corrupt or expired direct photo by entry ID without disabling other direct downloads', async t => {
+  mockImages(t);
+  const next = ownUrl.replace('sample.jpg', 'next.jpg').replaceAll('%2F', '%2f');
+  const moments = [{ ...photo('one'), directImageUrl: ownUrl, entryId: 'entry_1' },
+    { ...photo('two'), directImageUrl: next, entryId: 'entry_2' }];
+  for (const fail of [() => image('broken'), () => new Response(null, { status: 404 }), () => new Response('<html>')]) {
+    const paths = [];
+    const album = await loadRecapPhotos({ ...options, ownerId: 'me', api: async () => ({ moments }), fetchImpl: async path => {
+      paths.push(path);
+      return path === ownUrl ? fail() : new Response(jpeg, { headers: { 'content-type': 'application/octet-stream' } });
+    } });
+    assert.deepEqual(paths, [ownUrl, moments[0].imageUrl + '&entryId=entry_1', next]);
+    assert.deepEqual([album.photos.length, album.skipped], [2, 0]);
+    album.release();
+  }
+});
+
+test('Recap reports actionable failures without showing untrusted messages or accepting query injection', async () => {
+  const item = { ...photo('one'), entryId: 'injected&momentId=other' };
+  for (const [status, message] of [[400, /nguồn lưu/], [401, /đăng nhập lại/], [403, /Gold/], [404, /lịch sử/],
+    [413, /4 MB/], [415, /JPEG/], [429, /ít phút/], [502, /tải được ảnh từ Locket/], [504, /quá nhiều thời gian/]]) {
+    await assert.rejects(loadRecapPhotos({ ...options, api: async () => ({ moments: [item] }), fetchImpl: async path => {
+      assert.equal(path, item.imageUrl);
+      return new Response('secret-url', { status });
+    } }), error => message.test(error.message) && !error.message.includes('secret-url'));
+  }
 });
