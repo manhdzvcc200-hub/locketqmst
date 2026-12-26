@@ -45,6 +45,8 @@ import UIKit
     @Published var returnedFromStudio = false
     private let api = MobileAPI()
     private var didStart = false
+    private var historyRequestedDuringBootstrap = false
+    private var historyRevision = 0
     private var toastTask: Task<Void,Never>?
     private var scheduleId = UUID().uuidString
     var unread: Int { requests.count + conversations.reduce(0) { $0 + $1.unread } }
@@ -72,6 +74,7 @@ import UIKit
     private func reset() {
         sessionNumber += 1; api.invalidate(); user = nil; isDemo = false; tab = .home
         feed = PageData(); history = PageData(); timelineFilter = .latest
+        historyRequestedDuringBootstrap = false
         streak = 0; gold = false; banner = ""
         friends = []; requests = []; conversations = []; hearts = []; errors = [:]; completed = []; loading = []
         clearDraft(); faces = [:]; demoMessages = [:]; extra = nil; partialStreak = false; studio = nil; chat = nil; preview = nil; writing = false
@@ -117,13 +120,27 @@ import UIKit
         guard !isDemo, !loading.contains("bootstrap") else { return }
         let tick = sessionNumber
         loading.insert("bootstrap")
-        defer { loading.remove("bootstrap"); launching = false }
+        var revision: Int
+        repeat {
+            revision = historyRevision
+            await fetchBootstrap(tick, revision:revision)
+        } while sessionNumber == tick && revision != historyRevision
+        guard sessionNumber == tick else { return }
+        loading.remove("bootstrap"); launching = false
+        // A tab can appear while bootstrap is suspended. Only fetch a pending
+        // first page if the server did not provide a usable one.
+        if historyRequestedDuringBootstrap {
+            historyRequestedDuringBootstrap = false
+            if !history.loaded { await load("history") }
+        }
+    }
+    private func fetchBootstrap(_ tick: Int, revision: Int) async {
         do {
-            let raw = try await api.request("bootstrap")
-            guard sessionNumber == tick else { return }
+            let raw = try await api.request("bootstrap",query:["history":"mine"])
+            guard sessionNumber == tick, revision == historyRevision else { return }
             if raw.flag("authenticated") {
                 let profile = Person(raw.object("user"))
-                guard !profile.id.isEmpty else { throw MobileFailure("Chưa đọc được hồ sơ.") }
+                guard !profile.id.clean.isEmpty else { throw MobileFailure("Chưa đọc được hồ sơ.") }
                 if let old = user, old.id != profile.id {
                     reset(); launching = true; didStart = false
                     Task { await self.start() }; return
@@ -132,7 +149,10 @@ import UIKit
                 partialStreak = raw.object("streak").flag("isPartial")
                 let announcement = raw.object("system").object("banner")
                 banner = announcement.flag("enabled") ? announcement.text("message") : ""
-                // Bootstrap history can contain friends. The profile uses an author-scoped cursor.
+                if let page = history.bootstrapHistory(raw.object("history"), owner:profile.id, inFlight:loading.contains("history")) {
+                    history = page
+                    errors.removeValue(forKey:"history")
+                }
                 if raw["feed"] is Object, (try? feed.apply(raw.object("feed"))) != nil {
                     errors.removeValue(forKey:"feed")
                 }
@@ -141,7 +161,7 @@ import UIKit
             } else if user != nil { reset(); loginMessage = "Phiên đăng nhập đã kết thúc." }
             else { loginMessage = "" }
         } catch {
-            if sessionNumber != tick { return }
+            if sessionNumber != tick || revision != historyRevision { return }
             if user == nil { loginMessage = error.localizedDescription } else { handle(error) }
         }
     }
@@ -200,14 +220,19 @@ import UIKit
         let data = key == "feed" ? feed : history
         let filter = TimelineFilter(rawValue:key)
         if !force && !more && (filter != nil ? data.loaded : completed.contains(key)) { return }
+        if key == "history" && !force && !more && loading.contains("bootstrap") {
+            historyRequestedDuringBootstrap = true
+            return
+        }
         if more && data.cursor == nil { return }
-        let tick = sessionNumber
+        let tick = sessionNumber, revision = historyRevision
+        func isCurrent() -> Bool { tick == sessionNumber && (key != "history" || revision == historyRevision) }
         loading.insert(key); errors.removeValue(forKey:key)
-        defer { if tick == sessionNumber { loading.remove(key) } }
+        defer { if isCurrent() { loading.remove(key) } }
         do {
             let params = filter?.query(owner:owner, cursor:more ? data.cursor : nil) ?? [:]
             let raw = try await request(key,query:params)
-            guard tick == sessionNumber, owner == user?.id else { return }
+            guard isCurrent(), owner == user?.id else { return }
             switch key {
             case "feed": try feed.apply(raw,more:more)
             case "history": try history.apply(raw,more:more,authorID:owner)
@@ -217,7 +242,7 @@ import UIKit
             default: break
             }
             completed.insert(key)
-        } catch { if tick == sessionNumber { handle(error,key:key) } }
+        } catch { if isCurrent() { handle(error,key:key) } }
     }
     func refreshBanner() async {
         guard !isDemo, user != nil, !loading.contains("banner") else { return }
@@ -285,8 +310,12 @@ import UIKit
             let result = try await request("locket/post-moment",body:["image":image,"caption":draftCaption,"recipients":recipients])
             guard result.flag("published"), !result.text("id").isEmpty else { throw MobileFailure("Chưa có xác nhận. Kiểm tra trước khi đăng lại nhé.") }
             clearDraft(); tab = .home; notice(result.text("sessionWarning").nonempty ?? "Đã gửi khoảnh khắc!")
-            history.loaded = false; await restore()
-            if timelineFilter == .mine { await load("history",force:true) }
+            // Publishing invalidates the old first page and its continuation.
+            historyRevision += 1
+            loading.remove("history")
+            history = PageData()
+            if timelineFilter == .mine { historyRequestedDuringBootstrap = true }
+            await restore()
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }

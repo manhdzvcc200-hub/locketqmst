@@ -38,6 +38,7 @@ internal class MobileState : ViewModel() {
     var notice by mutableStateOf<String?>(null)
     var feed by mutableStateOf(PhotoPage()); private set
     var history by mutableStateOf(PhotoPage()); private set
+    private var historyRequestedDuringBootstrap = false
     var friends by mutableStateOf<List<Person>>(emptyList()); private set
     var invites by mutableStateOf<List<Person>>(emptyList()); private set
     var threads by mutableStateOf<List<Conversation>>(emptyList()); private set
@@ -81,7 +82,8 @@ internal class MobileState : ViewModel() {
     fun clearDraft() { frames.clear(); centerPhoto(); look=Look.ORIGINAL; draft = null; caption = ""; selected = emptySet(); schedule = null; scheduleId = UUID.randomUUID().toString() }
     private fun reset() {
         session++; api.invalidate(); user = null; demo = false; tab = Tab.HOME; panels.clear(); loginError = ""; notice = null
-        feed = PhotoPage(); history = PhotoPage(); friends = emptyList(); invites = emptyList(); threads = emptyList()
+        feed = PhotoPage(); history = PhotoPage(); historyRequestedDuringBootstrap = false
+        friends = emptyList(); invites = emptyList(); threads = emptyList()
         streak = 0; partialStreak = false; gold = false; banner = ""; liked = emptySet(); loading = emptySet(); complete = emptySet(); errors.clear()
         clearDraft(); localPhotos.clear(); demoChat.clear(); mine = false; writing = false; returnFromTools = false
     }
@@ -137,8 +139,11 @@ internal class MobileState : ViewModel() {
         if (demo || user==null) return
         api.invalidate()
         viewModelScope.launch {
+            // Studio can have published a new photo. Allow bootstrap to supply
+            // the fresh page that would otherwise require a second request.
+            if (tab==Tab.PROFILE || tab==Tab.HOME && mine) history=history.copy(loaded=false)
             restore()
-            if (user!=null && !demo) visit(tab,force=tab==Tab.FRIENDS || tab==Tab.INBOX || tab==Tab.PROFILE || mine)
+            if (user!=null && !demo) visit(tab,force=tab==Tab.FRIENDS || tab==Tab.INBOX)
         }
     }
     fun refreshSession() { viewModelScope.launch { restore() } }
@@ -159,7 +164,7 @@ internal class MobileState : ViewModel() {
         if (demo || "bootstrap" in loading) return
         val tick = session; loading += "bootstrap"
         try {
-            val raw = api.request("bootstrap"); if (tick != session) return
+            val raw = api.request(OWNER_BOOTSTRAP); if (tick != session) return
             if (raw.optBoolean("authenticated")) {
                 val person = Person(raw.obj("user")); if (person.id.isBlank()) throw AppError("Chưa tải được hồ sơ.")
                 if (user != null && user?.id != person.id) { reset(); launching = true; refreshSession(); return }
@@ -167,7 +172,9 @@ internal class MobileState : ViewModel() {
                 partialStreak=raw.obj("streak").optBoolean("isPartial")
                 val info = raw.obj("system").obj("banner"); banner = if (info.optBoolean("enabled")) info.str("message") else ""
                 raw.optJSONObject("feed")?.let { feed = feed.applyResponse(it); errors.remove("feed") }
-                // Bootstrap history contains all authors. Fetch the owner with a separate cursor.
+                history.bootstrapHistory(raw.obj("history"), person.id, "history" in loading)?.let {
+                    history = it; errors.remove("history")
+                }
                 user = person; loginError = ""; if (panels.lastOrNull() is Panel.Login) panels.clear()
                 if (!feed.loaded) load("feed",force=true)
             } else if (user != null) { reset(); loginError = "Phiên đăng nhập đã kết thúc." } else loginError = ""
@@ -177,7 +184,15 @@ internal class MobileState : ViewModel() {
                 handle(e)
                 if (!feed.loaded && user!=null) load("feed",force=true)
             }
-        } finally { loading -= "bootstrap"; launching = false }
+        } finally {
+            if (tick == session) {
+                loading -= "bootstrap"; launching = false
+                if (historyRequestedDuringBootstrap) {
+                    historyRequestedDuringBootstrap = false
+                    if (!history.loaded) load("history")
+                }
+            }
+        }
     }
     suspend fun request(endpoint:String,body:JSONObject?=null):JSONObject {
         if (demo || user == null) throw AppError("Đăng nhập để sử dụng tính năng này.")
@@ -185,6 +200,10 @@ internal class MobileState : ViewModel() {
     }
     suspend fun load(key:String, force:Boolean=false, more:Boolean=false) {
         if (user==null || demo || key in loading || "bootstrap" in loading && !force && key == "feed") return
+        if (key == "history" && "bootstrap" in loading && !force && !more) {
+            historyRequestedDuringBootstrap = true
+            return
+        }
         val owner=user?.id?.takeIf {it.isNotBlank()} ?: return
         val page = if (key == "feed") feed else history
         val isPage = key == "feed" || key == "history"

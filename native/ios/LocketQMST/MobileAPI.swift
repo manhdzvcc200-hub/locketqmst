@@ -172,6 +172,28 @@ struct PageData {
     var items: [Moment] = []
     var cursor: String?
     var loaded = false
+
+    // Older servers can return a mixed history even when the first rows all
+    // belong to this account. Never reuse its cursor without the owner marker.
+    func bootstrapHistory(_ raw: Object, owner: String, inFlight: Bool) -> PageData? {
+        guard !loaded, items.isEmpty, cursor == nil, !inFlight,
+              !owner.clean.isEmpty, raw.text("ownerId") == owner,
+              raw["error"] == nil || raw["error"] is NSNull,
+              raw["warning"] == nil || raw["warning"] is NSNull,
+              let rows = raw["moments"] as? [Object], rows.count <= 30,
+              rows.allSatisfy({ $0.text("userId") == owner && !$0.text("id").clean.isEmpty }),
+              let hasMore = raw["hasMore"] as? NSNumber,
+              CFGetTypeID(hasMore) == CFBooleanGetTypeID() else { return nil }
+        if hasMore.boolValue {
+            let next = raw.text("cursor")
+            guard !rows.isEmpty, !next.isEmpty, next.utf8.count <= 4096,
+                  next.rangeOfCharacter(from:.whitespacesAndNewlines.union(.controlCharacters)) == nil else { return nil }
+        } else if let next = raw["cursor"], !(next is NSNull) { return nil }
+        var page = PageData()
+        guard (try? page.apply(raw,authorID:owner)) != nil else { return nil }
+        return page
+    }
+
     mutating func apply(_ raw: Object, more: Bool = false, authorID: String? = nil) throws {
         guard raw["moments"] is [Object] else { throw MobileFailure("Chưa tải được ảnh. Kéo xuống để thử lại.") }
         var unique = Set(more ? items.map(\.id) : [])

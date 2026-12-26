@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 internal const val ORIGIN = "https://locketqmst.vercel.app"
+internal const val OWNER_BOOTSTRAP = "bootstrap?history=mine"
 internal class AppError(override val message: String, val expired: Boolean = false) : Exception(message)
 internal fun JSONObject.str(key: String): String = opt(key) as? String ?: ""
 internal fun JSONObject.obj(key: String) = optJSONObject(key) ?: JSONObject()
@@ -47,6 +48,23 @@ internal data class Moment(val id: String, val author: Person, val caption: Stri
     constructor(o: JSONObject) : this(o.str("id"), Person(o.str("userId"),o.str("userName").ifBlank { "Bạn Locket" }, avatar=o.str("avatar")),o.str("caption"),o.str("createdAt"),o.str("imageUrl"),o.str("videoUrl"))
 }
 internal data class PhotoPage(val items: List<Moment> = emptyList(), val cursor: String? = null, val loaded: Boolean = false) {
+    // Older servers return mixed history with a different cursor. Only seed
+    // the album from a complete, explicitly owner-scoped first page.
+    fun bootstrapHistory(raw: JSONObject, owner: String, inFlight: Boolean): PhotoPage? {
+        if (loaded || inFlight || owner.isBlank() || raw.str("ownerId") != owner ||
+            !raw.isNull("error") || !raw.isNull("warning")) return null
+        val rows = raw.optJSONArray("moments") ?: return null
+        val more = raw.opt("hasMore") as? Boolean ?: return null
+        val next = raw.str("cursor")
+        if (rows.length() > 30 || (more && (rows.length() == 0 || next.isEmpty() || next.length > 4096 ||
+                next.any { it.isWhitespace() || it.isISOControl() })) ||
+            (!more && !raw.isNull("cursor"))) return null
+        for (i in 0 until rows.length()) {
+            val row = rows.optJSONObject(i) ?: return null
+            if (row.str("userId") != owner || row.str("id").isBlank()) return null
+        }
+        return applyResponse(raw, authorID = owner)
+    }
     fun applyResponse(raw: JSONObject, more: Boolean = false, authorID: String? = null): PhotoPage {
         if (raw.optJSONArray("moments") == null) throw AppError("Chưa đọc được danh sách ảnh. Hãy thử lại.")
         val next = raw.str("cursor").takeIf { raw.optBoolean("hasMore") && it.isNotEmpty() && (!more || it != cursor) }
@@ -140,7 +158,7 @@ internal class MobileApi(private val jar: Jar = PlatformJar(), private val trans
                     val parts = value.split(';').map { it.trim().lowercase() }
                     if (parts.first().startsWith("luma_session=") && parts.containsAll(listOf("secure","httponly","path=/")) && parts.none { it.startsWith("domain=") }) jar.accept(value)
                 }
-                if (endpoint in setOf("bootstrap","session","login")) {
+                if (endpoint.substringBefore('?') in setOf("bootstrap","session","login")) {
                     csrf = result.body.str("csrfToken").takeIf { it.isNotEmpty() && result.body.opt("authenticated") is Boolean } ?: throw AppError("Chưa xác nhận được phiên đăng nhập.")
                 }
                 result.body

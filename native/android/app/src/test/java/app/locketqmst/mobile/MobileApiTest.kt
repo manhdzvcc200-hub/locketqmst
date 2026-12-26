@@ -13,6 +13,25 @@ class MobileApiTest {
         override fun clear() { value=null }
     }
 
+    @Test fun oneOwnerBootstrapServesProfileAndStoryAndPreservesTheWriteToken() = runBlocking {
+        val calls=mutableListOf<String>()
+        val client=MobileApi(MemoryJar()) { path,_,token,_ ->
+            calls.add(path)
+            when (path) {
+                "bootstrap?history=mine" -> Reply(200, json("authenticated" to true, "csrfToken" to "test",
+                    "history" to json("ownerId" to "self", "moments" to org.json.JSONArray(), "hasMore" to false)),
+                    "luma_session=stub; Path=/; HttpOnly; Secure")
+                "message" -> { assertEquals("test",token); Reply(200,json("ok" to true)) }
+                else -> error("Unexpected extra read")
+            }
+        }
+        val raw=client.request(OWNER_BOOTSTRAP)
+        val page=requireNotNull(PhotoPage().bootstrapHistory(raw.obj("history"),"self",false))
+        assertTrue(page.loaded)
+        client.request("message",json("text" to "Demo"))
+        assertEquals(listOf(OWNER_BOOTSTRAP,"message"),calls)
+    }
+
     @Test fun announcementRefreshKeepsTheSessionAndDoesNotWrite() = runBlocking {
         val jar=MemoryJar()
         val calls=mutableListOf<String>()

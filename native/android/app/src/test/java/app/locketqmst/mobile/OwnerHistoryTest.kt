@@ -14,6 +14,33 @@ class OwnerHistoryTest {
         "moments" to JSONArray(rows.toList()), "cursor" to cursor, "hasMore" to (cursor != null)
     )
 
+    @Test fun bootstrapSuppliesTheFirstOwnerPageAndItsPagingCursor() {
+        val initial = PhotoPage()
+        val raw = page(row("one", "self"), cursor="own-2").put("ownerId", "self")
+        val first = requireNotNull(initial.bootstrapHistory(raw, "self", false))
+        assertTrue(first.loaded)
+        assertEquals("own-2", first.cursor)
+        val more = first.applyResponse(page(row("two", "self")), more=true, authorID="self")
+        assertEquals(listOf("one", "two"), more.items.map { it.id })
+        assertNull(more.bootstrapHistory(raw, "self", false))
+        assertNull(initial.bootstrapHistory(raw, "self", true))
+        val empty = initial.bootstrapHistory(page().put("ownerId", "self"), "self", false)
+        assertTrue(empty?.loaded == true && empty.items.isEmpty())
+    }
+
+    @Test fun unverifiedOrIncompleteBootstrapPagesFallBackToNormalHistory() {
+        fun own() = page(row("one", "self")).put("ownerId", "self")
+        for (data in listOf(page(row("one", "self")), own().put("ownerId", "friend"),
+            page(row("x", "friend")).put("ownerId", "self"), own().put("hasMore", true),
+            own().put("hasMore", true).put("cursor", "cursor\ninvalid"),
+            own().put("hasMore", true).put("cursor", 1234),
+            own().put("hasMore", true).put("cursor", "a".repeat(4097)),
+            own().put("moments", "invalid"), own().put("warning", "partial"),
+            own().put("error", true), own().put("hasMore", "false"), own().put("cursor", "foreign"))) {
+            assertNull(PhotoPage().bootstrapHistory(data, "self", false))
+        }
+    }
+
     @Test fun authorFilterRunsBeforeDeduplicationAndLeavesFeedAlone() {
         val raw = page(row("friend-only", "friend"), row("shared", "friend"), row("shared", "self"),
             json("id" to "missing-user"), row("", "self"), cursor = "own-2")
