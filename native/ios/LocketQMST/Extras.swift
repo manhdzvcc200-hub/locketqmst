@@ -235,7 +235,9 @@ struct PhotoActivity:View {
     }
     var body:some View {
         LazyVStack(alignment:.leading,spacing:14) {
-            if !s.banner.isEmpty { NoticeCard(message:s.banner) }
+            if s.isDemo {
+                NoticeCard(message:"Thông báo mẫu · Mở Cá nhân → Story QMST để ghép và chia sẻ tối đa 4 ảnh.")
+            } else if !s.banner.isEmpty { NoticeCard(message:s.banner) }
             Invites()
             Button {
                 s.extra = nil

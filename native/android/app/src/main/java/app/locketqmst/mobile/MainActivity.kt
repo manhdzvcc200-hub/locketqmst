@@ -59,7 +59,14 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
-        setContent { MaterialTheme(colorScheme=mobileColors) { MobileRoot(state) } }
+        setContent {
+            MaterialTheme(colorScheme=mobileColors) {
+                // Compose's default content color is black outside a Material surface.
+                Surface(modifier=Modifier.fillMaxSize(),color=Ink,contentColor=mobileColors.onBackground) {
+                    MobileRoot(state)
+                }
+            }
+        }
     }
     internal fun studio(page: String) {
         if (state.demo || state.user == null || state.writing || state.authBusy) return
@@ -99,30 +106,33 @@ class MainActivity : ComponentActivity() {
         key(s.session) {
             val holder = rememberSaveableStateHolder()
             Box(Modifier.widthIn(max=680.dp).fillMaxWidth().weight(1f).clipToBounds()) {
-                when {
-                    s.launching -> Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)) { Brand(); Progress() }
-                    s.user == null -> Welcome(s)
-                    else -> Column(Modifier.fillMaxSize()) {
-                        if (s.demo) Row(Modifier.padding(horizontal=18.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Visibility,null,tint=Honey,modifier=Modifier.size(18.dp))
-                            Text("Bản thử trên máy",Modifier.weight(1f).padding(start=8.dp),fontSize=13.sp,color=Muted)
-                            TextButton(onClick={ s.signOut() },enabled=!s.writing) { Text("Thoát",fontWeight=FontWeight.Bold) }
-                        }
-                        Box(Modifier.fillMaxWidth().weight(1f)) {
-                            LaunchedEffect(s.tab,s.mine) { s.visit(s.tab) }
-                            AnimatedContent(s.tab,transitionSpec={ fadeIn(tween(150)) togetherWith fadeOut(tween(90)) },label="Trang") { tab ->
-                                holder.SaveableStateProvider(tab.name) {
-                                    when (tab) {
-                                        Tab.HOME -> Timeline(s)
-                                        Tab.FRIENDS -> Contacts(s)
-                                        Tab.CAMERA -> if (s.tab==tab && panel==null) Capture(s)
-                                        Tab.INBOX -> Inbox(s)
-                                        Tab.PROFILE -> Profile(s)
+                // Only the top panel should be reachable through TalkBack.
+                Box(Modifier.fillMaxSize().then(if (panel == null) Modifier else Modifier.clearAndSetSemantics { })) {
+                    when {
+                        s.launching -> Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)) { Brand(); Progress() }
+                        s.user == null -> Welcome(s)
+                        else -> Column(Modifier.fillMaxSize()) {
+                            if (s.demo) Row(Modifier.padding(horizontal=18.dp).fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Visibility,null,tint=Honey,modifier=Modifier.size(18.dp))
+                                Text(if (LocalDensity.current.fontScale >= 1.5f) "Bản thử" else "Bản thử trên máy",Modifier.weight(1f).padding(start=8.dp),fontSize=13.sp,color=Muted)
+                                TextButton(onClick={ s.signOut() },enabled=!s.writing) { Text("Thoát",fontWeight=FontWeight.Bold) }
+                            }
+                            Box(Modifier.fillMaxWidth().weight(1f)) {
+                                LaunchedEffect(s.tab,s.mine) { s.visit(s.tab) }
+                                AnimatedContent(s.tab,transitionSpec={ fadeIn(tween(150)) togetherWith fadeOut(tween(90)) },label="Trang") { tab ->
+                                    holder.SaveableStateProvider(tab.name) {
+                                        when (tab) {
+                                            Tab.HOME -> Timeline(s)
+                                            Tab.FRIENDS -> Contacts(s)
+                                            Tab.CAMERA -> if (s.tab==tab && panel==null) Capture(s)
+                                            Tab.INBOX -> Inbox(s)
+                                            Tab.PROFILE -> Profile(s)
+                                        }
                                     }
                                 }
                             }
+                            if (WindowInsets.ime.getBottom(LocalDensity.current)==0) Navigation(s)
                         }
-                        if (WindowInsets.ime.getBottom(LocalDensity.current)==0) Navigation(s)
                     }
                 }
                 // Keep the underlying view alive so back restores focus and scroll position.

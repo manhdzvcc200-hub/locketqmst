@@ -275,7 +275,9 @@ import java.util.UUID
     Column(Modifier.fillMaxSize()) {
         Toolbar(s,"Thông báo")
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-            if(s.banner.isNotBlank()) item("announcement") { NoticeCard(s.banner) }
+            if(s.banner.isNotBlank() || s.demo) item("announcement") {
+                NoticeCard(if (s.demo) "Thông báo mẫu · Mở Cá nhân → Story QMST để ghép và chia sẻ tối đa 4 ảnh." else s.banner)
+            }
             invitations(s)
             item {
                 val count=s.threads.sumOf { it.unread }
