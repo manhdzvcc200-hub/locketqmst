@@ -39,7 +39,11 @@ struct ExtraScreen: View {
 struct EditAccount:View {
     @EnvironmentObject private var s:MobileStore
     @State private var original:Object?
-    @State private var first = "", last = "", birth = "", problem = "", feedback = ""
+    @State private var first = ""
+    @State private var last = ""
+    @State private var birth = ""
+    @State private var problem = ""
+    @State private var feedback = ""
     @State private var photo:UIImage?
     @State private var picker = false
     @State private var fetching = false
@@ -256,7 +260,8 @@ struct PhotoActivity:View {
 struct ScheduleList: View {
     @EnvironmentObject private var s:MobileStore
     @State private var jobs = [Object]()
-    @State private var problem = "", feedback = ""
+    @State private var problem = ""
+    @State private var feedback = ""
     @State private var loading = false
     @State private var pending:String?
     func load() async {
