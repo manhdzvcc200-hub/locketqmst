@@ -40,6 +40,57 @@ struct Brand: View {
         }.accessibilityElement(children:.combine).accessibilityLabel("LocketQMST")
     }
 }
+struct NoticeCard: View {
+    let message: String
+    var dismiss: (() -> Void)? = nil
+    @State private var textHeight: CGFloat = 44
+    private var label: some View {
+        Text(message).font(.callout.weight(.medium)).foregroundColor(.white)
+            .fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity,alignment:.leading)
+            .padding(.vertical,9)
+    }
+    var body: some View {
+        HStack(spacing:10) {
+            Image(systemName:"bell.fill").foregroundColor(.gold).accessibilityHidden(true)
+            if let dismiss = dismiss {
+                ScrollView(showsIndicators:false) {
+                    label.background(GeometryReader { proxy in
+                        Color.clear.onAppear { textHeight = proxy.size.height }
+                            .onChange(of:proxy.size.height) { textHeight = $0 }
+                    })
+                }.frame(height:min(140,textHeight))
+                Button(action:dismiss) {
+                    Image(systemName:"xmark").foregroundColor(.muted).frame(width:44,height:44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Đóng thông báo")
+            } else { label }
+        }.padding(.leading,14).padding(.trailing,dismiss == nil ? 14 : 4).padding(.vertical,4)
+            .background(Color(red:0.153,green:0.141,blue:0.118),in:RoundedRectangle(cornerRadius:18))
+            .overlay(RoundedRectangle(cornerRadius:18).stroke(Color.gold.opacity(0.28),lineWidth:1))
+    }
+}
+
+// A sheet has its own safe area. Give its notice real space above the content
+// rather than placing it behind a presented view or on top of navigation items.
+private struct NoticeHost: ViewModifier {
+    @ObservedObject var store: MobileStore
+    let visible: Bool
+    func body(content:Content) -> some View {
+        VStack(spacing:0) {
+            if visible, let message = store.toast {
+                NoticeCard(message:message,dismiss:{ store.toast = nil }).id(message)
+                    .frame(maxWidth:560).padding(.horizontal,14).padding(.vertical,7)
+                    .layoutPriority(1)
+            }
+            content.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
+        }.background(Color.ink.ignoresSafeArea())
+    }
+}
+extension View {
+    func notices(_ store:MobileStore, visible:Bool = true) -> some View {
+        modifier(NoticeHost(store:store,visible:visible))
+    }
+}
+
 struct NativeRoot: View {
     @StateObject private var store = MobileStore()
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -47,19 +98,21 @@ struct NativeRoot: View {
         ZStack {
             Color.ink.ignoresSafeArea()
             if store.launching { VStack(spacing:24) { Brand(); ProgressView().tint(.gold) } }
-            else if store.user != nil { Tabs().id(store.sessionNumber) }
+            else if store.user != nil {
+                Tabs().id(store.sessionNumber).notices(store,visible:store.extra == nil && store.chat == nil && store.preview == nil && store.studio == nil)
+            }
             else { Welcome() }
         }.foregroundColor(.white).tint(.gold).preferredColorScheme(.dark)
         .environmentObject(store).task { await store.start() }
         .animation(reduced ? nil : .easeOut(duration:0.24),value:store.user?.id)
         .sheet(isPresented:$store.showLogin) { SignIn().environmentObject(store).preferredColorScheme(.dark) }
-        .sheet(item:$store.extra) { page in ExtraScreen(page:page).environmentObject(store).preferredColorScheme(.dark) }
-        .sheet(item:$store.chat) { route in Conversation(route:route).environmentObject(store).preferredColorScheme(.dark) }
-        .fullScreenCover(item:$store.preview) { moment in PhotoViewer(moment:moment).environmentObject(store).preferredColorScheme(.dark) }
+        .sheet(item:$store.extra) { page in ExtraScreen(page:page).notices(store).environmentObject(store).preferredColorScheme(.dark) }
+        .sheet(item:$store.chat) { route in Conversation(route:route).notices(store).environmentObject(store).preferredColorScheme(.dark) }
+        .fullScreenCover(item:$store.preview) { moment in PhotoViewer(moment:moment).notices(store).environmentObject(store).preferredColorScheme(.dark) }
         .fullScreenCover(item:$store.studio,onDismiss:{
             guard store.user != nil, !store.isDemo else { return }
             Task { await store.restore(); await store.openTab(store.tab,force:store.tab == .friends || store.tab == .inbox) }
-        }) { route in StudioPanel(route:route).preferredColorScheme(.dark) }
+        }) { route in StudioPanel(route:route).notices(store).preferredColorScheme(.dark) }
     }
 }
 struct Welcome: View {
@@ -173,7 +226,6 @@ struct Tabs: View {
                             .opacity(tab == s.tab ? 1 : 0).allowsHitTesting(tab == s.tab).accessibilityHidden(tab != s.tab)
                     }
                 }
-                if let toast = s.toast { Text(toast).font(.callout.bold()).foregroundColor(.white).padding(14).background(.ultraThickMaterial,in:RoundedRectangle(cornerRadius:20)).padding(.horizontal,16).padding(.top,10).onTapGesture { s.toast = nil }.transition(.opacity) }
             }
             HStack(spacing:0) {
                 ForEach(MobileStore.Tab.allCases,id:\.rawValue) { button($0) }
@@ -183,7 +235,6 @@ struct Tabs: View {
             .onChange(of:s.draft == nil) { empty in if empty { editor.reset() } }
             .task(id:s.tab) { await s.openTab(s.tab) }
             .animation(reduced ? nil : .easeOut(duration:0.17),value:s.tab)
-            .animation(reduced ? nil : .easeInOut(duration:0.18),value:s.toast)
     }
     func button(_ tab: MobileStore.Tab) -> some View {
         let current = s.tab == tab
@@ -212,7 +263,7 @@ struct StudioPanel: View {
     var body: some View {
         VStack(spacing:0) {
             HStack { Button { dismiss() } label: { Label("Trở về",systemImage:"chevron.left").frame(minHeight:44) }; Spacer(); Text("Công cụ mở rộng").font(.headline) }.padding(.horizontal,18)
-            StudioBridge(page:route.id).ignoresSafeArea(.container,edges:.bottom)
+            StudioBridge(page:route.id)
         }.background(Color.ink.ignoresSafeArea()).tint(.gold)
     }
 }

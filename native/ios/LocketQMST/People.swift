@@ -80,7 +80,7 @@ struct NavigationFriend: View {
     @EnvironmentObject var s: MobileStore
     var body: some View {
         Button { open = true } label: { PersonLine(person:person) }.buttonStyle(.plain)
-            .sheet(isPresented:$open) { FriendHistory(person:person).environmentObject(s) }
+            .sheet(isPresented:$open) { FriendHistory(person:person).notices(s).environmentObject(s) }
     }
 }
 struct FriendHistory: View {
@@ -114,7 +114,7 @@ struct FriendHistory: View {
                     if loading { ProgressView() } else if page.cursor != nil { Button("Xem thêm") { Task { await load() } }.buttonStyle(Press()) }
                 }.padding(18)
             }.navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
-        }.navigationViewStyle(.stack).task { await load() }.fullScreenCover(item:$focus) { m in PhotoViewer(moment:m).environmentObject(s) }
+        }.navigationViewStyle(.stack).task { await load() }.fullScreenCover(item:$focus) { m in PhotoViewer(moment:m).notices(s).environmentObject(s) }
     }
 }
 struct Invites: View {

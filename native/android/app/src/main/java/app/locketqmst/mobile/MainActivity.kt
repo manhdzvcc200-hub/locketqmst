@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -53,7 +54,11 @@ class MainActivity : ComponentActivity() {
     private val state by viewModels<MobileState>()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Surfaces stay dark even when the system is in light mode.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         setContent { MaterialTheme(colorScheme=mobileColors) { MobileRoot(state) } }
     }
     internal fun studio(page: String) {
@@ -80,10 +85,20 @@ class MainActivity : ComponentActivity() {
         }
     }
     LaunchedEffect(s.tab,panel) { focus.clearFocus() }
-    Box(Modifier.fillMaxSize().background(Ink).safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
+    // Reserve space for a notice below system bars, above any active panel.
+    Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding().imePadding(),horizontalAlignment=Alignment.CenterHorizontally) {
+        s.notice?.let { message ->
+            val manager = LocalAccessibilityManager.current
+            LaunchedEffect(message) {
+                val duration = if (message.length > 75) 9000L else 5000L
+                delay(manager?.calculateRecommendedTimeoutMillis(duration,containsText=true,containsControls=true) ?: duration)
+                if (s.notice==message) s.notice=null
+            }
+            NoticeCard(message,Modifier.widthIn(max=560.dp).padding(horizontal=14.dp,vertical=6.dp)) { s.notice=null }
+        }
         key(s.session) {
             val holder = rememberSaveableStateHolder()
-            Box(Modifier.widthIn(max=680.dp).fillMaxSize()) {
+            Box(Modifier.widthIn(max=680.dp).fillMaxWidth().weight(1f).clipToBounds()) {
                 when {
                     s.launching -> Column(Modifier.align(Alignment.Center),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)) { Brand(); Progress() }
                     s.user == null -> Welcome(s)
@@ -133,11 +148,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        s.notice?.let { message ->
-            LaunchedEffect(message) { delay(3600); if(s.notice==message) s.notice=null }
-            Text(message,Modifier.padding(16.dp).widthIn(max=460.dp).clip(RoundedCornerShape(18.dp))
-                .background(Color(0xff35353f)).clickable { s.notice=null }.padding(horizontal=18.dp,vertical=14.dp)
-                .semantics { liveRegion=LiveRegionMode.Polite },fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
+    }
+}
+
+@Composable internal fun NoticeCard(message:String, modifier:Modifier=Modifier, dismiss:(()->Unit)?=null) {
+    val shape=RoundedCornerShape(18.dp)
+    Row(modifier.fillMaxWidth().background(Color(0xff27241e),shape).border(1.dp,Honey.copy(alpha=.28f),shape)
+        .padding(start=14.dp,end=if(dismiss==null) 14.dp else 4.dp,top=4.dp,bottom=4.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        Icon(Icons.Rounded.NotificationsNone,null,Modifier.size(21.dp),tint=Honey)
+        val scrolling=if(dismiss==null) Modifier else Modifier.heightIn(max=136.dp).verticalScroll(rememberScrollState())
+        Text(message,Modifier.weight(1f).then(scrolling).padding(vertical=9.dp).semantics {liveRegion=LiveRegionMode.Polite},
+            color=Color.White,fontWeight=FontWeight.Medium,fontSize=15.sp,lineHeight=21.sp)
+        if(dismiss!=null) IconButton(onClick=dismiss,modifier=Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.Close,"Đóng thông báo",Modifier.size(20.dp),tint=Muted)
         }
     }
 }

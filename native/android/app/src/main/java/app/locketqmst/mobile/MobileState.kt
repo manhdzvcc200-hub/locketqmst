@@ -142,6 +142,19 @@ internal class MobileState : ViewModel() {
         }
     }
     fun refreshSession() { viewModelScope.launch { restore() } }
+    suspend fun refreshBanner() {
+        val tick = session
+        if (demo || user == null || "banner" in loading) return
+        loading += "banner"
+        try {
+            val data = request("system-banner")
+            if (session == tick && data.opt("enabled") is Boolean) {
+                banner = if (data.optBoolean("enabled")) data.str("message").trim() else ""
+            }
+        } catch (cancelled:CancellationException) { throw cancelled }
+        catch (_:Exception) { /* Keep the last confirmed announcement on connection loss. */ }
+        finally { if (session==tick) loading -= "banner" }
+    }
     private suspend fun restore() {
         if (demo || "bootstrap" in loading) return
         val tick = session; loading += "bootstrap"
@@ -197,7 +210,7 @@ internal class MobileState : ViewModel() {
         if (user==null || demo) return
         viewModelScope.launch {
             when(page) {
-                Tab.HOME -> load(if (mine) "history" else "feed",force)
+                Tab.HOME -> { load(if (mine) "history" else "feed",force); if(force) refreshBanner() }
                 Tab.FRIENDS -> { load("friends",force); load("friend-requests",force) }
                 Tab.INBOX -> { load("conversations",force); load("friends"); load("friend-requests",force) }
                 Tab.PROFILE -> load("history",force)

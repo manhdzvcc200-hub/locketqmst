@@ -39,6 +39,8 @@ import java.util.UUID
     val me=s.user ?:return
     val ctx=LocalContext.current as MainActivity
     var leave by remember {mutableStateOf(false)}
+    var story by remember(s.session, me.id) { mutableStateOf(false) }
+    if(story) StoryEditor(s) { story=false }
     Screen(s,Tab.PROFILE) {
         item { Row(verticalAlignment=Alignment.CenterVertically) {Title("Cá nhân",Modifier.weight(1f));Action(Icons.Rounded.Settings,"Cài đặt và công cụ") {s.push(Panel.Settings)} } }
         item {
@@ -53,6 +55,7 @@ import java.util.UUID
             }
         }
         item { Entry(Icons.Rounded.LocalFireDepartment,"Chuỗi "+s.streak+" ngày",if(s.streak>0) "Giữ nhịp nhé!" else "Bắt đầu hôm nay") {s.push(Panel.Streak)} }
+        item { Entry(Icons.Rounded.AutoAwesome,"Story QMST","Ghép tối đa 4 ảnh thành một story") { story=true } }
         if(!s.demo) item { Entry(Icons.Rounded.Movie,"QMST Recap","Kỷ niệm của bạn") {ctx.studio("recap")} }
         item { Head("Khoảnh khắc của bạn") }
         grid(s,s.history.items)
@@ -82,7 +85,7 @@ import java.util.UUID
             Entry(Icons.Rounded.Person,"Chỉnh sửa hồ sơ") { s.push(Panel.EditProfile) }
             Entry(Icons.Rounded.LocalFireDepartment,"Chuỗi và thành tích") { s.push(Panel.Streak) }
             Entry(Icons.Rounded.DateRange,"Rollcall","Album theo tuần") { s.push(Panel.Rollcall) }
-            Entry(Icons.Rounded.NotificationsNone,"Hoạt động") { s.push(Panel.Activity) }
+            Entry(Icons.Rounded.NotificationsNone,"Thông báo") { s.push(Panel.Activity) }
             if(s.demo) Hint("Bản thử chỉ dùng dữ liệu trên máy. Đăng nhập để đồng bộ với bạn bè và sử dụng thêm công cụ.")
             else {
                 if(s.gold) Entry(Icons.Rounded.EventAvailable,"Lịch đăng ảnh") { s.push(Panel.Schedule) }
@@ -253,7 +256,10 @@ import java.util.UUID
     var report by remember {mutableStateOf<JSONObject?>(null)}
     var busy by remember {mutableStateOf(false)};var retry by remember {mutableIntStateOf(0)}
     var issue by remember {mutableStateOf("")}
-    LaunchedEffect(Unit) {s.load("history");s.load("friends")}
+    LaunchedEffect(Unit) {
+        s.load("history"); s.load("friend-requests",force=true); s.load("conversations",force=true); s.load("friends")
+    }
+    LaunchedEffect(Unit) { s.refreshBanner() }
     LaunchedEffect(current,retry) {
         val m=current ?:return@LaunchedEffect
         report=null;busy=true;issue=""
@@ -267,8 +273,17 @@ import java.util.UUID
         finally {busy=false}
     }
     Column(Modifier.fillMaxSize()) {
-        Toolbar(s,"Hoạt động")
+        Toolbar(s,"Thông báo")
         LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            if(s.banner.isNotBlank()) item("announcement") { NoticeCard(s.banner) }
+            invitations(s)
+            item {
+                val count=s.threads.sumOf { it.unread }
+                Entry(Icons.AutoMirrored.Rounded.Chat,"Hộp thư",if(count>0) "$count tin nhắn chưa đọc" else "Xem tin nhắn") {
+                    if(!s.writing) { s.panels.clear(); s.switch(Tab.INBOX) }
+                }
+                Loading(s,"conversations")
+            }
             item {Head("Lượt xem và cảm xúc"); Hint("Chọn một ảnh của bạn để xem chi tiết.");Loading(s,"history")}
             if(s.history.loaded && s.history.items.isEmpty()) item { Empty(Icons.Rounded.Photo,"Chưa có ảnh","Hãy chia sẻ khoảnh khắc đầu tiên.") }
             item { LazyRow(horizontalArrangement=Arrangement.spacedBy(10.dp)) {

@@ -107,17 +107,25 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
     val page=if(s.mine) s.history else s.feed
     Screen(s,Tab.HOME) {
         item("brand") {
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Brand(Modifier.weight(1f))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    if(maxWidth>=165.dp) Brand()
+                    else if(maxWidth>=64.dp) Text("QMST",fontWeight=FontWeight.Black,color=Honey,fontSize=(19f/LocalDensity.current.fontScale.coerceAtLeast(1f)).sp,maxLines=1)
+                    else Icon(Icons.Rounded.Favorite,"LocketQMST",tint=Honey)
+                }
                 Row(Modifier.clip(CircleShape).background(Honey.copy(alpha=.10f)).clickable { s.push(Panel.Streak) }.heightIn(min=48.dp)
                     .padding(horizontal=10.dp).semantics(mergeDescendants=true) { contentDescription="Chuỗi "+s.streak+" ngày" },verticalAlignment=Alignment.CenterVertically) {
                     Icon(Icons.Rounded.LocalFireDepartment,null,Modifier.size(20.dp),tint=Honey)
                     Text(s.streak.toString(),fontWeight=FontWeight.Bold,color=Honey,fontSize=15.sp)
                 }
+                Box {
+                    Action(Icons.Rounded.NotificationsNone,"Thông báo") { s.push(Panel.Activity) }
+                    if(s.unread>0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).background(Honey,CircleShape))
+                }
                 Action(Icons.Rounded.MoreHoriz,"Mở thêm công cụ") { s.push(Panel.Tools) }
             }
         }
-        if(s.banner.isNotBlank()) item {Hint(s.banner)}
+        if(s.banner.isNotBlank()) item("announcement") { NoticeCard(s.banner) }
         item("segments") {
             Row(Modifier.fillMaxWidth().background(SurfaceShade,RoundedCornerShape(15.dp)).padding(4.dp)) {
                 listOf("Mới nhất","Của mình").forEachIndexed { n,t ->
@@ -227,11 +235,16 @@ internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
     if(failed) Hint("Video chưa phát được.",warning=true) else AndroidView(factory={view},modifier=Modifier.fillMaxSize())
 }
 private suspend fun sharePhoto(ctx:Context,m:Moment,local:Bitmap?) {
-    val uri=withContext(Dispatchers.IO) {
-        val bitmap=local ?: if(m.art!=0) BitmapFactory.decodeResource(ctx.resources,m.art) else {
+    val bitmap=withContext(Dispatchers.IO) {
+        local ?: if(m.art!=0) BitmapFactory.decodeResource(ctx.resources,m.art) else {
             val result=ctx.imageLoader.execute(imageRequest(ctx,https(m.image) ?: error("empty")).newBuilder().allowHardware(false).build())
             result.drawable?.toBitmap() ?: error("decode")
         }
+    }
+    shareBitmap(ctx,bitmap)
+}
+internal suspend fun shareBitmap(ctx:Context,bitmap:Bitmap) {
+    val uri=withContext(Dispatchers.IO) {
         val dir=File(ctx.cacheDir,"shared_pictures").apply {mkdirs()}
         dir.listFiles()?.filter {it.lastModified()<System.currentTimeMillis()-3600000}?.forEach { it.delete() }
         val photo=File(dir,"QMST-"+UUID.randomUUID()+".jpg")

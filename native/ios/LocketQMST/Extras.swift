@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum ExtraPage: String, Identifiable, CaseIterable {
-    case edit = "Chỉnh sửa hồ sơ", streak = "Chuỗi ngày đăng", rollcall = "Rollcall", activity = "Hoạt động", schedule = "Lịch đăng ảnh"
+    case edit = "Chỉnh sửa hồ sơ", streak = "Chuỗi ngày đăng", rollcall = "Rollcall", activity = "Thông báo", schedule = "Lịch đăng ảnh"
     var id:String { rawValue }
     var icon:String {
         switch self {
@@ -197,7 +197,7 @@ struct WeeklyAlbum:View {
                     if !photo.caption.isEmpty { Text(photo.caption) }
                 }
             }
-        }.task(id:offset) { await load() }.fullScreenCover(item:$selected) { moment in PhotoViewer(moment:moment).environmentObject(s) }
+        }.task(id:offset) { await load() }.fullScreenCover(item:$selected) { moment in PhotoViewer(moment:moment).notices(s).environmentObject(s) }
     }
 }
 
@@ -235,6 +235,24 @@ struct PhotoActivity:View {
     }
     var body:some View {
         LazyVStack(alignment:.leading,spacing:14) {
+            if !s.banner.isEmpty { NoticeCard(message:s.banner) }
+            Invites()
+            Button {
+                s.extra = nil
+                s.tab = .inbox
+            } label: {
+                HStack(spacing:12) {
+                    Image(systemName:"bubble.left.and.bubble.right").foregroundColor(.gold)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text("Hộp thư").font(.headline)
+                        let count = s.conversations.reduce(0) { $0 + $1.unread }
+                        Text(count > 0 ? "\(count) tin nhắn chưa đọc" : "Xem tin nhắn").font(.subheadline).foregroundColor(.muted)
+                    }
+                    Spacer()
+                    Image(systemName:"chevron.right").foregroundColor(.muted)
+                }.padding(16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
+            }.buttonStyle(.plain).disabled(s.writing)
+            LoadState(key:"conversations")
             Text("Lượt xem và cảm xúc").font(.title2.bold())
             Text("Chọn một ảnh của bạn để xem chi tiết.").foregroundColor(.muted)
             LoadState(key:"history")
@@ -254,7 +272,9 @@ struct PhotoActivity:View {
             if !problem.isEmpty, let item = current {Text(problem).foregroundColor(.orange);Button("Thử lại") {Task {await load(item)}}}
             if s.isDemo {Text("Ảnh thử không có lượt xem thật.").foregroundColor(.muted)}
             if let report = data { detail(report) }
-        }.task {await s.load("history");await s.load("friends")}
+        }.task { await s.load("history"); await s.load("friends") }
+            .task { await s.load("friend-requests",force:true); await s.load("conversations",force:true) }
+            .task { await s.refreshBanner() }
     }
 }
 struct ScheduleList: View {

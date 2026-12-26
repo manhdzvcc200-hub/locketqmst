@@ -210,7 +210,7 @@ import kotlin.math.*
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Action(Icons.Rounded.Close,"Bỏ ảnh",click=discard)
         Text("Ảnh của bạn",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp,textAlign=TextAlign.Center)
-        Action(Icons.Rounded.RotateRight,"Xoay 90 độ") {s.draft=turn(image);s.centerPhoto()}
+        Action(Icons.AutoMirrored.Rounded.RotateRight,"Xoay 90 độ") {s.draft=turn(image);s.centerPhoto()}
     }
     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(30.dp)).background(Color.Black)) {
         val side=constraints.maxWidth.toFloat().coerceAtLeast(1f)

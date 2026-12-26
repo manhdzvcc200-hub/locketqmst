@@ -4,6 +4,54 @@
   const native = window.webkit?.messageHandlers?.locketNative || window.LocketNative;
   if (!native?.postMessage) return;
   window.__locketNativeInstalled = true;
+  // Studio already sits below the native status bar and return button. Let
+  // announcements take their actual height, including when the text changes.
+  function layoutAnnouncement() {
+    const body = document.body;
+    if (!body) return;
+    let current, viewport, sizeObserver;
+    const apply = () => {
+      const banner = body.querySelector(':scope > .system-banner');
+      const track = banner?.querySelector('.system-banner-viewport');
+      if (banner !== current || track !== viewport) {
+        sizeObserver?.disconnect();
+        changes.disconnect();
+        changes.observe(body, { childList:true });
+        current = banner;
+        viewport = track;
+        if (!banner || !track) {
+          body.style.removeProperty('--bar');
+          return;
+        }
+        changes.observe(track, { childList:true });
+        track.style.setProperty('mask-image', 'none');
+        track.style.setProperty('overflow', 'visible');
+        banner.style.setProperty('flex-shrink', '0');
+        const toggle = banner.querySelector('.system-banner-toggle');
+        if (toggle) toggle.style.setProperty('display', 'none');
+        if (typeof ResizeObserver === 'function') {
+          sizeObserver = new ResizeObserver(() => {
+            if (current === banner) body.style.setProperty('--bar', banner.offsetHeight + 'px');
+          });
+          sizeObserver.observe(banner);
+        }
+      }
+      const text = track?.querySelector('.system-banner-text');
+      if (text) {
+        text.style.setProperty('animation','none');
+        text.style.setProperty('white-space','normal');
+        text.style.setProperty('width','auto');
+        text.style.setProperty('padding-inline-start','0');
+        text.style.setProperty('overflow-wrap','anywhere');
+      }
+    };
+    const changes = new MutationObserver(apply);
+    changes.observe(body,{ childList:true });
+    apply();
+  }
+  if (document.body) layoutAnnouncement();
+  else document.addEventListener('DOMContentLoaded',layoutAnnouncement,{ once:true });
+
   // Profile controls can mount while the page still has its provisional Free tier.
   // Leave all access checks and the actual video creation to the web editor.
   if (location.hash === '#profile' && new URLSearchParams(location.search).get('tool') === 'recap') {

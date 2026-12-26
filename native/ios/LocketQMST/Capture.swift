@@ -221,7 +221,7 @@ struct CaptureScreen: View {
                 if let image = img { setDraft(image) } else { s.notice("Không mở được ảnh này.") }
             }
         }
-        .sheet(isPresented:$recipients) { Recipients().environmentObject(s).preferredColorScheme(.dark) }
+        .sheet(isPresented:$recipients) { Recipients().notices(s).environmentObject(s).preferredColorScheme(.dark) }
         .confirmationDialog("Bỏ ảnh đang chỉnh?",isPresented:$discard,titleVisibility:.visible) {
             Button("Bỏ ảnh",role:.destructive) { editor.reset(); s.clearDraft(); camera.begin(request:false) }; Button("Giữ lại",role:.cancel) {}
         }

@@ -32,6 +32,10 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayOutputStream;
@@ -75,11 +79,14 @@ public final class StudioActivity extends Activity {
         else if (page != null && page.matches("camera|profile|chat|settings|streak|notifications|rollcall|friends")) home = ORIGIN + "/#" + page;
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.obsidian));
-        // Android 15 draws edge to edge. Keep the website inside system bar insets.
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            return insets.consumeSystemWindowInsets();
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(false);
+        WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(false);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
+            Insets safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
         setContentView(root);
         web = new WebView(this);
@@ -94,7 +101,7 @@ public final class StudioActivity extends Activity {
         done.setAllCaps(false);
         done.setMinHeight(dp(48));
         done.setOnClickListener(v -> finish());
-        stack.addView(done, new LinearLayout.LayoutParams(-2, dp(48)));
+        stack.addView(done, new LinearLayout.LayoutParams(-2, -2));
         stack.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(stack, new FrameLayout.LayoutParams(-1, -1));
         loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);

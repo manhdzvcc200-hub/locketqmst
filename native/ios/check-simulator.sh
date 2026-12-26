@@ -13,12 +13,19 @@ xcrun simctl boot "$sim" || true
 trap 'xcrun simctl shutdown "$sim" || true' EXIT
 xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" "$app"
-for view in verify welcome 0 1 2 3 4 login editor recipients chat viewer streak rollcall activity profile mine; do
+for view in verify welcome 0 1 2 3 4 login editor recipients chat viewer streak rollcall activity profile mine story notice notice-sheet banner; do
     SIMCTL_CHILD_QMST_SCREEN="$view" xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile
-    sleep 3
-    xcrun simctl spawn "$sim" launchctl list | grep 'app.locketqmst.mobile'
     if [[ "$view" == verify ]]; then
         container="$(xcrun simctl get_app_container "$sim" app.locketqmst.mobile data)"
+        for n in {1..30}; do
+            if [[ -s "$container/tmp/qmst-results.txt" ]]; then break; fi
+            sleep 1
+        done
+    else
+        sleep 3
+    fi
+    xcrun simctl spawn "$sim" launchctl list | grep 'app.locketqmst.mobile'
+    if [[ "$view" == verify ]]; then
         test -s "$container/tmp/qmst-results.txt"
         cp "$container/tmp/qmst-results.txt" "$output/iOS-checks.txt"
     else
@@ -26,7 +33,7 @@ for view in verify welcome 0 1 2 3 4 login editor recipients chat viewer streak 
     fi
 done
 xcrun simctl ui "$sim" content_size accessibility-extra-extra-extra-large
-for view in welcome 0 2 login; do
+for view in welcome 0 2 login notice-sheet banner; do
     SIMCTL_CHILD_QMST_SCREEN="$view" xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile
     sleep 3
     xcrun simctl io "$sim" screenshot "$output/iOS-DynamicType-$view.png"

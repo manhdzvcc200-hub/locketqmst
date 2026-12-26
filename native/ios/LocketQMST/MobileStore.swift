@@ -54,8 +54,13 @@ import UIKit
     }
     func notice(_ message: String) {
         toastTask?.cancel(); toast = message
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification:.announcement,argument:message)
+            return
+        }
+        let seconds: UInt64 = message.count > 75 || UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory ? 10 : 5
         toastTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             if !Task.isCancelled { self?.toast = nil }
         }
     }
@@ -76,9 +81,18 @@ import UIKit
         if let value = ProcessInfo.processInfo.environment["QMST_SCREEN"] {
             if value == "welcome" { launching = false; return }
             if value == "login" { launching = false; showLogin = true; return }
-            if ["editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","verify"].contains(value) {
+            if ["notice","notice-sheet","banner"].contains(value) {
+                demo()
+                if value == "notice-sheet" { extra = .activity }
+                if value == "banner" {
+                    banner = "Bạn có thể xem thông báo, lời mời kết bạn và cảm xúc mới ngay tại nút chuông trên Trang chủ."
+                } else { toast = "Đã thêm vào bản thử trên máy." }
+                return
+            }
+            if ["editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","verify"].contains(value) {
                 demo()
                 if value == "verify" { await simulatorChecks(); return }
+                if value == "story" { tab = .profile }
                 if value == "mine" { timelineFilter = .mine }
                 if ["editor","recipients"].contains(value) {
                     tab = .camera; draft = UIImage(named:"afterglow"); draftCaption = "Nắng cuối ngày ☀️"; draftPeople = ["an"]
@@ -203,10 +217,21 @@ import UIKit
             completed.insert(key)
         } catch { if tick == sessionNumber { handle(error,key:key) } }
     }
+    func refreshBanner() async {
+        guard !isDemo, user != nil, !loading.contains("banner") else { return }
+        let tick = sessionNumber
+        loading.insert("banner")
+        defer { if tick == sessionNumber { loading.remove("banner") } }
+        guard let data = try? await request("system-banner"), tick == sessionNumber,
+              let enabled = data["enabled"] as? Bool else { return }
+        banner = enabled ? data.text("message").clean : ""
+    }
     func openTab(_ target: Tab, force: Bool = false) async {
         guard !isDemo, user != nil else { return }
         switch target {
-        case .home: await load(timelineFilter.rawValue,force:force)
+        case .home:
+            await load(timelineFilter.rawValue,force:force)
+            if force { await refreshBanner() }
         case .profile: await load("history",force:force)
         case .friends: await load("friends",force:force); await load("friend-requests",force:force)
         case .inbox: await load("conversations",force:force); await load("friends"); await load("friend-requests",force:force)
@@ -273,6 +298,16 @@ struct ChatRoute: Identifiable {
 extension MobileStore {
     func simulatorChecks() async {
         let sample = UIImage(named:"afterglow")!
+        let hill = UIImage(named:"highland")!
+        let storyPhotos = [sample,hill,sample,hill]
+        for theme in StoryTheme.allCases {
+            for count in 1...4 {
+                autoreleasepool {
+                    let image = StoryRenderer.render(images:Array(storyPhotos.prefix(count)),title:count == 1 ? "" : "Từ rừng đến biển 🌙",theme:theme)
+                    precondition(image.cgImage?.width == 1080 && image.cgImage?.height == 1920)
+                }
+            }
+        }
         let editor = PhotoEditor()
         editor.booth = true
         for _ in 0..<3 { let partial = editor.accept(sample); precondition(partial == nil) }
@@ -299,7 +334,7 @@ extension MobileStore {
             let friend = feed.items.first(where:{$0.userId == "an"})!
             await react(friend);await react(friend);precondition(hearts.count == 1)
             await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty)
-            try "Photo export, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
+            try "Story (12 layouts), photo export, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
         } catch {preconditionFailure("Local simulator check failed: " + error.localizedDescription)}
     }
 }

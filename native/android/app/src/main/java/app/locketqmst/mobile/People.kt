@@ -49,7 +49,7 @@ import java.util.UUID
 internal fun Person.matches(search:String):Boolean {
     val term=search.trim().trimStart('@');return term.isEmpty() || name.contains(term,true) || username.contains(term,true)
 }
-private fun LazyListScope.invitations(s:MobileState) {
+internal fun LazyListScope.invitations(s:MobileState) {
     if(s.invites.isNotEmpty()) {
         item { Head("Lời mời · "+s.invites.size) }
         items(s.invites,key={"invite-"+it.id}) { p ->
