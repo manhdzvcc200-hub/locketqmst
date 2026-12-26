@@ -35,8 +35,9 @@ struct Brand: View {
         HStack(spacing:9) {
             Image(systemName:"heart.fill").font(.system(size:16,weight:.black)).foregroundColor(.ink)
                 .frame(width:32,height:32).background(Color.gold,in:RoundedRectangle(cornerRadius:11,style:.continuous)).rotationEffect(.degrees(-8)).accessibilityHidden(true)
-            (Text("Locket") + Text("QMST").foregroundColor(.gold)).font(.system(.title2,design:.rounded).weight(.black)).fixedSize(horizontal:false,vertical:true)
-        }.accessibilityElement(children:.combine)
+            (Text("Locket") + Text("QMST").foregroundColor(.gold)).font(.system(.title2,design:.rounded).weight(.black)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .lineLimit(1).minimumScaleFactor(0.60).allowsTightening(true)
+        }.accessibilityElement(children:.combine).accessibilityLabel("LocketQMST")
     }
 }
 struct NativeRoot: View {
@@ -52,6 +53,7 @@ struct NativeRoot: View {
         .environmentObject(store).task { await store.start() }
         .animation(reduced ? nil : .easeOut(duration:0.24),value:store.user?.id)
         .sheet(isPresented:$store.showLogin) { SignIn().environmentObject(store).preferredColorScheme(.dark) }
+        .sheet(item:$store.extra) { page in ExtraScreen(page:page).environmentObject(store).preferredColorScheme(.dark) }
         .sheet(item:$store.chat) { route in Conversation(route:route).environmentObject(store).preferredColorScheme(.dark) }
         .fullScreenCover(item:$store.preview) { moment in PhotoViewer(moment:moment).environmentObject(store).preferredColorScheme(.dark) }
         .fullScreenCover(item:$store.studio,onDismiss:{
@@ -144,6 +146,7 @@ struct Tabs: View {
     @EnvironmentObject var s: MobileStore
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var textSize
+    @StateObject private var editor = PhotoEditor()
     @State private var visited: Set<MobileStore.Tab> = [.home]
     var body: some View {
         VStack(spacing:0) {
@@ -162,7 +165,7 @@ struct Tabs: View {
                             switch tab {
                             case .home: Timeline()
                             case .friends: Contacts()
-                            case .camera: if s.tab == tab { CaptureScreen() }
+                            case .camera: if s.tab == tab { CaptureScreen(editor:editor) }
                             case .inbox: Inbox()
                             case .profile: ProfileScreen()
                             }
@@ -177,6 +180,7 @@ struct Tabs: View {
             }.padding(.top,8).padding(.bottom,6).padding(.horizontal,6).frame(maxWidth:640)
                 .background(Color.ink.ignoresSafeArea(edges:.bottom)).overlay(alignment:.top) { Divider().opacity(0.7) }
         }.onChange(of:s.tab) { visited.insert($0) }
+            .onChange(of:s.draft == nil) { empty in if empty { editor.reset() } }
             .task(id:s.tab) { await s.openTab(s.tab) }
             .animation(reduced ? nil : .easeOut(duration:0.17),value:s.tab)
             .animation(reduced ? nil : .easeInOut(duration:0.18),value:s.toast)
@@ -191,7 +195,7 @@ struct Tabs: View {
                 if tab == .camera {
                     Image(systemName:"camera.fill").font(.system(size:24,weight:.semibold)).foregroundColor(.ink).frame(width:56,height:48)
                         .background(Color.gold,in:RoundedRectangle(cornerRadius:19,style:.continuous)).overlay(alignment:.topTrailing) {
-                            if s.draft != nil { Circle().fill(.white).frame(width:10,height:10) }
+                            if s.draft != nil || !editor.frames.isEmpty { Circle().fill(.white).frame(width:10,height:10) }
                         }
                 } else {
                     Image(systemName:tab.symbol + (current ? ".fill":"")).font(.system(size:22,weight:.medium)).frame(height:26)

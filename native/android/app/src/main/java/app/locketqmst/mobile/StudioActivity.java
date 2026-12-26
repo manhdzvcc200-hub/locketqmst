@@ -47,9 +47,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity {
+public final class StudioActivity extends Activity {
     private static final String ORIGIN = "https://locketqmst.vercel.app";
-    private static final String HOME = ORIGIN + "/#feed";
+    private String home = ORIGIN + "/#camera";
     private static final long MAX_BYTES = 128L * 1024L * 1024L;
     private static final int MEDIA_PERMISSION = 100;
     private static final int GEO_PERMISSION = 101;
@@ -70,6 +70,9 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        String page = getIntent().getStringExtra("page");
+        if ("recap".equals(page)) home = ORIGIN + "/?tool=recap#profile";
+        else if (page != null && page.matches("camera|profile|chat|settings|streak|notifications|rollcall|friends")) home = ORIGIN + "/#" + page;
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getColor(R.color.obsidian));
         // Android 15 draws edge to edge. Keep the website inside system bar insets.
@@ -83,7 +86,17 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(getColor(R.color.obsidian));
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout stack = new LinearLayout(this);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        Button done = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        done.setText("‹   Trở về ứng dụng");
+        done.setTextColor(getColor(R.color.champagne_gold));
+        done.setAllCaps(false);
+        done.setMinHeight(dp(48));
+        done.setOnClickListener(v -> finish());
+        stack.addView(done, new LinearLayout.LayoutParams(-2, dp(48)));
+        stack.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(stack, new FrameLayout.LayoutParams(-1, -1));
         loading = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         FrameLayout.LayoutParams progress = new FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP);
         root.addView(loading, progress);
@@ -98,7 +111,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " LocketQMST/1.0.0 Android");
+        settings.setUserAgentString(settings.getUserAgentString() + " LocketQMST/2.0.0 Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
@@ -173,7 +186,7 @@ public final class MainActivity extends Activity {
             String script = "(async()=>{try{const r=await fetch(" + JSONObject.quote(url) + ",{credentials:'same-origin'});if(!r.ok)throw Error();const b=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='locketqmst-download';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}catch(e){alert('Không tải được tệp. Hãy thử lại.')}})()";
             web.evaluateJavascript(script, null);
         });
-        if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+        if (state == null || web.restoreState(state) == null) web.loadUrl(home);
     }
 
     private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density); }
@@ -199,7 +212,7 @@ public final class MainActivity extends Activity {
         retry.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.champagne_gold)));
         retry.setMinHeight(dp(48));
         retry.setPadding(dp(24), 0, dp(24), 0);
-        retry.setOnClickListener(view -> { offline.setVisibility(View.GONE); web.loadUrl(HOME); });
+        retry.setOnClickListener(view -> { offline.setVisibility(View.GONE); web.loadUrl(home); });
         offline.addView(title); offline.addView(detail); offline.addView(retry);
         offline.setVisibility(View.GONE);
         root.addView(offline, new FrameLayout.LayoutParams(-1, -1));
@@ -418,9 +431,10 @@ public final class MainActivity extends Activity {
         // The website uses replaceState for tabs, so WebView history alone misses Camera → Feed.
         web.evaluateJavascript("(()=>{const d=[...document.querySelectorAll('dialog[open]')].pop();if(d){d.close();return true}return false})()", result -> {
             if ("true".equals(result)) return;
-            Uri current = Uri.parse(web.getUrl() == null ? HOME : web.getUrl());
+            Uri current = Uri.parse(web.getUrl() == null ? home : web.getUrl());
             String fragment = current.getFragment();
-            if (trusted(current) && fragment != null && !fragment.isEmpty() && !fragment.equals("feed"))
+            if (home.equals(current.toString())) finish();
+            else if (trusted(current) && fragment != null && !fragment.isEmpty() && !fragment.equals("feed"))
                 web.evaluateJavascript("location.hash='feed'", null);
             else if (web.canGoBack()) web.goBack();
             else finish();
@@ -435,7 +449,7 @@ public final class MainActivity extends Activity {
         if (picker != null) { picker.onReceiveValue(null); picker = null; }
         files.execute(() -> { abandonTransfer("Đã đóng ứng dụng."); if (awaitingSave != null) { awaitingSave.delete(); awaitingSave = null; } });
         files.shutdown();
-        ((ViewGroup)web.getParent()).removeView(web); web.destroy();
+        if (web.getParent() instanceof ViewGroup) ((ViewGroup)web.getParent()).removeView(web); web.destroy();
         super.onDestroy();
     }
 }

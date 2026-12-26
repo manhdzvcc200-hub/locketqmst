@@ -151,6 +151,7 @@ private struct LiveCamera: UIViewRepresentable {
     func updateUIView(_ uiView: LiveCameraLayer,context: Context) { uiView.setNeedsLayout() }
 }
 struct CaptureScreen: View {
+    @ObservedObject var editor: PhotoEditor
     @EnvironmentObject var s: MobileStore
     @StateObject private var camera = CaptureEngine()
     @Environment(\.scenePhase) private var phase
@@ -165,18 +166,24 @@ struct CaptureScreen: View {
                     HStack {
                         if s.draft != nil { RoundAction(symbol:"xmark",label:"Bỏ ảnh") { discard = true } }
                         else { RoundAction(symbol:"bolt" + (camera.flash ? ".fill":".slash"),label:camera.flash ? "Tắt đèn flash":"Bật đèn flash",color:camera.flash ? .gold:.white) { camera.flash.toggle() }.disabled(!camera.torchAvailable).opacity(camera.torchAvailable ? 1 : 0.38) }
-                        Spacer(); Text(s.draft == nil ? "Camera":"Ảnh của bạn").font(.headline); Spacer()
-                        if let img = s.draft { RoundAction(symbol:"rotate.right",label:"Xoay 90 độ") { s.draft = ExportPhoto.square(img,size:1080,turn:true) } }
+                        Spacer(); Text(s.draft == nil ? (editor.booth ? "Tấm \(editor.frames.count+1) / 4" : "Camera"):"Ảnh của bạn").font(.headline); Spacer()
+                        if s.draft != nil { RoundAction(symbol:"rotate.right",label:"Xoay 90 độ") { editor.transform(mirror:false) }.disabled(editor.processing) }
                         else if !s.isDemo { RoundAction(symbol:"wand.and.stars",label:"Studio mở rộng") { camera.stop(); s.studio = StudioRoute(id:"camera") } }
-                        else { Color.clear.frame(width:46,height:46) }
+                        else { RoundAction(symbol:"photo.stack",label:"Dùng ảnh mẫu") {
+                            if let image = UIImage(named:editor.frames.count.isMultiple(of:2) ? "highland":"afterglow") { setDraft(image) }
+                        }.disabled(camera.busy) }
                     }
                     Color.panel.aspectRatio(1,contentMode:.fit).overlay { finder }.clipShape(RoundedRectangle(cornerRadius:34,style:.continuous))
                     if s.draft != nil {
-                        TextField("Thêm chú thích…",text:$s.draftCaption).fieldSkin().onChange(of:s.draftCaption) { text in if text.unicodeScalars.count > 200 { s.draftCaption = String(text.unicodeScalars.prefix(200)) } }
-                        Button { recipients = true } label: { Label("Chọn người nhận",systemImage:"paperplane.fill") }.buttonStyle(Press(primary:true))
+                        PhotoLooks(editor:editor)
+                        HStack {
+                            TextField("Thêm chú thích…",text:$s.draftCaption)
+                            Text("\(s.draftCaption.unicodeScalars.count)/200").font(.caption).foregroundColor(.muted)
+                        }.fieldSkin().onChange(of:s.draftCaption) { text in if text.unicodeScalars.count > 200 { s.draftCaption = String(text.unicodeScalars.prefix(200)) } }
+                        Button { s.draft = editor.export() ?? s.draft; recipients = true } label: { Label("Chọn người nhận",systemImage:"paperplane.fill") }.buttonStyle(Press(primary:true)).disabled(editor.processing)
                     } else {
                         HStack {
-                            RoundAction(symbol:"photo.on.rectangle",label:"Chọn ảnh") { picker = true }
+                            RoundAction(symbol:"photo.on.rectangle",label:"Chọn ảnh") { camera.stop(); picker = true }.disabled(camera.busy)
                             Spacer()
                             Button {
                                 if camera.active {
@@ -190,26 +197,57 @@ struct CaptureScreen: View {
                             Spacer(); RoundAction(symbol:"arrow.triangle.2.circlepath.camera",label:"Đổi camera") { camera.configure(flip:true) }.disabled(!camera.active || !camera.canSwap || camera.busy).opacity(camera.canSwap ? 1:0.4)
                         }.padding(.horizontal,24)
                         if !camera.message.isEmpty && camera.active { Text(camera.message).font(.footnote).foregroundColor(.orange) }
-                        if !s.isDemo { Button("Video và Photobooth") { camera.stop(); s.studio = StudioRoute(id:"camera") }.frame(minHeight:44).font(.subheadline.bold()) }
+                        boothControls
                     }
                 }.frame(maxWidth:min(500,max(255,g.size.height-210))).padding(.vertical,14).padding(.horizontal,16).frame(maxWidth:.infinity)
             }
-        }.onAppear { if s.draft == nil { camera.begin(request:false) } }
+        }.onAppear {
+            if s.draft == nil { camera.begin(request:false) }
+            else if editor.original == nil, let img = s.draft { _ = editor.accept(img) }
+            #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.environment["QMST_SCREEN"] == "recipients" { recipients = true }
+            #endif
+        }
         .onDisappear { camera.stop() }
         .onChange(of:phase) { state in
             if state == .active && s.draft == nil && !picker && s.studio == nil { camera.begin(request:false) }
             else if state == .background { camera.stop() }
         }.onChange(of:s.studio?.id) { id in if id == nil && s.draft == nil { camera.begin(request:false) } }
         .onReceive(camera.$photo) { img in if let img = img { setDraft(img); camera.photo = nil } }
-        .sheet(isPresented:$picker) { PhotoPicker { img in picker = false; if let image = img { setDraft(image) } else { s.notice("Không mở được ảnh này.") } } }
+        .sheet(isPresented:$picker,onDismiss:{ if s.draft == nil { camera.begin(request:false) } }) {
+            PhotoPicker { img in
+                picker = false
+                guard s.user != nil, s.tab == .camera else { return }
+                if let image = img { setDraft(image) } else { s.notice("Không mở được ảnh này.") }
+            }
+        }
         .sheet(isPresented:$recipients) { Recipients().environmentObject(s).preferredColorScheme(.dark) }
         .confirmationDialog("Bỏ ảnh đang chỉnh?",isPresented:$discard,titleVisibility:.visible) {
-            Button("Bỏ ảnh",role:.destructive) { s.clearDraft(); camera.begin(request:false) }; Button("Giữ lại",role:.cancel) {}
+            Button("Bỏ ảnh",role:.destructive) { editor.reset(); s.clearDraft(); camera.begin(request:false) }; Button("Giữ lại",role:.cancel) {}
         }
     }
-    func setDraft(_ image: UIImage) { camera.stop(); s.draft = ExportPhoto.square(image,size:1080) }
+    @ViewBuilder private var boothControls: some View {
+        if editor.booth && !editor.frames.isEmpty {
+            HStack(spacing:8) {
+                ForEach(editor.frames.indices,id:\.self) { idx in
+                    Image(uiImage:editor.frames[idx]).resizable().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:12))
+                }
+                Spacer(); RoundAction(symbol:"arrow.uturn.backward",label:"Bỏ tấm cuối") { if !editor.frames.isEmpty { editor.frames.removeLast() } }
+            }
+        }
+        HStack(spacing:20) {
+            Button { if editor.booth && !editor.frames.isEmpty { discard = true } else { editor.booth.toggle() } } label: {
+                Label(editor.booth ? "Ảnh đơn":"Ghép 4 ảnh",systemImage:editor.booth ? "camera":"square.grid.2x2")
+            }.disabled(camera.busy)
+            if !s.isDemo { Button("Video & Studio") { camera.stop(); s.studio = StudioRoute(id:"camera") } }
+        }.frame(minHeight:44).font(.subheadline.bold())
+    }
+    func setDraft(_ image: UIImage) {
+        if let photo = editor.accept(image) { camera.stop(); s.draft = photo }
+        else { UIImpactFeedbackGenerator(style:.soft).impactOccurred() }
+    }
     @ViewBuilder var finder: some View {
-        if let image = s.draft { Image(uiImage:image).resizable().scaledToFit() }
+        if let image = s.draft { CropPhoto(editor:editor,fallback:image) }
         else if camera.active { LiveCamera(session:camera.session).accessibilityLabel("Hình ảnh từ camera") }
         else if camera.busy { ProgressView().tint(.gold) }
         else {
@@ -219,7 +257,7 @@ struct CaptureScreen: View {
                 Button(camera.blocked ? "Mở Cài đặt":"Bật camera") {
                     if camera.blocked, let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } else { camera.begin() }
                 }.buttonStyle(Press(primary:true)).frame(maxWidth:206)
-                Button("Chọn từ thư viện") { picker = true }.font(.subheadline.bold()).frame(minHeight:44)
+                Button("Chọn từ thư viện") { camera.stop(); picker = true }.font(.subheadline.bold()).frame(minHeight:44)
             }.padding(20)
         }
     }

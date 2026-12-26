@@ -75,24 +75,26 @@ struct ScreenList<Content: View>: View {
 }
 struct Timeline: View {
     @EnvironmentObject var s: MobileStore
-    @State private var mine = false
     @State private var tools = false
     var body: some View {
         ScreenList(tab:.home) {
             HStack(spacing:10) {
                 Brand(); Spacer()
-                Button { s.tab = .profile } label: {
+                Button { s.extra = .streak } label: {
                     HStack(spacing:5) { Image(systemName:"flame.fill"); Text("\(s.streak)").font(.headline) }
                         .padding(.horizontal,13).frame(minHeight:44).foregroundColor(.gold).background(Color.gold.opacity(0.12),in:Capsule())
                 }.accessibilityLabel("Chuỗi \(s.streak) ngày")
                 RoundAction(symbol:"ellipsis",label:"Mở thêm công cụ") { tools = true }
             }
             if !s.banner.isEmpty { Text(s.banner).font(.callout).foregroundColor(.muted) }
-            Picker("Bảng ảnh",selection:$mine) { Text("Mới nhất").tag(false); Text("Của mình").tag(true) }.pickerStyle(.segmented)
-                .onChange(of:mine) { own in Task { await s.load(own ? "history":"feed") } }
-            let page = mine ? s.history : s.feed
-            let key = mine ? "history":"feed"
-            if page.items.isEmpty && !s.loading.contains(key) && s.errors[key] == nil {
+            Picker("Bảng ảnh",selection:$s.timelineFilter) {
+                Text("Mới nhất").tag(TimelineFilter.latest)
+                Text("Của mình").tag(TimelineFilter.mine)
+            }.pickerStyle(.segmented)
+                .onChange(of:s.timelineFilter) { _ in Task { await s.openTab(.home) } }
+            let page = s.timelineFilter == .mine ? s.history : s.feed
+            let key = s.timelineFilter.rawValue
+            if page.loaded && page.items.isEmpty && !s.loading.contains(key) && s.errors[key] == nil {
                 EmptyPanel(icon:"photo.on.rectangle.angled",title:"Chưa có khoảnh khắc",detail:"Thử chụp một tấm để mở đầu ngày mới nhé.")
                 Button("Mở camera") { s.tab = .camera }.buttonStyle(Press(primary:true))
             }
@@ -215,9 +217,23 @@ struct ProfileScreen: View {
                         if !me.username.isEmpty { Text("@" + me.username).foregroundColor(.muted).font(.subheadline) }
                         if s.gold { Label("Gold",systemImage:"star.fill").font(.caption.bold()).foregroundColor(.gold) }
                     }
+                    Spacer(minLength:0); RoundAction(symbol:"pencil",label:"Chỉnh sửa hồ sơ") {s.extra = .edit}
                 }
             }
-            HStack { Label("Chuỗi \(s.streak) ngày",systemImage:"flame.fill").font(.headline).foregroundColor(.gold); Spacer(); Text(s.streak > 0 ? "Giữ nhịp nhé!":"Bắt đầu hôm nay").font(.footnote).foregroundColor(.muted) }.padding(18).background(Color.panel,in:RoundedRectangle(cornerRadius:22))
+            Button {s.extra = .streak} label: { HStack { Label("Chuỗi \(s.streak) ngày",systemImage:"flame.fill").font(.headline).foregroundColor(.gold); Spacer(); Text(s.streak > 0 ? "Giữ nhịp nhé!":"Bắt đầu hôm nay").font(.footnote).foregroundColor(.muted) }.padding(18).background(Color.panel,in:RoundedRectangle(cornerRadius:22)) }.buttonStyle(.plain)
+            if !s.isDemo {
+                Button { s.studio = StudioRoute(id:"recap") } label: {
+                    HStack(spacing:12) {
+                        Image(systemName:"film").font(.title2).foregroundColor(.gold)
+                        VStack(alignment:.leading,spacing:4) {
+                            Text("QMST Recap").font(.headline)
+                            Text("Ghép ảnh kỷ niệm thành video").font(.subheadline).foregroundColor(.muted)
+                        }
+                        Spacer()
+                        Image(systemName:"chevron.right").foregroundColor(.muted)
+                    }.padding(18).background(Color.panel,in:RoundedRectangle(cornerRadius:22))
+                }.buttonStyle(.plain).accessibilityHint("Mở trình tạo video trong ứng dụng")
+            }
             Text("Khoảnh khắc của bạn").font(.title3.bold()).padding(.top,8)
             LazyVGrid(columns:[GridItem(.adaptive(minimum:88,maximum:166),spacing:7)],spacing:7) {
                 ForEach(s.history.items) { moment in
@@ -239,20 +255,32 @@ struct Tools: View {
     @Environment(\.dismiss) var dismiss
     var body: some View {
         NavigationView {
-            List {
+            ScrollView(showsIndicators:false) {
+              VStack(alignment:.leading,spacing:12) {
+                ForEach(ExtraPage.allCases) { page in
+                    if page != .schedule || (s.gold && !s.isDemo) {
+                        Button {
+                            dismiss()
+                            DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { if s.user != nil { s.extra = page } }
+                        } label: {
+                            HStack { Label(page.rawValue,systemImage:page.icon); Spacer(); Image(systemName:"chevron.right").foregroundColor(.muted) }
+                                .padding(16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
+                        }
+                    }
+                }
                 if s.isDemo { Section { Text("Bản thử chỉ dùng ảnh trên máy. Hãy đăng nhập để đồng bộ với bạn bè và dùng bộ công cụ mở rộng.") } }
                 else {
                     Section(header:Text("Công cụ mở rộng"),footer:Text("Các công cụ này mở phiên bản web trong ứng dụng và cần kết nối mạng.")) {
                         tool("camera","camera.filters","Studio, video & Photobooth")
-                        tool("streak","flame","Chuỗi và thành tích")
-                        tool("rollcall","calendar","Rollcall")
-                        tool("notifications","bell","Tất cả hoạt động")
+                        tool("recap","film","QMST Recap")
+                        tool("streak","flame","Chuỗi đôi và khiên")
                         tool("profile","person.crop.circle","Hồ sơ và kỷ niệm")
                         tool("settings","gearshape","Cài đặt tài khoản")
                     }
                 }
                 Section { Text("LocketQMST · 2.0.0").font(.footnote).foregroundColor(.muted) }
-            }.navigationTitle("Thêm").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
+              }.padding(18)
+            }.background(Color.ink.ignoresSafeArea()).navigationTitle("Thêm").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
         }.navigationViewStyle(.stack).preferredColorScheme(.dark).tint(.gold)
     }
     func tool(_ key:String,_ symbol:String,_ label:String) -> some View {

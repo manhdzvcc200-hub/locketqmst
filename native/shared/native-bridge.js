@@ -4,6 +4,38 @@
   const native = window.webkit?.messageHandlers?.locketNative || window.LocketNative;
   if (!native?.postMessage) return;
   window.__locketNativeInstalled = true;
+  // Profile controls can mount while the page still has its provisional Free tier.
+  // Leave all access checks and the actual video creation to the web editor.
+  if (location.hash === '#profile' && new URLSearchParams(location.search).get('tool') === 'recap') {
+    let pending;
+    const observer = new MutationObserver(scheduleOpen);
+    const timer = setTimeout(stop, 18000);
+    function stop() {
+      observer.disconnect();
+      clearTimeout(timer);
+      clearTimeout(pending);
+      window.removeEventListener('pagehide', stop);
+    }
+    function scheduleOpen() {
+      if (location.hash !== '#profile' || document.getElementById('clip-dialog')?.open) return stop();
+      if (pending !== undefined || !document.getElementById('open-recap')) return;
+      // Let both membership readers finish the bootstrap microtasks, then look
+      // up the new button again because a tier change can replace the profile.
+      pending = setTimeout(() => {
+        pending = undefined;
+        if (location.hash !== '#profile' || document.getElementById('clip-dialog')?.open) return stop();
+        const button = document.getElementById('open-recap');
+        if (!button || button.disabled || !button.getClientRects().length) return;
+        if (document.querySelector('#membership-root [aria-busy="true"]')) return;
+        stop();
+        button.click();
+      }, 0);
+    }
+    window.addEventListener('pagehide', stop, { once: true });
+    observer.observe(document, { childList: true, subtree: true, attributes: true,
+      attributeFilter: ['hidden', 'class', 'disabled', 'aria-busy', 'data-tier', 'open'] });
+    scheduleOpen();
+  }
   const ios = Boolean(window.webkit?.messageHandlers?.locketNative);
   const post = value => native.postMessage(ios ? value : JSON.stringify(value));
   const maximumBytes = 128 * 1024 * 1024;

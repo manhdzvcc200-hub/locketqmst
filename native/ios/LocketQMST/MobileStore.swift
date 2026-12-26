@@ -18,12 +18,16 @@ import UIKit
     @Published var toast: String?
     @Published var feed = PageData()
     @Published var history = PageData()
+    @Published var timelineFilter: TimelineFilter = .latest
     @Published var streak = 0
     @Published var gold = false
     @Published var banner = ""
     @Published var friends = [Person]()
     @Published var requests = [Person]()
     @Published var conversations = [ContactThread]()
+    @Published var demoMessages = [String:[ChatLine]]()
+    @Published var extra: ExtraPage?
+    @Published var partialStreak = false
     @Published var hearts = Set<String>()
     @Published var loading = Set<String>()
     @Published var errors = [String:String]()
@@ -60,16 +64,33 @@ import UIKit
     }
     private func reset() {
         sessionNumber += 1; api.invalidate(); user = nil; isDemo = false; tab = .home
-        feed = PageData(); history = PageData(); streak = 0; gold = false; banner = ""
+        feed = PageData(); history = PageData(); timelineFilter = .latest
+        streak = 0; gold = false; banner = ""
         friends = []; requests = []; conversations = []; hearts = []; errors = [:]; completed = []; loading = []
-        clearDraft(); faces = [:]; studio = nil; chat = nil; preview = nil; writing = false
+        clearDraft(); faces = [:]; demoMessages = [:]; extra = nil; partialStreak = false; studio = nil; chat = nil; preview = nil; writing = false
         toastTask?.cancel(); toast = nil; showLogin = false; loginMessage = ""; returnedFromStudio = false
     }
     func start() async {
         guard !didStart else { return }; didStart = true
         #if DEBUG && targetEnvironment(simulator)
         if let value = ProcessInfo.processInfo.environment["QMST_SCREEN"] {
+            if value == "welcome" { launching = false; return }
             if value == "login" { launching = false; showLogin = true; return }
+            if ["editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","verify"].contains(value) {
+                demo()
+                if value == "verify" { await simulatorChecks(); return }
+                if value == "mine" { timelineFilter = .mine }
+                if ["editor","recipients"].contains(value) {
+                    tab = .camera; draft = UIImage(named:"afterglow"); draftCaption = "Nắng cuối ngày ☀️"; draftPeople = ["an"]
+                }
+                if value == "chat", let friend = friends.first { openChat(friend,reply:feed.items.first) }
+                if value == "viewer" { preview = feed.items.first }
+                if value == "streak" { extra = .streak }
+                if value == "rollcall" { extra = .rollcall }
+                if value == "activity" { extra = .activity }
+                if value == "profile" { extra = .edit }
+                return
+            }
             if let index = Int(value), let screen = Tab(rawValue:index) { demo(); tab = screen; return }
         }
         #endif
@@ -91,14 +112,13 @@ import UIKit
                     reset(); launching = true; didStart = false
                     Task { await self.start() }; return
                 }
-                user = profile; gold = raw.text("membershipTier") == "gold"; streak = raw.object("streak").int("currentCount")
+                user = profile; gold = ["gold","diamond"].contains(raw.text("membershipTier")); streak = raw.object("streak").int("currentCount")
+                partialStreak = raw.object("streak").flag("isPartial")
                 let announcement = raw.object("system").object("banner")
                 banner = announcement.flag("enabled") ? announcement.text("message") : ""
-                for endpoint in ["feed", "history"] {
-                    if raw[endpoint] is Object {
-                        if endpoint == "feed" { try? feed.apply(raw.object(endpoint)) } else { try? history.apply(raw.object(endpoint)) }
-                        errors.removeValue(forKey:endpoint)
-                    }
+                // Bootstrap history can contain friends. The profile uses an author-scoped cursor.
+                if raw["feed"] is Object, (try? feed.apply(raw.object("feed"))) != nil {
+                    errors.removeValue(forKey:"feed")
                 }
                 showLogin = false; loginMessage = ""
                 if !feed.loaded { await load("feed") }
@@ -118,7 +138,7 @@ import UIKit
             if !current.flag("authenticated") {
                 let result = try await api.request("login", body:["identifier":identifier.clean, "password":password])
                 guard result.flag("authenticated"), !result.object("user").text("id").isEmpty else { throw MobileFailure("Đăng nhập chưa được xác nhận.") }
-                user = Person(result.object("user")); gold = result.text("membershipTier") == "gold"; showLogin = false
+                user = Person(result.object("user")); gold = ["gold","diamond"].contains(result.text("membershipTier")); showLogin = false
             }
             await restore()
         } catch { loginMessage = error.localizedDescription }
@@ -144,6 +164,7 @@ import UIKit
         let a = Moment(["id":"sun", "userId":"an", "userName":"An Nhiên", "caption":"Mặt trời xuống biển rồi, còn cậu?", "createdAt":iso.string(from:Date().addingTimeInterval(-612))],art:"afterglow")
         let b = Moment(["id":"hill", "userId":"me", "userName":"Bạn", "caption":"Sáng nay ở trên đồi", "createdAt":iso.string(from:Date().addingTimeInterval(-9400))],art:"highland")
         feed = PageData(items:[a,b],loaded:true); history = PageData(items:[b],loaded:true)
+        demoMessages["an"] = [ChatLine(["id":"sample","text":"Hôm nay trời đẹp ghê!"])]
         conversations = [ContactThread(["id":"demo", "peerId":"an", "lastMessage":"Hôm nay trời đẹp ghê!", "updatedAt":a.date])]
         completed = ["friends", "friend-requests", "conversations"]; streak = 3
     }
@@ -159,22 +180,21 @@ import UIKit
         return try await api.request(endpoint,query:query,body:body)
     }
     func load(_ key: String, force: Bool = false, more: Bool = false) async {
-        guard user != nil, !isDemo, !signingOut, !loading.contains(key) else { return }
+        guard let owner = user?.id, !owner.isEmpty, !isDemo, !signingOut, !loading.contains(key) else { return }
         let data = key == "feed" ? feed : history
-        let page = key == "feed" || key == "history"
-        if !force && !more && (page ? data.loaded : completed.contains(key)) { return }
+        let filter = TimelineFilter(rawValue:key)
+        if !force && !more && (filter != nil ? data.loaded : completed.contains(key)) { return }
         if more && data.cursor == nil { return }
         let tick = sessionNumber
         loading.insert(key); errors.removeValue(forKey:key)
         defer { if tick == sessionNumber { loading.remove(key) } }
         do {
-            var params: [String:String] = page ? ["limit":key == "feed" ? "18":"30"] : [:]
-            if more { params["cursor"] = data.cursor }
+            let params = filter?.query(owner:owner, cursor:more ? data.cursor : nil) ?? [:]
             let raw = try await request(key,query:params)
-            guard tick == sessionNumber else { return }
+            guard tick == sessionNumber, owner == user?.id else { return }
             switch key {
             case "feed": try feed.apply(raw,more:more)
-            case "history": try history.apply(raw,more:more)
+            case "history": try history.apply(raw,more:more,authorID:owner)
             case "friends": friends = raw.rows("friends").map(Person.init).filter { !$0.id.isEmpty }
             case "friend-requests": requests = raw.rows("incoming").map(Person.init).filter { !$0.id.isEmpty }
             case "conversations": conversations = raw.rows("conversations").map(ContactThread.init)
@@ -186,7 +206,7 @@ import UIKit
     func openTab(_ target: Tab, force: Bool = false) async {
         guard !isDemo, user != nil else { return }
         switch target {
-        case .home: await load("feed",force:force)
+        case .home: await load(timelineFilter.rawValue,force:force)
         case .profile: await load("history",force:force)
         case .friends: await load("friends",force:force); await load("friend-requests",force:force)
         case .inbox: await load("conversations",force:force); await load("friends"); await load("friend-requests",force:force)
@@ -239,6 +259,7 @@ import UIKit
             guard result.flag("published"), !result.text("id").isEmpty else { throw MobileFailure("Chưa có xác nhận. Kiểm tra trước khi đăng lại nhé.") }
             clearDraft(); tab = .home; notice(result.text("sessionWarning").nonempty ?? "Đã gửi khoảnh khắc!")
             history.loaded = false; await restore()
+            if timelineFilter == .mine { await load("history",force:true) }
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
@@ -247,3 +268,39 @@ struct StudioRoute: Identifiable { let id: String }
 struct ChatRoute: Identifiable {
     let id = UUID(); let peer: Person; var conversationId: String?; var reply: Moment?
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension MobileStore {
+    func simulatorChecks() async {
+        let sample = UIImage(named:"afterglow")!
+        let editor = PhotoEditor()
+        editor.booth = true
+        for _ in 0..<3 { let partial = editor.accept(sample); precondition(partial == nil) }
+        let photo = editor.accept(sample)!
+        precondition(photo.size == CGSize(width:1080,height:1080) && editor.frames.isEmpty)
+        editor.transform(mirror:true); editor.zoom = 2; editor.offset = CGSize(width:0.1,height:0.1)
+        draft = editor.export(); draftCaption = "Bản thử"
+        do {
+            let encoded = try ExportPhoto.jpeg(draft!)
+            let data = Data(base64Encoded:String(encoded.dropFirst("data:image/jpeg;base64,".count)))!
+            precondition(data.count < 300000 && UIImage(data:data) != nil)
+            let small = try ExportPhoto.avatar(photo)
+            let bytes = Data(base64Encoded:String(small.dropFirst("data:image/jpeg;base64,".count)))!
+            precondition(bytes.count < 150000 && UIImage(data:bytes)?.size.width == 512)
+            var page = PageData()
+            try page.apply(["moments":[["id":"a","userId":"other"],["id":"a","userId":"me"],["id":"b","userId":"other"]],"cursor":"2","hasMore":true], authorID:"me")
+            precondition(page.items.count == 1 && page.items.first?.userId == "me" && page.cursor == "2")
+            try page.apply(["moments":[["id":"a","userId":"me"],["id":"c","userId":"me"]],"cursor":"2","hasMore":true], more:true, authorID:"me")
+            precondition(page.items.count == 2 && page.cursor == nil)
+            precondition(TimelineFilter.mine.query(owner:"me",cursor:"next")["userId"] == "me")
+            do {try await sendPhoto();preconditionFailure("An empty selection should be rejected")} catch {precondition(draft != nil)}
+            draftPeople = ["an"];try await sendPhoto()
+            precondition(draft == nil && history.items.first?.caption == "Bản thử" && feed.items.first?.id == history.items.first?.id)
+            let friend = feed.items.first(where:{$0.userId == "an"})!
+            await react(friend);await react(friend);precondition(hearts.count == 1)
+            await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty)
+            try "Photo export, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
+        } catch {preconditionFailure("Local simulator check failed: " + error.localizedDescription)}
+    }
+}
+#endif

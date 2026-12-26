@@ -30,7 +30,7 @@ test('all public and admin entry pages apply the shared policy after their compo
 test('the shared scrollbar policy leaves both scrolling axes enabled', async () => {
   const css = await stylesheet('scrollbars.css');
   assert.doesNotMatch(css, /\b(?:overflow(?:-[xy])?|touch-action|pointer-events)\s*:/i);
-  const android = await readFile(new URL('../native/android/app/src/main/java/app/locketqmst/mobile/MainActivity.java', root), 'utf8');
+  const android = await readFile(new URL('../native/android/app/src/main/java/app/locketqmst/mobile/StudioActivity.java', root), 'utf8');
   assert.match(android, /setVerticalScrollBarEnabled\(false\)/);
   assert.match(android, /setHorizontalScrollBarEnabled\(false\)/);
   const ios = await readFile(new URL('../native/ios/LocketQMST/WebViewController.swift', root), 'utf8');

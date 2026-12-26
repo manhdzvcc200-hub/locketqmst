@@ -97,7 +97,7 @@ struct FriendHistory: View {
         do {
             var query = ["userId":person.id,"limit":"18"]; query["cursor"] = page.cursor
             let raw = try await s.request("history",query:query)
-            try page.apply(raw,more:page.cursor != nil)
+            try page.apply(raw,more:page.cursor != nil,authorID:person.id)
         } catch let problem { error = problem.localizedDescription; if (problem as? MobileFailure)?.expired == true { s.handle(problem) } }
     }
     var body: some View {
@@ -141,10 +141,9 @@ struct Inbox: View {
             LoadState(key:"conversations")
             if s.conversations.isEmpty && s.completed.contains("conversations") { EmptyPanel(icon:"bubble.left.and.bubble.right", title:"Chưa có tin nhắn", detail:"Mở Bạn bè để bắt đầu trò chuyện.") }
             ForEach(s.conversations) { thread in
-                let peer = thread.group ? Person(["name":"Nhóm trò chuyện"]) : s.person(thread.peer)
+                let peer = (thread.group || thread.peer.isEmpty) ? Person(["name":"Nhóm trò chuyện"]) : s.person(thread.peer)
                 Button {
-                    if thread.group || thread.peer.isEmpty { s.studio = StudioRoute(id:"chat") }
-                    else { s.openChat(peer,id:thread.id) }
+                    s.openChat(peer,id:thread.id)
                 } label: {
                     HStack { PersonLine(person:peer,subtitle:thread.text.nonempty ?? "Khoảnh khắc")
                         VStack(alignment:.trailing) { Text(thread.date.relative).font(.caption).foregroundColor(.muted)
@@ -153,7 +152,7 @@ struct Inbox: View {
                     }.padding(.vertical,4)
                 }.buttonStyle(.plain)
             }
-            if !s.isDemo { Button { s.studio = StudioRoute(id:"notifications") } label: { Label("Tất cả hoạt động",systemImage:"bell").frame(minHeight:48) } }
+            if !s.isDemo { Button { s.extra = .activity } label: { Label("Tất cả hoạt động",systemImage:"bell").frame(minHeight:48) } }
         }
     }
 }
@@ -175,7 +174,7 @@ struct Conversation: View {
         guard !busy, !sending else { return }; busy = true; warning = ""; defer { busy = false }
         if !initialized { thread = route.conversationId; reply = route.reply; initialized = true }
         if s.isDemo {
-            if messages.isEmpty && route.peer.id == "an" { messages = [ChatLine(["text":"Hôm nay trời đẹp ghê!"])] }; return
+            messages = s.demoMessages[route.peer.id] ?? []; scrollTag += 1; return
         }
         do {
             if thread == nil {
@@ -186,19 +185,26 @@ struct Conversation: View {
             guard let id = thread else { return }
             var query = ["conversationId":id]; if more { query["cursor"] = cursor }
             let raw = try await s.request("messages",query:query)
+            guard raw.text("conversationId") == id, raw["messages"] is [Object] else { throw MobileFailure("Chưa đọc được hội thoại.") }
             let page = raw.rows("messages").map { ChatLine($0) }
             let ids = Set(messages.map(\.id)); messages = more ? page.filter { !ids.contains($0.id) } + messages : page
-            cursor = raw.flag("hasMore") ? raw.text("cursor").nonempty : nil
+            cursor = raw.flag("hasMore") && (!more || raw.text("cursor") != cursor) ? raw.text("cursor").nonempty : nil
             if !more { scrollTag += 1 }
         } catch { warning = error.localizedDescription; if (error as? MobileFailure)?.expired == true { s.handle(error) } }
     }
     func send() async {
         let value = text.clean
-        guard !sending, !busy, !value.isEmpty else { return }
+        guard !sending, !busy, !value.isEmpty, !route.peer.id.isEmpty else { return }
         guard value.unicodeScalars.count <= 4000 else { warning = "Tin nhắn tối đa 4.000 ký tự."; return }
         sending = true; warning = ""; defer { sending = false }
         do {
-            if s.isDemo { messages.append(ChatLine(["text":value],sent:true)) }
+            if s.isDemo {
+                messages.append(ChatLine(["text":value],sent:true))
+                s.demoMessages[route.peer.id] = messages
+                let key = thread ?? "demo-"+route.peer.id
+                s.conversations.removeAll { $0.id == key }
+                s.conversations.insert(ContactThread(["id":key,"peerId":route.peer.id,"lastMessage":value,"updatedAt":ISO8601DateFormatter().string(from:Date())]),at:0)
+            }
             else {
                 var body:Object = ["receiverId":route.peer.id,"text":value]; body["momentId"] = reply?.id
                 let result = try await s.request("message",body:body)
@@ -239,12 +245,14 @@ struct Conversation: View {
                     RoundAction(symbol:"xmark",label:"Bỏ trả lời ảnh") { reply = nil } }.padding(.horizontal)
             }
             if !warning.isEmpty { Text(warning).foregroundColor(.orange).font(.footnote).padding(.horizontal) }
-            HStack {
+            if route.peer.id.isEmpty {
+                Text("LocketQMST hiện chỉ hỗ trợ đọc tin nhắn nhóm.").font(.footnote).foregroundColor(.muted).padding()
+            } else { HStack {
                 TextField("Nhắn gì đó…",text:$text).fieldSkin().submitLabel(.send).onSubmit { Task { await send() } }.disabled(sending)
                 Button { Task { await send() } } label: {
                     Image(systemName:"arrow.up").font(.title3.bold()).frame(width:48,height:48).foregroundColor(.ink).background(Color.gold,in:Circle())
                 }.disabled(text.clean.isEmpty || sending || busy).opacity(text.clean.isEmpty || sending ? 0.5 : 1).accessibilityLabel("Gửi tin nhắn")
-            }.padding(.horizontal,16).padding(.bottom,12)
+            }.padding(.horizontal,16).padding(.bottom,12) }
         }.background(Color.ink.ignoresSafeArea()).tint(.gold).task { await load() }.interactiveDismissDisabled(sending)
     }
 }

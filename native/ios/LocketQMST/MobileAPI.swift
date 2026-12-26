@@ -157,14 +157,31 @@ struct ChatLine: Identifiable {
         id = raw.text("id").nonempty ?? UUID().uuidString; text = raw.text("text"); date = raw.text("createdAt"); isMe = sent || raw.flag("isMe")
     }
 }
+enum TimelineFilter: String {
+    case latest = "feed", mine = "history"
+
+    func query(owner: String, cursor: String?) -> [String:String] {
+        var params = ["limit": self == .mine ? "30" : "18"]
+        if self == .mine { params["userId"] = owner }
+        if let cursor = cursor { params["cursor"] = cursor }
+        return params
+    }
+}
+
 struct PageData {
     var items: [Moment] = []
     var cursor: String?
     var loaded = false
-    mutating func apply(_ raw: Object, more: Bool = false) throws {
+    mutating func apply(_ raw: Object, more: Bool = false, authorID: String? = nil) throws {
         guard raw["moments"] is [Object] else { throw MobileFailure("Chưa tải được ảnh. Kéo xuống để thử lại.") }
         var unique = Set(more ? items.map(\.id) : [])
-        let next = raw.rows("moments").map { Moment($0) }.filter { !$0.id.isEmpty && unique.insert($0.id).inserted }
+        // Filter before deduplication so another author cannot mask an owner's entry.
+        let next = raw.rows("moments").compactMap { row -> Moment? in
+            if let authorID = authorID, row.text("userId") != authorID { return nil }
+            let moment = Moment(row)
+            guard !moment.id.isEmpty, unique.insert(moment.id).inserted else { return nil }
+            return moment
+        }
         items = more ? items + next : next
         let key = raw.text("cursor").nonempty
         cursor = raw.flag("hasMore") && (!more || key != cursor) ? key : nil; loaded = true

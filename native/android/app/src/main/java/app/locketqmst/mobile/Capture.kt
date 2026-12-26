@@ -1,0 +1,290 @@
+package app.locketqmst.mobile
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import android.Manifest
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.camera.core.*
+import androidx.camera.view.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.io.File
+import java.time.*
+import java.time.format.DateTimeFormatter
+import kotlin.math.*
+
+@Composable internal fun Confirm(title:String,message:String,yes:String,close:()->Unit,confirm:()->Unit) {
+    AlertDialog(onDismissRequest=close,title={Head(title)},text={Text(message)},confirmButton={TextButton(onClick=confirm) {Text(yes,color=Pink)}},dismissButton={TextButton(onClick=close) {Text("Quay lại")}})
+}
+@Composable internal fun Capture(s:MobileState) {
+    val ctx=LocalContext.current as MainActivity
+    var discard by remember {mutableStateOf(false)}
+    var frameMode by rememberSaveable {mutableStateOf(false)}
+    val scope=rememberCoroutineScope();var importing by remember {mutableStateOf(false)}
+    fun usePhoto(photo:Bitmap) {
+        if(frameMode) {
+            s.frames.add(square(photo,540))
+            if(s.frames.size==4) { s.draft=collage(s.frames);s.frames.clear();frameMode=false }
+        } else s.draft=photo
+    }
+    val picker=rememberLauncherForActivityResult(PickVisualMedia()) {uri->
+        if(uri!=null) scope.launch {
+            importing=true
+            try {usePhoto(withContext(Dispatchers.IO) {libraryPhoto(ctx,uri)})}
+            catch(e:Exception) {if(e !is CancellationException) s.notice="Chưa mở được ảnh này. Hãy thử ảnh khác."}
+            finally {importing=false}
+        }
+    }
+    val choose={picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))}
+    BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
+        val width=(maxHeight-212.dp).coerceIn(280.dp,520.dp)
+        Column(Modifier.widthIn(max=width+32.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            val draft=s.draft
+            if(draft!=null) Editor(s,draft) {discard=true}
+            else {
+                Finder(s,frameMode,importing,choose,::usePhoto)
+                if(frameMode && s.frames.isNotEmpty()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    s.frames.forEach { Image(it.asImageBitmap(),"Ảnh đã chọn",Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))) }
+                    Spacer(Modifier.weight(1f));Action(Icons.AutoMirrored.Rounded.Undo,"Bỏ tấm cuối") {s.frames.removeAt(s.frames.lastIndex)}
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick={ if(frameMode && s.frames.isNotEmpty()) discard=true else frameMode=!frameMode },enabled=!importing) {
+                        Icon(if(frameMode) Icons.Rounded.PhotoCamera else Icons.Rounded.GridView,null)
+                        Text(if(frameMode) "  Ảnh đơn" else "  Ghép 4 ảnh")
+                    }
+                    if(!s.demo) TextButton(onClick={ctx.studio("camera")}) {Text("Video & Studio")}
+                }
+            }
+        }
+    }
+    if(discard) Confirm("Bỏ ảnh đang chỉnh?","Ảnh gốc trong thư viện vẫn được giữ lại.","Bỏ ảnh",{discard=false}) {
+        discard=false;frameMode=false;s.clearDraft()
+    }
+}
+@Composable private fun Finder(s:MobileState,booth:Boolean,importing:Boolean,pick:()->Unit,accept:(Bitmap)->Unit) {
+    val ctx=LocalContext.current;val owner=LocalLifecycleOwner.current
+    val feedback=LocalHapticFeedback.current;val scope=rememberCoroutineScope()
+    val main=remember { ContextCompat.getMainExecutor(ctx) }
+    fun allowed()=ContextCompat.checkSelfPermission(ctx,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
+    var permitted by remember {mutableStateOf(allowed())};var denied by rememberSaveable {mutableStateOf(false)}
+    var resumed by remember {mutableStateOf(false)};var retry by remember {mutableIntStateOf(0)}
+    var problem by remember {mutableStateOf("")};var front by rememberSaveable {mutableStateOf(false)}
+    var ready by remember {mutableStateOf(false)};var swap by remember {mutableStateOf(false)}
+    var flashCapable by remember {mutableStateOf(false)};var flash by remember {mutableStateOf(false)}
+    var busy by remember {mutableStateOf(false)};var controller by remember {mutableStateOf<LifecycleCameraController?>(null)}
+    val permission=rememberLauncherForActivityResult(RequestPermission()) { ok ->permitted=ok;denied=!ok;problem="" }
+    LifecycleResumeEffect(Unit) {
+        resumed=true;permitted=allowed();if(permitted) denied=false
+        onPauseOrDispose {resumed=false}
+    }
+    fun enable() {
+        if(denied) ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))
+        else if(!permitted) permission.launch(Manifest.permission.CAMERA)
+        else { problem="";retry++ }
+    }
+    if(permitted && resumed && !importing) {
+        DisposableEffect(owner,retry,front) {
+            var attached=true
+            ready=false;flash=false;flashCapable=false;swap=false
+            val lens=runCatching { LifecycleCameraController(ctx).apply { setEnabledUseCases(CameraController.IMAGE_CAPTURE) } }.getOrNull()
+            if(lens==null) problem="Chưa khởi động được camera."
+            else {
+                controller=lens
+                val future=lens.initializationFuture
+                future.addListener({
+                    if(attached) try {
+                        future.get()
+                        val rear=lens.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                        val selfie=lens.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+                        check(rear || selfie)
+                        val useFront=(!rear || front) && selfie
+                        lens.cameraSelector=if(useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                        lens.bindToLifecycle(owner);swap=rear && selfie
+                        flashCapable=lens.cameraInfo?.hasFlashUnit()==true;ready=true;problem=""
+                    } catch(_:Exception) {problem="Chưa mở được camera. Hãy thử lại hoặc chọn ảnh có sẵn.";ready=false}
+                },main)
+            }
+            onDispose { attached=false;ready=false;lens?.unbind();controller=null }
+        }
+    }
+    fun shoot() {
+        if(busy || importing) return
+        val camera=controller
+        if(!ready || camera==null) {enable();return}
+        val file=runCatching {File.createTempFile("capture-",".jpg",ctx.cacheDir)}.getOrNull()
+        if(file==null) {s.notice="Máy không đủ chỗ để lưu ảnh.";return}
+        busy=true;feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        fun failed() { file.delete();busy=false;s.notice="Chưa chụp được ảnh. Hãy thử lại." }
+        try {
+            camera.imageCaptureFlashMode=if(flash && flashCapable) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+            val meta=ImageCapture.Metadata().apply {isReversedHorizontal=camera.cameraSelector==CameraSelector.DEFAULT_FRONT_CAMERA}
+            val options=ImageCapture.OutputFileOptions.Builder(file).setMetadata(meta).build()
+            camera.takePicture(options,main,object:ImageCapture.OnImageSavedCallback {
+                override fun onError(ex:ImageCaptureException) { if(scope.isActive) failed() else file.delete() }
+                override fun onImageSaved(result:ImageCapture.OutputFileResults) {
+                    if(!scope.isActive) {file.delete();return}
+                    scope.launch {
+                        try { val photo=withContext(Dispatchers.IO) {readPhoto {file.inputStream()}};if(resumed) accept(photo) }
+                        catch(e:Exception) {if(e !is CancellationException) failed()}
+                        finally {file.delete();busy=false}
+                    }
+                }
+            })
+        } catch(_:Exception) {failed()}
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Action(if(flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,if(flash) "Tắt đèn flash" else "Bật đèn flash",ready && flashCapable && !busy,if(flash) Honey else Color.White) {flash=!flash}
+        Text(if(booth) "Tấm "+(s.frames.size+1)+" / 4" else "Camera",Modifier.weight(1f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,fontSize=18.sp)
+        if(s.demo) Action(Icons.Rounded.Collections,"Dùng ảnh mẫu",!busy && !importing) {
+            val id=if(s.frames.size%2==0) R.drawable.highland else R.drawable.afterglow
+            scope.launch {accept(withContext(Dispatchers.IO) {android.graphics.BitmapFactory.decodeResource(ctx.resources,id)})}
+        } else Action(Icons.Rounded.AutoAwesome,"Mở Studio",!busy) { (ctx as MainActivity).studio("camera") }
+    }
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(32.dp)).background(SurfaceShade),contentAlignment=Alignment.Center) {
+        val lens=controller
+        if(permitted && problem.isBlank() && lens!=null && !importing) {
+            AndroidView(factory={context->PreviewView(context).apply {
+                implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+                scaleType=PreviewView.ScaleType.FILL_CENTER
+                layoutParams=ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT)
+                contentDescription="Hình ảnh từ camera"
+            }},modifier=Modifier.fillMaxSize(),update={it.controller=lens})
+            if(!ready || busy) Progress()
+        } else if(importing || (permitted && problem.isBlank())) Progress()
+        else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Icon(Icons.Rounded.PhotoCamera,null,Modifier.size(48.dp),tint=Honey)
+            Hint(when {denied -> "Cho phép camera trong Cài đặt hoặc chọn ảnh có sẵn.";problem.isNotEmpty() -> problem;else -> "Ảnh chỉ được gửi khi bạn chọn người nhận và nhấn gửi."},center=true)
+            Box(Modifier.widthIn(max=206.dp)) { Primary(if(denied) "Mở Cài đặt" else "Bật camera") {enable()} }
+            TextButton(onClick=pick) {Text("Chọn từ thư viện",color=Color.White,fontWeight=FontWeight.Bold)}
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+        Action(Icons.Rounded.PhotoLibrary,"Chọn ảnh",!busy && !importing,click=pick)
+        Box(Modifier.size(82.dp).clip(CircleShape).clickable(enabled=!busy && !importing,role=Role.Button) {shoot()}
+            .semantics {contentDescription=if(ready) "Chụp ảnh" else "Mở camera"}.border(4.dp,Honey,CircleShape).padding(8.dp).background(if(ready) Color.White else Muted,CircleShape))
+        Action(Icons.Rounded.Cameraswitch,"Đổi camera",ready && swap && !busy) {front=!front}
+    }
+}
+
+@Composable private fun Editor(s:MobileState,image:Bitmap,discard:()->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Action(Icons.Rounded.Close,"Bỏ ảnh",click=discard)
+        Text("Ảnh của bạn",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp,textAlign=TextAlign.Center)
+        Action(Icons.Rounded.RotateRight,"Xoay 90 độ") {s.draft=turn(image);s.centerPhoto()}
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(30.dp)).background(Color.Black)) {
+        val side=constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val ratio=min(image.width,image.height).toFloat().coerceAtLeast(1f)
+        val state=rememberTransformableState { zoom,pan,_ ->
+            s.zoom=(s.zoom*zoom).coerceIn(1f,4f)
+            val boundX=(image.width/ratio*s.zoom-1)/2;val boundY=(image.height/ratio*s.zoom-1)/2
+            s.x=(s.x+pan.x/side).coerceIn(-boundX,boundX);s.y=(s.y+pan.y/side).coerceIn(-boundY,boundY)
+        }
+        val tone=remember(s.look) {s.look.matrix()?.let {ColorFilter.colorMatrix(ColorMatrix(it.array))}}
+        Image(image.asImageBitmap(),"Kéo hoặc chụm hai ngón tay để căn ảnh",Modifier.fillMaxSize().transformable(state).graphicsLayer {
+            translationX=s.x*side;translationY=s.y*side;scaleX=s.zoom;scaleY=s.zoom;clip=false
+        },contentScale=ContentScale.Crop,colorFilter=tone)
+        IconButton(onClick=s::centerPhoto,modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(.55f),CircleShape)) { Icon(Icons.Rounded.CenterFocusStrong,"Căn giữa ảnh") }
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
+        Action(Icons.Rounded.Flip,"Lật ảnh") {s.draft=turn(image,mirror=true);s.x = -s.x}
+        Look.entries.forEach { option -> FilterChip(selected=option==s.look,onClick={s.look=option},label={Text(option.title)},
+            colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Honey,selectedLabelColor=Ink)) }
+    }
+    Field(s.caption,{s.caption=it.takeCodePoints(200)},"Thêm chú thích…",keyboard=KeyboardOptions(imeAction=ImeAction.Done),lines=3,
+        trailing={Text(""+s.caption.codePointCount(0,s.caption.length)+"/200",Modifier.padding(end=10.dp),color=Muted,fontSize=12.sp)})
+    Primary("Chọn người nhận",icon=Icons.AutoMirrored.Rounded.Send) {s.push(Panel.Recipients)}
+}
+internal fun String.takeCodePoints(limit:Int) = if(codePointCount(0,length)<=limit) this else substring(0,offsetByCodePoints(0,limit))
+internal fun localDate(value:Instant):String=DateTimeFormatter.ofPattern("HH:mm · dd/MM/yyyy").withZone(ZoneId.systemDefault()).format(value)
+private fun pickTime(ctx:Context,time:Instant,done:(Instant)->Unit) {
+    val now=Instant.now();val at=time.atZone(ZoneId.systemDefault())
+    DatePickerDialog(ctx,{ _,year,month,day ->
+        TimePickerDialog(ctx,{_,hour,minute ->
+            done(LocalDateTime.of(year,month+1,day,hour,minute).atZone(ZoneId.systemDefault()).toInstant())
+        },at.hour,at.minute,true).show()
+    },at.year,at.monthValue-1,at.dayOfMonth).apply {
+        datePicker.minDate=now.toEpochMilli();datePicker.maxDate=now.plusSeconds(604800).toEpochMilli()
+    }.show()
+}
+@Composable internal fun Recipients(s:MobileState) {
+    val ctx=LocalContext.current
+    var term by rememberSaveable {mutableStateOf("")}
+    val all=s.friends.map {it.id}.toSet()
+    val results=s.friends.filter {it.matches(term)}
+    LaunchedEffect(Unit) { s.load("friends"); s.selected=s.selected.intersect(s.friends.map {it.id}.toSet()) }
+    Column(Modifier.fillMaxSize()) {
+        Toolbar(s,"Gửi đến")
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(horizontal=18.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            item {Search(term,{term=it}); Loading(s,"friends")}
+            if(!s.demo && s.gold) item {
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Text("Hẹn giờ đăng",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                    Switch(checked=s.schedule!=null,onCheckedChange={s.schedule=if(it) Instant.now().plusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MINUTES) else null},enabled=!s.writing)
+                }
+                s.schedule?.let {date ->
+                    TextButton(onClick={pickTime(ctx,date) {s.schedule=it}},enabled=!s.writing) {Icon(Icons.Rounded.EditCalendar,null);Text("  "+localDate(date))}
+                    Hint("Giờ trên điện thoại, trong 7 ngày tới.")
+                }
+            }
+            if(all.isEmpty() && "friends" in s.complete) item {Hint("Bạn cần có bạn bè để gửi ảnh.")}
+            if(all.isNotEmpty() && term.isBlank()) item {
+                TextButton(onClick={s.selected=if(s.selected==all) emptySet() else all},enabled=!s.writing) {Text(if(s.selected==all) "Bỏ chọn tất cả" else "Chọn tất cả ("+all.size+")")}
+            }
+            if(results.isEmpty() && term.isNotBlank()) item { Hint("Không có bạn trùng tên.") }
+            items(results,key={it.id}) { p ->
+                val picked=p.id in s.selected
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(enabled=!s.writing,role=Role.Checkbox) {s.selected=if(picked) s.selected-p.id else s.selected+p.id}
+                    .semantics {selected=picked},verticalAlignment=Alignment.CenterVertically) {
+                    PersonRow(p,Modifier.weight(1f))
+                    Icon(if(picked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,null,tint=if(picked) Honey else Muted,modifier=Modifier.size(28.dp))
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            if(s.demo) Hint("Ảnh thử chỉ ở trên máy và mất khi thoát bản thử.",center=true)
+            val title=if(s.demo) "Thêm vào bản thử" else (if(s.schedule==null) "Gửi cho " else "Đặt lịch cho ")+s.selected.size+" bạn"
+            Primary(title,enabled=s.selected.isNotEmpty(),busy=s.writing) {s.publish()}
+        }
+    }
+}
