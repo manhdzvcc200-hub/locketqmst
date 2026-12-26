@@ -1,6 +1,6 @@
-# LocketQMST 2.0 cho Android và iOS
+# LocketQMST 2.1 cho Android và iOS
 
-Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.0.0, số bản dựng 2. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
+Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.1.0, số bản dựng 3. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
 
 ## Dùng thử
 
@@ -9,6 +9,8 @@ Mở ứng dụng và chọn **Thử với ảnh mẫu**. Dữ liệu mẫu đư
 - **Trang chủ** hiển thị bảng ảnh. **Của mình** và **Cá nhân** lấy ảnh theo đúng tài khoản với phân trang riêng. Chạm hai lần để thả tim hoặc mở ảnh để phóng to và chia sẻ.
 - **Chuông thông báo** mở thông báo hệ thống, lời mời kết bạn, lối vào hộp thư và hoạt động của từng ảnh. Kéo làm mới Trang chủ để tải lại thông báo. Thông báo nhanh nằm trong vùng an toàn của màn hình. Đây là thông báo trong ứng dụng. Phiên bản này chưa gửi thông báo đẩy khi ứng dụng đóng.
 - **Camera** có đổi ống kính, đèn flash trên thiết bị hỗ trợ, ghép bốn ảnh, cắt, xoay, lật, bộ lọc, chú thích và chọn người nhận. Hẹn giờ phụ thuộc quyền của tài khoản và máy chủ.
+- **Camera → Khung PTB** cho phép chọn khung trước khi chụp, chụp hoặc chọn từng ảnh từ thư viện và chụp lại ô cuối. Khung có từ 2 đến 6 ô. Chụp tự động và PTB Live vẫn có trong Studio. Chế độ thử có 5 khung PTB và 3 khung ảnh mẫu.
+- **Sửa ảnh → Caption hoặc Khung ảnh** mở kho ngay tại ảnh đang sửa. Tài khoản Free có 128 mẫu caption. Gold có cả 401 mẫu, kho khung và nội dung quản trị được bật theo quyền tài khoản. Chạy `node native/sync-captions.mjs` từ bản sao đầy đủ của kho mã khi cập nhật danh mục caption.
 - **Bạn bè** và **Hộp thư** cho phép xem ảnh của bạn bè, tìm kiếm, trả lời ảnh và nhắn tin. Hội thoại nhóm hỗ trợ đọc.
 - **Cá nhân → Story QMST** ghép từ 1 đến 4 ảnh tĩnh cá nhân theo thứ tự chọn. Ảnh dọc 1080 × 1920 được tạo trên máy. Người dùng chọn nơi lưu hoặc chia sẻ trong bảng chia sẻ của hệ điều hành.
 - **Studio mở rộng** vẫn dùng trang LocketQMST bên trong ứng dụng cho Recap, video, Photobooth Live, các tùy chọn tài khoản và một số công cụ nâng cao. Dữ liệu thật cần máy chủ LocketQMST và Internet.
@@ -47,10 +49,10 @@ swiftc native/ios/LocketQMST/MobileAPI.swift native/ios/Tests/TimelineTests.swif
 node --test test/native-*.test.mjs
 ~~~
 
-Kết quả IPA có tên LocketQMST-2.0.0-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
+Kết quả IPA có tên LocketQMST-2.1.0-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
 
 ## Tích hợp và bảo trì
 
 Ứng dụng kết nối nguồn HTTPS của dự án tại https://locketqmst.vercel.app. Tài khoản, dữ liệu và các công cụ từ xa phụ thuộc dịch vụ hiện có. Ứng dụng không chứa khóa quản trị Supabase. Những thay đổi Kotlin, Swift, tài nguyên hoặc mã cầu nối đóng gói cần bản cài mới.
 
-Workflow mobile.yml chạy thủ công. Bước iOS tạo IPA chưa ký. Bước Android kế thừa cấu hình cũ và cần cấu hình SDK 36, Gradle phù hợp, tên tệp 2.0 và bí mật ký trước khi dùng để phân phối. Trong lúc đó hãy dùng lệnh build Android cục bộ với khóa hiện có. Việc build trên nhánh di động không thay đổi trang tải công khai hay tự phát hành lên cửa hàng.
+Workflow mobile.yml chạy thủ công. Bước iOS tạo IPA chưa ký. Bước Android kế thừa cấu hình cũ và cần cấu hình SDK 36, Gradle phù hợp, tên tệp 2.1 và bí mật ký trước khi dùng để phân phối. Trong lúc đó hãy dùng lệnh build Android cục bộ với khóa hiện có. Việc build trên nhánh di động không thay đổi trang tải công khai hay tự phát hành lên cửa hàng.

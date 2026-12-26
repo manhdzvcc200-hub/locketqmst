@@ -61,6 +61,7 @@ import java.util.UUID
                 Head("Studio mở rộng")
                 Hint("Các công cụ sau mở trang LocketQMST trong ứng dụng và cần kết nối mạng.")
                 Entry(Icons.Rounded.Movie,"QMST Recap") {ctx.studio("recap")}
+                Entry(Icons.Rounded.PhotoLibrary,"Khung PTB và chụp tự động") {ctx.studio("booth")}
                 Entry(Icons.Rounded.VideoCameraBack,"Video và Photobooth Live") {ctx.studio("camera")}
                 Entry(Icons.Rounded.Collections,"Kỷ niệm và album") {ctx.studio("profile")}
                 Entry(Icons.Rounded.Settings,"Cài đặt tài khoản") {ctx.studio("settings")}

@@ -58,6 +58,18 @@ internal class MobileState : ViewModel() {
     val errors = mutableStateMapOf<String,String>()
     val demoChat = mutableStateMapOf<String,List<ChatLine>>()
     var mine by mutableStateOf(false)
+    var catalog=CameraCatalog(); private set
+    var frameImages=FrameImages(); private set
+    private var captionFlag by mutableStateOf(false)
+    private var frameFlag by mutableStateOf(false)
+    val mayStyle get()=captionFlag && profileAccess.valid()
+    val mayFrame get()=frameFlag && profileAccess.valid()
+    var selectedFrame by mutableStateOf<LoadedFrame?>(null)
+    var boothFrame by mutableStateOf<LoadedFrame?>(null)
+    var boothMode by mutableStateOf(false)
+    var boothResult by mutableStateOf(false)
+    var preset by mutableStateOf<CaptionPreset?>(null)
+    val requiredPhotos get()=boothFrame?.item?.slots?.size ?: 4
     val frames = mutableStateListOf<Bitmap>()
     var zoom by mutableFloatStateOf(1f)
     var x by mutableFloatStateOf(0f)
@@ -85,9 +97,9 @@ internal class MobileState : ViewModel() {
     fun push(panel: Panel) { if (panels.lastOrNull()!=panel && !authBusy && !writing) panels.add(panel) }
     fun pop() { if (!writing && !authBusy && panels.isNotEmpty()) panels.removeAt(panels.lastIndex) }
     fun switch(next: Tab) { if (next == tab) collapseCount++ else tab = next }
-    fun clearDraft() { frames.clear(); centerPhoto(); look=Look.ORIGINAL; draft = null; caption = ""; selected = emptySet(); schedule = null; scheduleId = UUID.randomUUID().toString() }
+    fun clearDraft() { selectedFrame=null; boothFrame=null; boothMode=false; boothResult=false; preset=null; frames.clear(); centerPhoto(); look=Look.ORIGINAL; draft = null; caption = ""; selected = emptySet(); schedule = null; scheduleId = UUID.randomUUID().toString() }
     private fun reset() {
-        session++; api.invalidate(); user = null; demo = false; tab = Tab.HOME; panels.clear(); loginError = ""; notice = null
+        session++; catalog=CameraCatalog(); frameImages=FrameImages(); captionFlag=false; frameFlag=false; api.invalidate(); user = null; demo = false; tab = Tab.HOME; panels.clear(); loginError = ""; notice = null
         feed = PhotoPage(); history = PhotoPage(); historyRequestedDuringBootstrap = false
         friends = emptyList(); invites = emptyList(); threads = emptyList()
         shields=null; profileAccess=ProfileAccess(); visits=null; showBadge=false; demoPins=emptyList()
@@ -183,6 +195,8 @@ internal class MobileState : ViewModel() {
                 partialStreak=raw.obj("streak").optBoolean("isPartial")
                 shields=raw.obj("streak").obj("shield").countOrNull("remaining")
                 profileAccess=ProfileAccess.read(raw)
+                captionFlag=raw.obj("features").opt("fancyCaptions")==true
+                frameFlag=raw.obj("features").opt("photoboothFrames")==true
                 if(!profileAccess.valid()) { showBadge=false; visits=visits?.copy(people=emptyList()); complete -= "profile-preferences" }
                 val info = raw.obj("system").obj("banner"); banner = if (info.optBoolean("enabled")) info.str("message") else ""
                 raw.optJSONObject("feed")?.let { feed = feed.applyResponse(it); errors.remove("feed") }
@@ -320,10 +334,17 @@ internal class MobileState : ViewModel() {
         val source = draft ?: return
         val recipients = selected.toList(); val date = schedule; val body = caption
         val cropZoom=zoom;val cropX=x;val cropY=y;val filter=look
+        val chosen=preset;val frame=selectedFrame;val multi=boothFrame
         write {
             if (recipients.isEmpty() || !friends.map { it.id }.containsAll(recipients)) throw AppError("Chọn ít nhất một người bạn.")
             if (body.codePointCount(0,body.length)>200) throw AppError("Chú thích tối đa 200 ký tự.")
-            val prepared = withContext(Dispatchers.Default) {square(source,1080,filter,cropZoom,cropX,cropY)}
+            if(!demo && !mayFrame && (frame!=null || multi!=null)) throw AppError("Quyền dùng khung đã thay đổi. Chọn lại khung hoặc gỡ khung trước khi gửi.")
+            if(!demo && !mayStyle && chosen?.basic==false) throw AppError("Chọn lại caption phù hợp với tài khoản.")
+            val styled=if(date==null && mayStyle) chosen?.style(body) else null
+            val prepared = withContext(Dispatchers.Default) {
+                val pixels=framePhoto(square(source,1080,filter,cropZoom,cropX,cropY),frame)
+                if(styled==null) flattenCaption(pixels,chosen,body) else pixels
+            }
             if (demo) {
                 val id=UUID.randomUUID().toString(); val post=Moment(id,user!!,body,Instant.now().toString())
                 localPhotos[id]=prepared
@@ -340,7 +361,7 @@ internal class MobileState : ViewModel() {
                     if (result.rows("jobs").isEmpty()) throw AppError("Chưa xác nhận lịch. Kiểm tra trước khi thử lại.")
                     notice="Đã hẹn giờ đăng ảnh."
                 } else {
-                    val result=request("locket/post-moment",json("image" to image,"caption" to body,"recipients" to JSONArray(recipients)))
+                    val result=request("locket/post-moment",json("image" to image,"caption" to body,"recipients" to JSONArray(recipients),"captionStyle" to styled))
                     if (!result.optBoolean("published") || result.str("id").isBlank()) throw AppError("Chưa xác nhận đăng ảnh. Kiểm tra trước khi gửi lại.")
                     notice=result.str("sessionWarning").ifBlank { "Đã gửi khoảnh khắc!" }
                     history=history.copy(loaded=false); refreshSession()

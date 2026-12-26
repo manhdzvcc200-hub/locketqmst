@@ -58,12 +58,20 @@ import kotlin.math.*
 @Composable internal fun Capture(s:MobileState) {
     val ctx=LocalContext.current as MainActivity
     var discard by remember {mutableStateOf(false)}
-    var frameMode by rememberSaveable {mutableStateOf(false)}
+    val frameMode=s.boothMode
+    var tool by remember {mutableStateOf<CameraTool?>(null)}
+    var newBooth by remember {mutableStateOf<LoadedFrame?>(null)}
+    var taking by remember {mutableStateOf(false)}
     val scope=rememberCoroutineScope();var importing by remember {mutableStateOf(false)}
     fun usePhoto(photo:Bitmap) {
-        if(frameMode) {
-            s.frames.add(square(photo,540))
-            if(s.frames.size==4) { s.draft=collage(s.frames);s.frames.clear();frameMode=false }
+        if(s.draft!=null) return
+        if(s.boothMode) {
+            if(s.frames.size>=s.requiredPhotos) return
+            s.frames.add(square(photo,if(s.boothFrame==null) 540 else 840))
+            if(s.frames.size==s.requiredPhotos) {
+                s.draft=s.boothFrame?.let { boothPhoto(s.frames,it) } ?: collage(s.frames)
+                s.boothResult=true
+            }
         } else s.draft=photo
     }
     val picker=rememberLauncherForActivityResult(PickVisualMedia()) {uri->
@@ -75,34 +83,55 @@ import kotlin.math.*
         }
     }
     val choose={picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))}
+    fun changeBooth(frame:LoadedFrame?) {
+        s.frames.clear();s.boothFrame=frame;s.boothMode=true;s.boothResult=false;s.selectedFrame=null
+    }
+    val busy=importing || taking
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
-        val controls=if(s.draft!=null) 294.dp else if(frameMode) 280.dp else 222.dp
-        val width=(maxHeight-controls).coerceIn(238.dp,520.dp)
-        Column(Modifier.widthIn(max=width+32.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),
-            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        val controls=if(s.draft!=null) 312.dp else if(frameMode && s.frames.isNotEmpty()) 306.dp else 237.dp
+        val width=(maxHeight-controls).coerceIn(240.dp,520.dp)
+        val scroll=rememberScrollState()
+        LaunchedEffect(s.draft!=null) { scroll.scrollTo(0) }
+        Column(Modifier.widthIn(max=width+32.dp).fillMaxWidth().verticalScroll(scroll).padding(horizontal=16.dp,vertical=8.dp),
+            horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(10.dp)) {
             val draft=s.draft
-            if(draft!=null) Editor(s,draft) {discard=true}
-            else {
-                Finder(s,frameMode,importing,choose,::usePhoto)
+            if(draft!=null) {
+                Editor(s,draft,{discard=true},{tool=it})
+                if(s.boothResult && s.frames.isNotEmpty()) TextButton(onClick={
+                    s.frames.removeAt(s.frames.lastIndex);s.draft=null;s.boothResult=false;s.centerPhoto();s.look=Look.ORIGINAL
+                }) {Text("Chụp lại ô cuối")}
+            } else {
+                Finder(s,frameMode,importing,choose,::usePhoto,{taking=it},tool!=null || discard || newBooth!=null)
                 if(frameMode && s.frames.isNotEmpty()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    s.frames.forEach { Image(it.asImageBitmap(),"Ảnh đã chọn",Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))) }
-                    Spacer(Modifier.weight(1f));Action(Icons.AutoMirrored.Rounded.Undo,"Bỏ tấm cuối") {s.frames.removeAt(s.frames.lastIndex)}
-                }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                    TextButton(onClick={ if(frameMode && s.frames.isNotEmpty()) discard=true else frameMode=!frameMode },enabled=!importing) {
-                        Icon(if(frameMode) Icons.Rounded.PhotoCamera else Icons.Rounded.GridView,null)
-                        Text(if(frameMode) "  Ảnh đơn" else "  Ghép 4 ảnh")
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                        s.frames.forEach { Image(it.asImageBitmap(),"Ảnh đã chọn",Modifier.size(45.dp).clip(RoundedCornerShape(12.dp))) }
                     }
-                    if(!s.demo) TextButton(onClick={ctx.studio("camera")}) {Text("Video & Studio")}
+                    Action(Icons.AutoMirrored.Rounded.Undo,"Bỏ tấm cuối",!busy) {if(s.frames.isNotEmpty()) s.frames.removeAt(s.frames.lastIndex)}
                 }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    CameraOption(if(frameMode) "Ảnh đơn" else "Ghép 4 ảnh",if(frameMode) Icons.Rounded.PhotoCamera else Icons.Rounded.GridView,Modifier.weight(1f),false,!busy) {
+                        if(frameMode && s.frames.isNotEmpty()) discard=true
+                        else if(frameMode) {s.boothFrame=null;s.boothMode=false} else changeBooth(null)
+                    }
+                    CameraOption("Khung PTB",Icons.Rounded.PhotoLibrary,Modifier.weight(1f),true,!busy) {tool=CameraTool.BOOTH}
+                }
+                if(frameMode) Hint((s.boothFrame?.item?.name ?: "Lưới 2 × 2")+" · Chụp hoặc chọn ảnh cho từng ô.",center=true)
+                if(!s.demo) TextButton(onClick={ctx.studio("camera")},enabled=!busy) {Text("Video & Studio")}
             }
         }
     }
+    tool?.let { active -> CameraLibrarySheet(s,active,{tool=null}) { frame ->
+        tool=null
+        if(active==CameraTool.BOOTH) {
+            if(s.frames.isNotEmpty()) newBooth=frame else changeBooth(frame)
+        } else s.selectedFrame=frame
+    } }
+    newBooth?.let { next->Confirm("Đổi khung PTB?","Các ô đã chụp sẽ được xóa để bắt đầu khung mới.","Đổi khung",{newBooth=null}) { changeBooth(next);newBooth=null } }
     if(discard) Confirm("Bỏ ảnh đang chỉnh?","Ảnh gốc trong thư viện vẫn được giữ lại.","Bỏ ảnh",{discard=false}) {
-        discard=false;frameMode=false;s.clearDraft()
+        discard=false;s.clearDraft()
     }
 }
-@Composable private fun Finder(s:MobileState,booth:Boolean,importing:Boolean,pick:()->Unit,accept:(Bitmap)->Unit) {
+@Composable private fun Finder(s:MobileState,booth:Boolean,importing:Boolean,pick:()->Unit,accept:(Bitmap)->Unit,taking:(Boolean)->Unit,paused:Boolean) {
     val ctx=LocalContext.current;val owner=LocalLifecycleOwner.current
     val feedback=LocalHapticFeedback.current;val scope=rememberCoroutineScope()
     val main=remember { ContextCompat.getMainExecutor(ctx) }
@@ -123,7 +152,8 @@ import kotlin.math.*
         else if(!permitted) permission.launch(Manifest.permission.CAMERA)
         else { problem="";retry++ }
     }
-    if(permitted && resumed && !importing) {
+    LaunchedEffect(busy) { taking(busy) }
+    if(permitted && resumed && !importing && !paused) {
         DisposableEffect(owner,retry,front) {
             var attached=true
             ready=false;flash=false;flashCapable=false;swap=false
@@ -167,7 +197,7 @@ import kotlin.math.*
                     scope.launch {
                         try { val photo=withContext(Dispatchers.IO) {readPhoto {file.inputStream()}};if(resumed) accept(photo) }
                         catch(e:Exception) {if(e !is CancellationException) failed()}
-                        finally {file.delete();busy=false}
+                        finally {file.delete();busy=false;taking(false)}
                     }
                 }
             })
@@ -175,10 +205,11 @@ import kotlin.math.*
     }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Action(if(flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,if(flash) "Tắt đèn flash" else "Bật đèn flash",ready && flashCapable && !busy,if(flash) Honey else PageText) {flash=!flash}
-        Text(if(booth) "Tấm "+(s.frames.size+1)+" / 4" else "Camera",Modifier.weight(1f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,fontSize=18.sp)
+        Text(if(booth) "Tấm "+(s.frames.size+1)+" / "+s.requiredPhotos else "Camera",Modifier.weight(1f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,fontSize=18.sp)
         if(s.demo) Action(Icons.Rounded.Collections,"Dùng ảnh mẫu",!busy && !importing) {
-            val id=if(s.frames.size%2==0) R.drawable.highland else R.drawable.afterglow
-            scope.launch {accept(withContext(Dispatchers.IO) {android.graphics.BitmapFactory.decodeResource(ctx.resources,id)})}
+            busy=true
+            val id=listOf(R.drawable.highland,R.drawable.afterglow,R.drawable.mooncamp)[s.frames.size%3]
+            scope.launch {try {accept(withContext(Dispatchers.IO) {android.graphics.BitmapFactory.decodeResource(ctx.resources,id)})} finally {busy=false;taking(false)}}
         } else Action(Icons.Rounded.AutoAwesome,"Mở Studio",!busy) { (ctx as MainActivity).studio("camera") }
     }
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(32.dp)).background(SurfaceShade),contentAlignment=Alignment.Center) {
@@ -198,6 +229,11 @@ import kotlin.math.*
             Box(Modifier.widthIn(max=206.dp)) { Primary(if(denied) "Mở Cài đặt" else "Bật camera") {enable()} }
             TextButton(onClick=pick) {Text("Chọn từ thư viện",color=PageText,fontWeight=FontWeight.Bold)}
         }
+        s.boothFrame?.let { frame ->
+            val list=s.frames.toList()
+            val small=remember(frame,list) { boothPhoto(list,frame,300) }
+            Image(small.asImageBitmap(),"Xem trước · "+frame.item.name,Modifier.align(Alignment.TopEnd).padding(10.dp).size(74.dp).clip(RoundedCornerShape(13.dp)).border(1.dp,Color.White.copy(.65f),RoundedCornerShape(13.dp)))
+        }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
         Action(Icons.Rounded.PhotoLibrary,"Chọn ảnh",!busy && !importing,click=pick)
@@ -207,7 +243,7 @@ import kotlin.math.*
     }
 }
 
-@Composable private fun Editor(s:MobileState,image:Bitmap,discard:()->Unit) {
+@Composable private fun Editor(s:MobileState,image:Bitmap,discard:()->Unit,open:(CameraTool)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Action(Icons.Rounded.Close,"Bỏ ảnh",click=discard)
         Text("Ảnh của bạn",Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=18.sp,textAlign=TextAlign.Center)
@@ -225,12 +261,18 @@ import kotlin.math.*
         Image(image.asImageBitmap(),"Kéo hoặc chụm hai ngón tay để căn ảnh",Modifier.fillMaxSize().transformable(state).graphicsLayer {
             translationX=s.x*side;translationY=s.y*side;scaleX=s.zoom;scaleY=s.zoom;clip=false
         },contentScale=ContentScale.Crop,colorFilter=tone)
-        IconButton(onClick=s::centerPhoto,modifier=Modifier.align(Alignment.BottomEnd).padding(10.dp).background(Color.Black.copy(.55f),CircleShape)) { Icon(Icons.Rounded.CenterFocusStrong,"Căn giữa ảnh",tint=Color.White) }
+        s.selectedFrame?.let { Image(it.bitmap.asImageBitmap(),it.item.name,Modifier.fillMaxSize(),contentScale=ContentScale.Fit) }
+        s.preset?.let { if(s.caption.isNotBlank()) CaptionChip(it,s.caption,Modifier.align(Alignment.BottomCenter).padding(horizontal=12.dp,vertical=19.dp).widthIn(max=260.dp)) }
+        IconButton(onClick=s::centerPhoto,modifier=Modifier.align(Alignment.TopEnd).padding(10.dp).background(Color.Black.copy(.55f),CircleShape)) { Icon(Icons.Rounded.CenterFocusStrong,"Căn giữa ảnh",tint=Color.White) }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically) {
         Action(Icons.Rounded.Flip,"Lật ảnh") {s.draft=turn(image,mirror=true);s.x = -s.x}
         Look.entries.forEach { option -> FilterChip(selected=option==s.look,onClick={s.look=option},label={Text(option.title)},
             colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Sun,selectedLabelColor=Ink)) }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        CameraOption("Caption",Icons.Rounded.TextFields,Modifier.weight(1f),s.preset!=null,true) {open(CameraTool.CAPTION)}
+        CameraOption("Khung ảnh",Icons.Rounded.FilterFrames,Modifier.weight(1f),s.selectedFrame!=null,true) {open(CameraTool.FRAME)}
     }
     Field(s.caption,{s.caption=it.takeCodePoints(200)},"Thêm chú thích…",keyboard=KeyboardOptions(imeAction=ImeAction.Done),lines=3,
         trailing={Text(""+s.caption.codePointCount(0,s.caption.length)+"/200",Modifier.padding(end=10.dp),color=Muted,fontSize=12.sp)})

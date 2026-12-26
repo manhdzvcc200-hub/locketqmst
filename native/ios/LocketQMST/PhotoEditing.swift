@@ -7,6 +7,12 @@ import UIKit
     enum Look: String,CaseIterable { case original = "Gốc", gold = "Nắng", mono = "Đen trắng", soft = "Dịu" }
     @Published var frames:[UIImage] = []
     @Published var booth = false
+    @Published var boothFrame:LoadedFrame?
+    @Published var selectedFrame:LoadedFrame?
+    @Published private(set) var boothPreview:UIImage?
+    var requiredPhotos:Int { boothFrame?.item.slots.count ?? 4 }
+    var completedBooth:Bool { booth && frames.count == requiredPhotos }
+    var usesFrame:Bool { boothFrame != nil || selectedFrame != nil }
     @Published var original:UIImage?
     @Published var preview:UIImage?
     @Published var look:Look = .original
@@ -14,16 +20,30 @@ import UIKit
     @Published var offset:CGSize = .zero
     @Published var processing = false
     private var version = 0
+    private func clearImage() {
+        version += 1; original = nil; preview = nil; processing = false; look = .original; center()
+    }
     func reset() {
-        version += 1; frames = []; booth = false; original = nil; preview = nil; processing = false; look = .original; center()
+        frames = []; booth = false; boothFrame = nil; boothPreview = nil; selectedFrame = nil; clearImage()
+    }
+    func startBooth(_ frame:LoadedFrame?) {
+        reset(); booth = true; boothFrame = frame; updateBoothPreview()
+    }
+    private func updateBoothPreview() {
+        boothPreview = boothFrame.map { FrameComposer.booth(frames,frame:$0,edge:300) }
+    }
+    func undoPhoto() {
+        guard booth, !frames.isEmpty else { return }
+        frames.removeLast(); clearImage(); updateBoothPreview()
     }
     func center() { zoom = 1; offset = .zero }
     func accept(_ image:UIImage) -> UIImage? {
         if booth {
-            frames.append(ExportPhoto.square(image,size:540))
-            if frames.count<4 { return nil }
-            let result = Self.collage(frames)
-            reset(); original = result; preview = result; return result
+            guard frames.count < requiredPhotos else { return nil }
+            frames.append(ExportPhoto.square(image,size:boothFrame == nil ? 540:840))
+            guard completedBooth else { updateBoothPreview(); return nil }
+            let result = boothFrame.map { FrameComposer.booth(frames,frame:$0) } ?? Self.collage(frames)
+            boothPreview = nil; original = result; preview = result; return result
         }
         reset(); original = image; preview = image; return image
     }
@@ -74,9 +94,10 @@ import UIKit
         let edge:CGFloat = 1080, ratio = edge * zoom / max(1,min(image.size.width,image.size.height))
         let w = image.size.width*ratio, h = image.size.height*ratio
         let shift = clamp(offset,scale:zoom)
-        return UIGraphicsImageRenderer(size:CGSize(width:edge,height:edge),format:format).image { _ in
+        let cropped = UIGraphicsImageRenderer(size:CGSize(width:edge,height:edge),format:format).image { _ in
             image.draw(in:CGRect(x:(edge-w)/2+shift.width*edge,y:(edge-h)/2+shift.height*edge,width:w,height:h))
         }
+        return FrameComposer.overlay(cropped,frame:selectedFrame)
     }
     static func collage(_ frames:[UIImage]) -> UIImage {
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
@@ -89,6 +110,7 @@ import UIKit
     }
 }
 struct CropPhoto: View {
+    @EnvironmentObject var s: MobileStore
     @ObservedObject var editor:PhotoEditor
     let fallback:UIImage
     @GestureState private var pinch:CGFloat = 1
@@ -100,7 +122,7 @@ struct CropPhoto: View {
             let zoom = min(4,max(1,editor.zoom*pinch))
             let offset = editor.clamp(CGSize(width:editor.offset.width+pan.width/side,height:editor.offset.height+pan.height/side),scale:zoom)
             let ratio = side*zoom/max(1,min(image.size.width,image.size.height))
-            ZStack(alignment:.bottomTrailing) {
+            ZStack(alignment:.topTrailing) {
                 Image(uiImage:image).resizable().frame(width:image.size.width*ratio,height:image.size.height*ratio)
                     .position(x:side*(0.5+offset.width),y:side*(0.5+offset.height))
                     .frame(width:side,height:side).clipped().contentShape(Rectangle())
@@ -112,6 +134,14 @@ struct CropPhoto: View {
                         let shift = CGSize(width:editor.offset.width+value.translation.width/side,height:editor.offset.height+value.translation.height/side)
                         editor.offset = editor.clamp(shift,scale:editor.zoom)
                     })
+                if let frame = editor.selectedFrame {
+                    Image(uiImage:frame.image).resizable().scaledToFit().frame(width:side,height:side)
+                        .allowsHitTesting(false).accessibilityLabel(Text(frame.item.name))
+                }
+                if let item = s.draftPreset, !s.draftCaption.clean.isEmpty {
+                    CaptionChip(item:item,title:s.draftCaption).padding(.horizontal,12).padding(.bottom,side*0.06)
+                        .frame(width:side,height:side,alignment:.bottom).allowsHitTesting(false)
+                }
                 RoundAction(symbol:"viewfinder",label:"Căn giữa ảnh") { editor.center() }.padding(12)
                 if editor.processing { ProgressView().tint(.gold).frame(width:side,height:side) }
             }.frame(width:side,height:side)

@@ -245,6 +245,7 @@ struct Tools: View {
                 if s.isDemo { Section { Text("Bản thử chỉ dùng ảnh trên máy. Hãy đăng nhập để đồng bộ với bạn bè và dùng bộ công cụ mở rộng.") } }
                 else {
                     Section(header:Text("Công cụ mở rộng"),footer:Text("Các công cụ này mở phiên bản web trong ứng dụng và cần kết nối mạng.")) {
+                        tool("booth","rectangle.grid.2x2","Khung PTB và chụp tự động")
                         tool("camera","camera.filters","Studio, video & Photobooth")
                         tool("recap","film","QMST Recap")
                         tool("streak","flame","Chuỗi đôi và khiên")
@@ -252,7 +253,7 @@ struct Tools: View {
                         tool("settings","gearshape","Cài đặt tài khoản")
                     }
                 }
-                Section { Text("LocketQMST · 2.0.0").font(.footnote).foregroundColor(.muted) }
+                Section { Text("LocketQMST · 2.1.0").font(.footnote).foregroundColor(.muted) }
               }.padding(18)
             }.background(Color.ink.ignoresSafeArea()).navigationTitle(settings ? "Cài đặt" : "Tiện ích").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
         }.navigationViewStyle(.stack).tint(.gold)

@@ -125,6 +125,41 @@
   if (document.body) layoutAnnouncement();
   else document.addEventListener('DOMContentLoaded',layoutAnnouncement,{ once:true });
 
+  // Use the existing Studio PTB controls. Leave permissions, choosing a
+  // frame and starting any capture to the signed-in user.
+  if (location.hash === '#camera' && location.search && new URLSearchParams(location.search).get('tool') === 'booth') {
+    let pending;
+    const observer = new MutationObserver(schedule);
+    const timer = setTimeout(stop, 18000);
+    function stop() {
+      observer.disconnect();
+      clearTimeout(timer);
+      clearTimeout(pending);
+      window.removeEventListener('pagehide', stop);
+    }
+    function schedule() {
+      if (location.hash !== '#camera' || document.getElementById('decoration-dialog')?.open) return stop();
+      if (pending !== undefined || !document.body?.classList.contains('connected')) return;
+      pending = setTimeout(() => {
+        pending = undefined;
+        const body = document.body;
+        if (location.hash !== '#camera' || body.dataset.hasPhoto === 'true' || document.getElementById('decoration-dialog')?.open) return stop();
+        if (!body.classList.contains('connected') || body.dataset.page !== 'camera' || document.querySelector('#membership-root [aria-busy="true"]')) return;
+        const mode = document.querySelector('button[data-mode="booth"]');
+        if (!mode || mode.disabled) return;
+        if (body.dataset.captureMode !== 'booth') mode.click();
+        if (body.dataset.captureMode !== 'booth') return;
+        const pick = document.getElementById('choose-booth-frame');
+        if (!pick || pick.disabled) return;
+        stop();
+        pick.click();
+      }, 0);
+    }
+    window.addEventListener('pagehide', stop, {once:true});
+    observer.observe(document, {subtree:true, childList:true, attributes:true,
+      attributeFilter:['class','disabled','open','aria-busy','data-tier','data-capture-mode','data-page']});
+    schedule();
+  }
   // Profile controls can mount while the page still has its provisional Free tier.
   // Leave all access checks and the actual video creation to the web editor.
   if (location.hash === '#profile' && new URLSearchParams(location.search).get('tool') === 'recap') {

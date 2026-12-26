@@ -160,39 +160,48 @@ struct CaptureScreen: View {
     @State private var picker = false
     @State private var recipients = false
     @State private var discard = false
+    @State private var tool:CameraTool?
+    @State private var pendingFrame:LoadedFrame?
+    @State private var confirmFrame = false
+    @State private var showStudio = false
+    @State private var pickerSession = 0
+    private func chooseImage() { camera.stop(); pickerSession = s.sessionNumber; picker = true }
+    private func openLibrary(_ item:CameraTool) { camera.stop(); tool = item }
+    private func resumeCamera() {
+        guard phase == .active, s.tab == .camera, s.draft == nil, !picker, tool == nil, s.studio == nil, !confirmFrame else { return }
+        camera.begin(request:false)
+    }
+    private func closeLibrary() {
+        if showStudio { showStudio = false; s.studio = StudioRoute(id:"booth"); return }
+        if let frame = pendingFrame {
+            if !editor.frames.isEmpty { confirmFrame = true; return }
+            editor.startBooth(frame); pendingFrame = nil
+        }
+        resumeCamera()
+    }
     var body: some View {
         GeometryReader { g in
             ScrollView(showsIndicators:false) {
-                VStack(spacing:18) {
+                VStack(spacing:10) {
                     HStack {
                         if s.draft != nil { RoundAction(symbol:"xmark",label:"Bỏ ảnh") { discard = true } }
                         else { RoundAction(symbol:"bolt" + (camera.flash ? ".fill":".slash"),label:camera.flash ? "Tắt đèn flash":"Bật đèn flash",color:camera.flash ? .gold:.pageText) { camera.flash.toggle() }.disabled(!camera.torchAvailable).opacity(camera.torchAvailable ? 1 : 0.38) }
                         Spacer(minLength:2)
-                        Text(s.draft == nil ? (editor.booth ? "Tấm \(editor.frames.count+1) / 4" : "Camera"):"Ảnh của bạn")
+                        Text(s.draft == nil ? (editor.booth ? "Tấm \(editor.frames.count+1) / \(editor.requiredPhotos)" : "Camera"):"Ảnh của bạn")
                             .font(.headline).lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         Spacer(minLength:2)
                         if s.draft != nil { RoundAction(symbol:"rotate.right",label:"Xoay 90 độ") { editor.transform(mirror:false) }.disabled(editor.processing) }
                         else if !s.isDemo { RoundAction(symbol:"wand.and.stars",label:"Studio mở rộng") { camera.stop(); s.studio = StudioRoute(id:"camera") } }
                         else { RoundAction(symbol:"photo.stack",label:"Dùng ảnh mẫu") {
-                            if let image = UIImage(named:editor.frames.count.isMultiple(of:2) ? "highland":"afterglow") { setDraft(image) }
+                            if let image = UIImage(named:["highland","afterglow","mooncamp"][editor.frames.count%3]) { setDraft(image) }
                         }.disabled(camera.busy) }
                     }
-                    if s.draft == nil && !camera.active && !camera.busy && (textSize.isAccessibilitySize || g.size.width < 350) {
-                        finder.fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity)
-                            .background(Color.panel,in:RoundedRectangle(cornerRadius:34,style:.continuous))
-                    } else {
-                        Color.panel.aspectRatio(1,contentMode:.fit).overlay { finder }.clipShape(RoundedRectangle(cornerRadius:34,style:.continuous))
-                    }
+                    viewfinder(width:g.size.width)
                     if s.draft != nil {
-                        PhotoLooks(editor:editor)
-                        HStack {
-                            TextField("Thêm chú thích…",text:$s.draftCaption)
-                            Text("\(s.draftCaption.unicodeScalars.count)/200").font(.caption).foregroundColor(.muted)
-                        }.fieldSkin().onChange(of:s.draftCaption) { text in if text.unicodeScalars.count > 200 { s.draftCaption = String(text.unicodeScalars.prefix(200)) } }
-                        Button { s.draft = editor.export() ?? s.draft; recipients = true } label: { Label("Chọn người nhận",systemImage:"paperplane.fill") }.buttonStyle(Press(primary:true)).disabled(editor.processing)
+                        editorControls
                     } else {
                         HStack {
-                            RoundAction(symbol:"photo.on.rectangle",label:"Chọn ảnh") { camera.stop(); picker = true }.disabled(camera.busy)
+                            RoundAction(symbol:"photo.on.rectangle",label:"Chọn ảnh") { chooseImage() }.disabled(camera.busy)
                             Spacer()
                             Button {
                                 if camera.active {
@@ -208,50 +217,139 @@ struct CaptureScreen: View {
                         if !camera.message.isEmpty && camera.active { Text(camera.message).font(.footnote).foregroundColor(.warningText) }
                         boothControls
                     }
-                }.frame(maxWidth:textSize.isAccessibilitySize ? 500 : min(500,max(255,g.size.height-210))).padding(.vertical,14).padding(.horizontal,16).frame(maxWidth:.infinity)
+                }.frame(maxWidth:textSize.isAccessibilitySize ? 500 : min(500,max(256,g.size.height-controlsHeight))).padding(.vertical,8).padding(.horizontal,16).frame(maxWidth:.infinity)
             }
         }.onAppear {
-            if s.draft == nil { camera.begin(request:false) }
+            if s.draft == nil { resumeCamera() }
             else if editor.original == nil, let img = s.draft { _ = editor.accept(img) }
             #if DEBUG && targetEnvironment(simulator)
-            if ProcessInfo.processInfo.environment["QMST_SCREEN"] == "recipients" { recipients = true }
+            prepareSimulator()
             #endif
         }
         .onDisappear { camera.stop() }
         .onChange(of:phase) { state in
-            if state == .active && s.draft == nil && !picker && s.studio == nil { camera.begin(request:false) }
+            if state == .active { resumeCamera() }
             else if state == .background { camera.stop() }
-        }.onChange(of:s.studio?.id) { id in if id == nil && s.draft == nil { camera.begin(request:false) } }
+        }.onChange(of:s.studio?.id) { id in if id == nil { resumeCamera() } }
         .onReceive(camera.$photo) { img in if let img = img { setDraft(img); camera.photo = nil } }
-        .sheet(isPresented:$picker,onDismiss:{ if s.draft == nil { camera.begin(request:false) } }) {
+        .sheet(isPresented:$picker,onDismiss:resumeCamera) {
             PhotoPicker { img in
                 picker = false
-                guard s.user != nil, s.tab == .camera else { return }
+                guard s.user != nil, s.tab == .camera, pickerSession == s.sessionNumber, tool == nil else { return }
                 if let image = img { setDraft(image) } else { s.notice("Không mở được ảnh này.") }
             }
         }
+        .sheet(item:$tool,onDismiss:closeLibrary) { item in
+            CameraLibrarySheet(tool:item,editor:editor,chooseBooth:{ pendingFrame = $0 },openStudio:{ showStudio = true })
+                .environmentObject(s)
+        }
+        .confirmationDialog("Đổi khung PTB?",isPresented:$confirmFrame,titleVisibility:.visible) {
+            Button("Đổi khung",role:.destructive) {
+                if let frame = pendingFrame { editor.startBooth(frame); s.clearDraft() }
+            }
+            Button("Giữ khung hiện tại",role:.cancel) {}
+        } message: { Text("Các ô đã chụp sẽ được xóa để bắt đầu khung mới.") }
+        .onChange(of:confirmFrame) { shown in if !shown { pendingFrame = nil; resumeCamera() } }
         .sheet(isPresented:$recipients) { Recipients().notices(s).environmentObject(s) }
         .confirmationDialog("Bỏ ảnh đang chỉnh?",isPresented:$discard,titleVisibility:.visible) {
             Button("Bỏ ảnh",role:.destructive) { editor.reset(); s.clearDraft(); camera.begin(request:false) }; Button("Giữ lại",role:.cancel) {}
         }
     }
+    #if DEBUG && targetEnvironment(simulator)
+    private func prepareSimulator() {
+        guard s.isDemo, let screen = ProcessInfo.processInfo.environment["QMST_SCREEN"] else { return }
+        switch screen {
+        case "recipients": recipients = true
+        case "ptb": openLibrary(.booth)
+        case "captions": openLibrary(.caption)
+        case "frames": openLibrary(.frame)
+        case "ptb-preview", "ptb-result":
+            guard let frame = CameraAssets.frames.first(where:{ $0.slots.count == 3 }),
+                  let data = Data(base64Encoded:frame.localArt), let art = FrameComposer.decode(data,edge:1080) else { return }
+            editor.startBooth(LoadedFrame(item:frame,image:art))
+            setDraft(UIImage(named:"highland")!); setDraft(UIImage(named:"afterglow")!)
+            if screen == "ptb-result" {
+                setDraft(UIImage(named:"mooncamp")!)
+                s.draftPreset = CameraAssets.captions.first { $0.basic && $0.tool == "text" }; s.draftCaption = "Những ngày bên nhau 💛"
+            }
+        default: break
+        }
+    }
+    #endif
+    private var controlsHeight:CGFloat {
+        if s.draft != nil { return 310 }
+        return editor.booth ? (editor.frames.isEmpty ? 290:350) : (s.isDemo ? 225:272)
+    }
+    @ViewBuilder private func viewfinder(width:CGFloat) -> some View {
+        if s.draft == nil && !camera.active && !camera.busy && (textSize.isAccessibilitySize || width < 350) {
+            finder.fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity)
+                .background(Color.panel,in:RoundedRectangle(cornerRadius:34,style:.continuous))
+        } else {
+            Color.panel.aspectRatio(1,contentMode:.fit).overlay { finder }.clipShape(RoundedRectangle(cornerRadius:34,style:.continuous))
+        }
+    }
+    @ViewBuilder private var editorControls:some View {
+        PhotoLooks(editor:editor)
+        HStack(spacing:8) {
+            CameraOption(title:"Caption",symbol:"textformat",active:s.draftPreset != nil) { openLibrary(.caption) }
+            CameraOption(title:"Khung ảnh",symbol:"photo.artframe",active:editor.selectedFrame != nil) { openLibrary(.frame) }
+        }
+        HStack {
+            TextField("Thêm chú thích…",text:$s.draftCaption)
+            Text("\(s.draftCaption.unicodeScalars.count)/200").font(.caption).foregroundColor(.muted)
+        }.fieldSkin().onChange(of:s.draftCaption) { text in
+            if text.unicodeScalars.count > 200 { s.draftCaption = String(text.unicodeScalars.prefix(200)) }
+        }
+        Button {
+            guard let photo = editor.export() else { s.notice("Chưa xử lý được ảnh. Vui lòng thử lại."); return }
+            s.draft = photo; s.usedFrame = editor.usesFrame; recipients = true
+        } label: { Label("Chọn người nhận",systemImage:"paperplane.fill") }.buttonStyle(Press(primary:true)).disabled(editor.processing)
+        if editor.completedBooth {
+            Button("Chụp lại ô cuối") {
+                editor.undoPhoto(); s.draft = nil; s.usedFrame = false; resumeCamera()
+            }.frame(minHeight:44).disabled(editor.processing)
+        }
+    }
     @ViewBuilder private var boothControls: some View {
-        if editor.booth && !editor.frames.isEmpty {
+        if editor.booth && (!editor.frames.isEmpty || editor.boothPreview != nil) {
             HStack(spacing:8) {
-                ForEach(editor.frames.indices,id:\.self) { idx in
-                    Image(uiImage:editor.frames[idx]).resizable().frame(width:48,height:48).clipShape(RoundedRectangle(cornerRadius:12))
+                if let preview = editor.boothPreview {
+                    Image(uiImage:preview).resizable().frame(width:68,height:68).clipShape(RoundedRectangle(cornerRadius:12))
+                        .overlay(RoundedRectangle(cornerRadius:12).stroke(Color.edge))
+                        .accessibilityLabel("Xem trước khung PTB")
                 }
-                Spacer(); RoundAction(symbol:"arrow.uturn.backward",label:"Bỏ tấm cuối") { if !editor.frames.isEmpty { editor.frames.removeLast() } }
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:7) {
+                        ForEach(Array(editor.frames.enumerated()),id:\.offset) { idx, photo in
+                            Image(uiImage:photo).resizable().frame(width:44,height:44).clipShape(RoundedRectangle(cornerRadius:12))
+                                .accessibilityLabel("Tấm \(idx+1)")
+                        }
+                    }
+                }
+                if !editor.frames.isEmpty {
+                    RoundAction(symbol:"arrow.uturn.backward",label:"Bỏ tấm cuối") { editor.undoPhoto() }.disabled(camera.busy)
+                }
             }
         }
-        HStack(spacing:20) {
-            Button { if editor.booth && !editor.frames.isEmpty { discard = true } else { editor.booth.toggle() } } label: {
-                Label(editor.booth ? "Ảnh đơn":"Ghép 4 ảnh",systemImage:editor.booth ? "camera":"square.grid.2x2")
-            }.disabled(camera.busy)
-            if !s.isDemo { Button("Video & Studio") { camera.stop(); s.studio = StudioRoute(id:"camera") } }
-        }.frame(minHeight:44).font(.subheadline.bold())
+        HStack(spacing:8) {
+            CameraOption(title:editor.booth ? "Ảnh đơn":"Ghép 4 ảnh",symbol:editor.booth ? "camera":"square.grid.2x2") {
+                if !editor.booth { editor.startBooth(nil) }
+                else if !editor.frames.isEmpty { discard = true }
+                else { editor.reset(); s.clearDraft() }
+            }
+            CameraOption(title:"Khung PTB",symbol:"rectangle.grid.2x2",active:true) { openLibrary(.booth) }
+        }.disabled(camera.busy)
+        if editor.booth {
+            Text((editor.boothFrame?.item.name ?? "Lưới 2 × 2") + " · Chụp hoặc chọn ảnh cho từng ô.")
+                .font(.footnote).foregroundColor(.muted).multilineTextAlignment(.center)
+        }
+        if !s.isDemo {
+            Button("Video & Studio") { camera.stop(); s.studio = StudioRoute(id:"camera") }
+                .frame(minHeight:44).font(.subheadline.bold()).disabled(camera.busy)
+        }
     }
     func setDraft(_ image: UIImage) {
+        guard s.draft == nil else { return }
         if let photo = editor.accept(image) { camera.stop(); s.draft = photo }
         else { UIImpactFeedbackGenerator(style:.soft).impactOccurred() }
     }
@@ -266,7 +364,7 @@ struct CaptureScreen: View {
                 Button(camera.blocked ? "Mở Cài đặt":"Bật camera") {
                     if camera.blocked, let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } else { camera.begin() }
                 }.buttonStyle(Press(primary:true)).frame(maxWidth:textSize.isAccessibilitySize ? .infinity : 206)
-                Button("Chọn từ thư viện") { camera.stop(); picker = true }.font(.subheadline.bold()).frame(minHeight:44)
+                Button("Chọn từ thư viện") { chooseImage() }.font(.subheadline.bold()).frame(minHeight:44)
             }.dynamicTypeSize(...DynamicTypeSize.accessibility1).padding(20)
         }
     }

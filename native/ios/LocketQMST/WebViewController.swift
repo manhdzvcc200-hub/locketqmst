@@ -60,7 +60,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         ])
         configureErrorPanel()
         let route = ["camera", "notifications", "rollcall", "profile", "chat", "settings", "streak", "friends"].contains(startPage) ? startPage : "camera"
-        let path = startPage == "recap" ? "?tool=recap#profile" : "#" + route
+        let path = startPage == "recap" ? "?tool=recap#profile" : startPage == "booth" ? "?tool=booth#camera" : "#" + route
         webView.load(URLRequest(url: URL(string: "https://locketqmst.vercel.app/" + path)!))
     }
 

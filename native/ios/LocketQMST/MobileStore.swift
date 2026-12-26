@@ -39,6 +39,51 @@ import UIKit
     @Published var completed = Set<String>()
     @Published var draft: UIImage?
     @Published var draftCaption = ""
+    @Published var draftPreset:CaptionPreset?
+    @Published var usedFrame = false
+    @Published private var cameraFlags = (captions:false,frames:false)
+    var mayStyle:Bool { cameraFlags.captions && profileAccess.valid() }
+    var mayFrame:Bool { cameraFlags.frames && profileAccess.valid() }
+    private var cameraCache = [String:(date:Date,raw:Object)]()
+    private var frameImages = NSCache<NSString,UIImage>()
+    func library(_ path:String) async throws -> Object {
+        guard !isDemo, user != nil, !signingOut, (path == "creative-content" ? (mayStyle || mayFrame):mayFrame) else { throw CancellationError() }
+        if let entry=cameraCache[path], (0..<300).contains(Date().timeIntervalSince(entry.date)) {return entry.raw}
+        let owner=sessionNumber
+        let data=try await request(path)
+        try Task.checkCancellation()
+        guard owner==sessionNumber else {throw CancellationError()}
+        cameraCache[path]=(Date(),data)
+        return data
+    }
+    func frameImage(_ item:CameraFrame,small:Bool) async throws -> UIImage {
+        let owner=sessionNumber
+        let key=(item.cacheID+(small ? "-thumb":"-art")) as NSString
+        guard user != nil, !signingOut, isDemo ? !item.localArt.isEmpty:mayFrame else {throw CancellationError()}
+        if let result=frameImages.object(forKey:key) { return result }
+        let edge = small ? 200:1080
+        let image:UIImage?
+        if let design = item.community {
+            image = FrameComposer.draw(design,side:CGFloat(edge))
+        } else {
+            let data:Data
+            if isDemo {
+                guard let bytes=Data(base64Encoded:item.localArt) else {throw MobileFailure("Chưa mở được khung mẫu.")}
+                data=bytes
+            } else {
+                let path=small ? item.thumb:item.image
+                guard CameraFrame.allowed(path,booth:item.booth) else {throw MobileFailure("Đường dẫn khung chưa hợp lệ.")}
+                data=try await api.frameData(path,booth:item.booth)
+            }
+            image=await Task.detached(priority:small ? .utility:.userInitiated) { FrameComposer.decode(data,edge:edge) }.value
+        }
+        try Task.checkCancellation()
+        guard owner==sessionNumber, isDemo || mayFrame else {throw CancellationError()}
+        guard let result=image else {throw MobileFailure("Chưa đọc được ảnh khung.")}
+        frameImages.totalCostLimit=10*1024*1024
+        frameImages.setObject(result,forKey:key,cost:Int(result.size.width*result.size.height*4))
+        return result
+    }
     @Published var draftPeople = Set<String>()
     @Published var draftDate: Date?
     @Published var faces = [String: UIImage]()
@@ -74,10 +119,10 @@ import UIKit
         }
     }
     func clearDraft() {
-        draft = nil; draftCaption = ""; draftPeople = []; draftDate = nil; scheduleId = UUID().uuidString
+        draft = nil; draftCaption = ""; draftPreset = nil; usedFrame = false; draftPeople = []; draftDate = nil; scheduleId = UUID().uuidString
     }
     private func reset() {
-        sessionNumber += 1; api.invalidate(); user = nil; isDemo = false; tab = .home
+        sessionNumber += 1; cameraCache.removeAll(); frameImages.removeAllObjects(); cameraFlags=(false,false); api.invalidate(); user = nil; isDemo = false; tab = .home
         feed = PageData(); history = PageData(); timelineFilter = .latest
         historyRequestedDuringBootstrap = false
         shields = nil; profileAccess = ProfileAccess(); showBadge = false; profileVisits = nil; savedPins = []
@@ -96,16 +141,17 @@ import UIKit
                 demo()
                 if value == "notice-sheet" { extra = .activity }
                 if value == "banner" {
-                    banner = "Bạn có thể xem thông báo, lời mời kết bạn và cảm xúc mới ngay tại nút chuông trên Trang chủ."
+                    banner = "Bạn có thể xem thông báo, lời mời kết bạn và cảm xúc mới ngay tại nút chuông ở thanh dưới."
                 } else { toast = "Đã thêm vào bản thử trên máy." }
                 return
             }
-            if ["editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","visits","pinned","byday","profile-tools","verify"].contains(value) {
+            if ["ptb","ptb-preview","ptb-result","captions","frames","editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","visits","pinned","byday","profile-tools","verify"].contains(value) {
                 demo()
                 if value == "verify" { await simulatorChecks(); return }
                 if ["story","visits","pinned","byday","profile-tools"].contains(value) { tab = .profile }
                 if value == "mine" { timelineFilter = .mine }
-                if ["editor","recipients"].contains(value) {
+                if ["ptb","ptb-preview","ptb-result"].contains(value) { tab = .camera }
+                if ["editor","recipients","captions","frames"].contains(value) {
                     tab = .camera; draft = UIImage(named:"afterglow"); draftCaption = "Nắng cuối ngày ☀️"; draftPeople = ["an"]
                 }
                 if value == "chat", let friend = friends.first { openChat(friend,reply:feed.items.first) }
@@ -156,6 +202,7 @@ import UIKit
                 partialStreak = raw.object("streak").flag("isPartial")
                 shields = raw.object("streak").object("shield").countOrNil("remaining")
                 profileAccess = ProfileAccess(raw)
+                cameraFlags=(raw.object("features").flag("fancyCaptions"),raw.object("features").flag("photoboothFrames"))
                 if profileAccess.valid() {
                     savedPins = ProfilePins.read(UserDefaults.standard.stringArray(forKey:"qmst.pins."+profile.id) ?? [])
                 } else { clearGoldProfile() }
@@ -344,16 +391,20 @@ import UIKit
         guard let picture = draft, !writing else { throw MobileFailure("Chọn ảnh trước nhé.") }
         guard !draftPeople.isEmpty, draftPeople.isSubset(of:Set(friends.map(\.id))) else { throw MobileFailure("Chọn ít nhất một người bạn.") }
         guard draftCaption.unicodeScalars.count <= 200 else { throw MobileFailure("Chú thích tối đa 200 ký tự.") }
+        if !isDemo && usedFrame && !mayFrame {throw MobileFailure("Quyền dùng khung đã thay đổi. Kiểm tra lại trước khi gửi.")}
+        if !isDemo && !mayStyle && draftPreset?.basic == false {throw MobileFailure("Chọn lại caption phù hợp với tài khoản.")}
+        let style = draftDate == nil && mayStyle ? draftPreset?.style(draftCaption):nil
+        let output = style == nil ? FrameComposer.flatten(picture,preset:draftPreset,caption:draftCaption):picture
         writing = true; defer { writing = false }
         if isDemo {
             let uuid = UUID().uuidString
             let post = Moment(["id":uuid,"userId":"me","userName":"Bạn","caption":draftCaption,"createdAt":ISO8601DateFormatter().string(from: Date())])
-            faces[uuid] = picture; feed.items.insert(post,at:0); history.items.insert(post,at:0)
+            faces[uuid] = output; feed.items.insert(post,at:0); history.items.insert(post,at:0)
             if faces.count > 8, let last = history.items.last(where:{faces[$0.id] != nil}) { faces[last.id] = nil; feed.items.removeAll{$0.id == last.id}; history.items.removeAll{$0.id == last.id} }
             savedPins = savedPins.filter { pin in history.items.contains { $0.id == pin } }
             clearDraft(); tab = .home; notice("Đã thêm vào bản thử trên máy."); return
         }
-        let image = try await Task.detached(priority: .userInitiated) { try ExportPhoto.jpeg(picture) }.value
+        let image = try await Task.detached(priority: .userInitiated) { try ExportPhoto.jpeg(output) }.value
         let recipients = Array(draftPeople)
         if let date = draftDate {
             guard date > Date(), date.timeIntervalSinceNow <= 604800 else { throw MobileFailure("Chọn một thời điểm trong 7 ngày tới.") }
@@ -361,7 +412,9 @@ import UIKit
             guard !result.rows("jobs").isEmpty else { throw MobileFailure("Chưa xác nhận lịch. Kiểm tra lịch trước khi thử lại.") }
             clearDraft(); tab = .home; notice("Đã hẹn giờ đăng ảnh.")
         } else {
-            let result = try await request("locket/post-moment",body:["image":image,"caption":draftCaption,"recipients":recipients])
+            var payload:Object = ["image":image,"caption":draftCaption,"recipients":recipients]
+            if let style=style {payload["captionStyle"]=style}
+            let result = try await request("locket/post-moment",body:payload)
             guard result.flag("published"), !result.text("id").isEmpty else { throw MobileFailure("Chưa có xác nhận. Kiểm tra trước khi đăng lại nhé.") }
             clearDraft(); tab = .home; notice(result.text("sessionWarning").nonempty ?? "Đã gửi khoảnh khắc!")
             // Publishing invalidates the old first page and its continuation.
@@ -394,10 +447,33 @@ extension MobileStore {
             }
         }
         let editor = PhotoEditor()
-        editor.booth = true
+        let presets = CameraAssets.captions
+        precondition(presets.count == 401 && presets.filter(\.basic).count == 128)
+        let library = CameraAssets.frames
+        precondition(library.filter(\.booth).map { $0.slots.count }.sorted() == [2,3,4,5,6])
+        for frame in library where frame.booth {
+            let art = try! await frameImage(frame,small:false)
+            editor.startBooth(LoadedFrame(item:frame,image:art))
+            precondition(editor.boothPreview?.size.width == 300 && editor.requiredPhotos == frame.slots.count)
+            for idx in frame.slots.indices {
+                let result = editor.accept(idx.isMultiple(of:2) ? sample:hill)
+                precondition((result != nil) == (idx+1 == frame.slots.count))
+            }
+            precondition(editor.completedBooth && editor.export()?.size.width == 1080)
+            editor.undoPhoto()
+            precondition(!editor.completedBooth && editor.frames.count == frame.slots.count-1 && editor.original == nil)
+            let retake = editor.accept(hill)
+            precondition(retake != nil && editor.completedBooth)
+        }
+        let border = library.first { !$0.booth }!
+        editor.selectedFrame = LoadedFrame(item:border,image:try! await frameImage(border,small:false))
+        let output = FrameComposer.flatten(editor.export()!,preset:presets.first,caption:"Hẹn nhau")
+        precondition(output.size.width == 1080 && editor.usesFrame)
+        editor.startBooth(nil)
+        precondition(!editor.usesFrame && editor.frames.isEmpty)
         for _ in 0..<3 { let partial = editor.accept(sample); precondition(partial == nil) }
         let photo = editor.accept(sample)!
-        precondition(photo.size == CGSize(width:1080,height:1080) && editor.frames.isEmpty)
+        precondition(photo.size == CGSize(width:1080,height:1080) && editor.completedBooth)
         editor.transform(mirror:true); editor.zoom = 2; editor.offset = CGSize(width:0.1,height:0.1)
         draft = editor.export(); draftCaption = "Bản thử"
         do {
@@ -425,7 +501,7 @@ extension MobileStore {
             let friend = feed.items.first(where:{$0.userId == "an"})!
             await react(friend);await react(friend);precondition(hearts.count == 1)
             await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty && savedPins.isEmpty && profileVisits == nil)
-            try "Story (12 layouts), photo export, profile pins, date filters, visits, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
+            try "401 caption presets (128 basic), 2–6 cell PTB, retakes, frame overlays, Story (12 layouts), photo export, profile pins, date filters, visits, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
         } catch {preconditionFailure("Local simulator check failed: " + error.localizedDescription)}
     }
 }

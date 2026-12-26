@@ -80,6 +80,7 @@ public final class StudioActivity extends Activity {
         super.onCreate(state);
         String page = getIntent().getStringExtra("page");
         if ("recap".equals(page)) home = ORIGIN + "/?tool=recap#profile";
+        else if ("booth".equals(page)) home = ORIGIN + "/?tool=booth#camera";
         else if (page != null && page.matches("camera|profile|chat|settings|streak|notifications|rollcall|friends")) home = ORIGIN + "/#" + page;
         root = new FrameLayout(this);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -118,7 +119,7 @@ public final class StudioActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(false);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " LocketQMST/2.0.0 Android");
+        settings.setUserAgentString(settings.getUserAgentString() + " LocketQMST/" + BuildConfig.VERSION_NAME + " Android");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);

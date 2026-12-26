@@ -312,7 +312,11 @@ struct Tabs: View {
                 .background(Color.profileSurface,in:Capsule()).overlay(Capsule().strokeBorder(Color.edge,lineWidth:1))
                 .shadow(color:Color.black.opacity(0.09),radius:6,y:2).padding(.horizontal,6).padding(.vertical,5)
         }.onChange(of:s.tab) { visited.insert($0) }
-            .onChange(of:s.draft == nil) { empty in if empty { editor.reset() } }
+            .onChange(of:s.draft == nil) { empty in
+                // Retaking a cell clears the final image but keeps the other cells.
+                if empty && editor.original != nil { editor.reset() }
+            }
+            .onChange(of:s.sessionNumber) { _ in editor.reset() }
             .task(id:s.tab) { await s.openTab(s.tab) }
             .animation(reduced ? nil : .easeOut(duration:0.17),value:s.tab)
     }

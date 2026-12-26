@@ -52,6 +52,26 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in cookies.delete(cookie) { done.resume() } }
         }
     }
+    // Only private PTB assets require the first-party cookie. Neither catalog
+    // accepts arbitrary URLs, redirects or third-party hosts.
+    func frameData(_ path:String,booth:Bool) async throws -> Data {
+        let expected = epoch
+        let root = booth ? "/api/photobooth-library/image/":"/assets/"
+        guard path.hasPrefix(root), !path.contains(".."), !path.contains("%"),
+              let url = URL(string:Self.origin+path), url.host == Self.home.host, url.query == nil, url.fragment == nil else { throw MobileFailure("Đường dẫn khung chưa hợp lệ.") }
+        var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData)
+        if booth {
+            let jar = await sessionCookies()
+            guard !jar.isEmpty, expected == epoch else { throw CancellationError() }
+            for (key, value) in HTTPCookie.requestHeaderFields(with:jar) { req.setValue(value,forHTTPHeaderField:key) }
+        }
+        let (data,response) = try await session.data(for:req)
+        try Task.checkCancellation()
+        guard expected == epoch else {throw CancellationError()}
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url,
+              http.mimeType?.hasPrefix("image/") == true, data.count <= 5*1024*1024 else {throw MobileFailure("Chưa tải được khung này.")}
+        return data
+    }
     func request(_ endpoint: String, query: [String: String] = [:], body: Object? = nil) async throws -> Object {
         let expected = epoch
         guard !endpoint.contains("."), !endpoint.contains(":"), !endpoint.hasPrefix("/"),
