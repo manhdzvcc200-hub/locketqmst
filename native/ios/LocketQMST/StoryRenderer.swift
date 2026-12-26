@@ -23,9 +23,12 @@ enum StoryRenderer {
         case 1: return [CGRect(x:60,y:380,width:960,height:1200)]
         case 2: return [CGRect(x:60,y:380,width:960,height:592),CGRect(x:60,y:988,width:960,height:592)]
         case 3: return [CGRect(x:60,y:380,width:960,height:712),CGRect(x:60,y:1108,width:472,height:472),CGRect(x:548,y:1108,width:472,height:472)]
-        case 4: return (0..<4).map { i in
-            CGRect(x:60 + (i % 2)*488, y:380 + (i / 2)*608, width:472, height:592)
-        }
+        case 4: return [
+            CGRect(x:60, y:380, width:472, height:592),
+            CGRect(x:548, y:380, width:472, height:592),
+            CGRect(x:60, y:988, width:472, height:592),
+            CGRect(x:548, y:988, width:472, height:592)
+        ]
         default: preconditionFailure("Chọn từ 1 đến 4 ảnh.")
         }
     }
