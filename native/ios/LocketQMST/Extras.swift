@@ -242,14 +242,14 @@ struct PhotoActivity:View {
                 s.tab = .inbox
             } label: {
                 HStack(spacing:12) {
-                    Image(systemName:"bubble.left.and.bubble.right").foregroundColor(.gold)
+                    Image(systemName:"bubble.left.and.bubble.right").font(.system(size:22)).foregroundColor(.gold)
                     VStack(alignment:.leading,spacing:4) {
                         Text("Hộp thư").font(.headline)
                         let count = s.conversations.reduce(0) { $0 + $1.unread }
-                        Text(count > 0 ? "\(count) tin nhắn chưa đọc" : "Xem tin nhắn").font(.subheadline).foregroundColor(.muted)
+                        if count > 0 { Text("\(count) tin nhắn chưa đọc").font(.subheadline).foregroundColor(.muted) }
                     }
                     Spacer()
-                    Image(systemName:"chevron.right").foregroundColor(.muted)
+                    Image(systemName:"chevron.right").font(.system(size:17)).foregroundColor(.muted)
                 }.padding(16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
             }.buttonStyle(.plain).disabled(s.writing)
             LoadState(key:"conversations")

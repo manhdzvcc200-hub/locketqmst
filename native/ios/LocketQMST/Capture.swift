@@ -156,6 +156,7 @@ struct CaptureScreen: View {
     @StateObject private var camera = CaptureEngine()
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var picker = false
     @State private var recipients = false
     @State private var discard = false
@@ -166,14 +167,22 @@ struct CaptureScreen: View {
                     HStack {
                         if s.draft != nil { RoundAction(symbol:"xmark",label:"Bỏ ảnh") { discard = true } }
                         else { RoundAction(symbol:"bolt" + (camera.flash ? ".fill":".slash"),label:camera.flash ? "Tắt đèn flash":"Bật đèn flash",color:camera.flash ? .gold:.white) { camera.flash.toggle() }.disabled(!camera.torchAvailable).opacity(camera.torchAvailable ? 1 : 0.38) }
-                        Spacer(); Text(s.draft == nil ? (editor.booth ? "Tấm \(editor.frames.count+1) / 4" : "Camera"):"Ảnh của bạn").font(.headline); Spacer()
+                        Spacer(minLength:2)
+                        Text(s.draft == nil ? (editor.booth ? "Tấm \(editor.frames.count+1) / 4" : "Camera"):"Ảnh của bạn")
+                            .font(.headline).lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                        Spacer(minLength:2)
                         if s.draft != nil { RoundAction(symbol:"rotate.right",label:"Xoay 90 độ") { editor.transform(mirror:false) }.disabled(editor.processing) }
                         else if !s.isDemo { RoundAction(symbol:"wand.and.stars",label:"Studio mở rộng") { camera.stop(); s.studio = StudioRoute(id:"camera") } }
                         else { RoundAction(symbol:"photo.stack",label:"Dùng ảnh mẫu") {
                             if let image = UIImage(named:editor.frames.count.isMultiple(of:2) ? "highland":"afterglow") { setDraft(image) }
                         }.disabled(camera.busy) }
                     }
-                    Color.panel.aspectRatio(1,contentMode:.fit).overlay { finder }.clipShape(RoundedRectangle(cornerRadius:34,style:.continuous))
+                    if s.draft == nil && !camera.active && !camera.busy && (textSize.isAccessibilitySize || g.size.width < 350) {
+                        finder.fixedSize(horizontal:false,vertical:true).frame(maxWidth:.infinity)
+                            .background(Color.panel,in:RoundedRectangle(cornerRadius:34,style:.continuous))
+                    } else {
+                        Color.panel.aspectRatio(1,contentMode:.fit).overlay { finder }.clipShape(RoundedRectangle(cornerRadius:34,style:.continuous))
+                    }
                     if s.draft != nil {
                         PhotoLooks(editor:editor)
                         HStack {
@@ -199,7 +208,7 @@ struct CaptureScreen: View {
                         if !camera.message.isEmpty && camera.active { Text(camera.message).font(.footnote).foregroundColor(.orange) }
                         boothControls
                     }
-                }.frame(maxWidth:min(500,max(255,g.size.height-210))).padding(.vertical,14).padding(.horizontal,16).frame(maxWidth:.infinity)
+                }.frame(maxWidth:textSize.isAccessibilitySize ? 500 : min(500,max(255,g.size.height-210))).padding(.vertical,14).padding(.horizontal,16).frame(maxWidth:.infinity)
             }
         }.onAppear {
             if s.draft == nil { camera.begin(request:false) }
@@ -256,7 +265,7 @@ struct CaptureScreen: View {
                 Text(camera.message.nonempty ?? "Ảnh chỉ được gửi khi bạn chọn người nhận và nhấn gửi.").font(.subheadline).foregroundColor(.muted).multilineTextAlignment(.center)
                 Button(camera.blocked ? "Mở Cài đặt":"Bật camera") {
                     if camera.blocked, let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } else { camera.begin() }
-                }.buttonStyle(Press(primary:true)).frame(maxWidth:206)
+                }.buttonStyle(Press(primary:true)).frame(maxWidth:textSize.isAccessibilitySize ? .infinity : 206)
                 Button("Chọn từ thư viện") { camera.stop(); picker = true }.font(.subheadline.bold()).frame(minHeight:44)
             }.padding(20)
         }

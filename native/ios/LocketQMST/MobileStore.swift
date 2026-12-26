@@ -58,7 +58,9 @@ import UIKit
             UIAccessibility.post(notification:.announcement,argument:message)
             return
         }
-        let seconds: UInt64 = message.count > 75 || UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory ? 10 : 5
+        // Keep long or enlarged messages available while the user reads or scrolls.
+        if message.count > 140 || UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory { return }
+        let seconds: UInt64 = message.count > 75 ? 10 : 5
         toastTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
             if !Task.isCancelled { self?.toast = nil }

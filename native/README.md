@@ -1,71 +1,56 @@
-# LocketQMST cho Android và iOS
+# LocketQMST 2.0 cho Android và iOS
 
-Hai ứng dụng mở `https://locketqmst.vercel.app/#feed` bằng WebView của hệ điều hành. Đăng nhập và nội dung được giữ trong ứng dụng. Giao diện và tính năng web cập nhật cùng website. Ứng dụng cần Internet. Bản 1.0.0 dùng mã ứng dụng `app.locketqmst.mobile` trên cả hai nền tảng.
+Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.0.0, số bản dựng 2. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
 
-Trang tải công khai tại `https://locketqmst.vercel.app/download.html`.
+## Dùng thử
 
-## Cài trên Android
+Mở ứng dụng và chọn **Thử với ảnh mẫu**. Dữ liệu mẫu được giữ trong bộ nhớ. Bạn có thể chụp ảnh, nhập từ thư viện hoặc chạm biểu tượng ảnh mẫu ở góc trên bên phải màn hình camera. Chọn người nhận rồi bấm **Thêm vào bản thử**. Thoát bản thử sẽ xóa ảnh và tin nhắn thử khỏi bộ nhớ ứng dụng. Tệp đã lưu hoặc chia sẻ ra ngoài ứng dụng vẫn do bạn quản lý.
 
-Android 8 trở lên.
+- **Trang chủ** hiển thị bảng ảnh. **Của mình** và **Cá nhân** lấy ảnh theo đúng tài khoản với phân trang riêng. Chạm hai lần để thả tim hoặc mở ảnh để phóng to và chia sẻ.
+- **Chuông thông báo** mở thông báo hệ thống, lời mời kết bạn, lối vào hộp thư và hoạt động của từng ảnh. Kéo làm mới Trang chủ để tải lại thông báo. Thông báo nhanh nằm trong vùng an toàn của màn hình. Đây là thông báo trong ứng dụng. Phiên bản này chưa gửi thông báo đẩy khi ứng dụng đóng.
+- **Camera** có đổi ống kính, đèn flash trên thiết bị hỗ trợ, ghép bốn ảnh, cắt, xoay, lật, bộ lọc, chú thích và chọn người nhận. Hẹn giờ phụ thuộc quyền của tài khoản và máy chủ.
+- **Bạn bè** và **Hộp thư** cho phép xem ảnh của bạn bè, tìm kiếm, trả lời ảnh và nhắn tin. Hội thoại nhóm hỗ trợ đọc.
+- **Cá nhân → Story QMST** ghép từ 1 đến 4 ảnh tĩnh cá nhân theo thứ tự chọn. Ảnh dọc 1080 × 1920 được tạo trên máy. Người dùng chọn nơi lưu hoặc chia sẻ trong bảng chia sẻ của hệ điều hành.
+- **Studio mở rộng** vẫn dùng trang LocketQMST bên trong ứng dụng cho Recap, video, Photobooth Live, các tùy chọn tài khoản và một số công cụ nâng cao. Dữ liệu thật cần máy chủ LocketQMST và Internet.
 
-1. Tải `LocketQMST-1.0.0.apk` từ trang tải.
-2. Mở APK, cho phép trình duyệt hoặc ứng dụng Tệp cài ứng dụng khi điện thoại yêu cầu.
-3. Chọn **Cài đặt**, mở LocketQMST và đăng nhập.
-4. Cho phép camera hoặc vị trí khi sử dụng tính năng tương ứng.
+## Cài đặt và cập nhật
 
-Để cập nhật và giữ dữ liệu đăng nhập, dùng APK có cùng mã ứng dụng và cùng khóa ký. Giữ khóa ký Android ngoài Git trong nơi lưu trữ bí mật đã chọn cho dự án.
+**Android** · Mở APK đã ký. Khi máy yêu cầu, cho phép ứng dụng quản lý tệp cài bộ cài này. Để cập nhật từ 1.0, giữ nguyên ứng dụng cũ và chọn **Cập nhật**. Bản mới phải cùng mã ứng dụng và cùng khóa ký. AAB là gói dùng để phân phối trên cửa hàng.
 
-## Cài trên iPhone hoặc iPad bằng KSign
+**iPhone và iPad** · IPA được tạo cho thiết bị arm64 và chưa ký. Ký bằng chứng chỉ và hồ sơ cấp phép iOS hợp lệ của bạn trước khi cài. Có thể nhập tệp bằng KSign nếu đã có cấu hình ký phù hợp. Thời hạn sử dụng phụ thuộc chứng chỉ và hồ sơ. Để cập nhật, cần duy trì danh tính ứng dụng phù hợp sau khi ký. Không đưa chứng chỉ hoặc mật khẩu vào Git.
 
-iOS 15 trở lên. Tệp IPA được cung cấp ở dạng chưa ký để ký lại bằng KSign.
+## Tạo bộ cài Android
 
-1. Tải `LocketQMST-1.0.0-unsigned.ipa` từ trang tải.
-2. Chia sẻ IPA sang KSign hoặc nhập từ ứng dụng Tệp trong KSign.
-3. Chọn chứng chỉ và hồ sơ cấp phép hợp lệ của bạn. Hồ sơ phải cho phép cài lên thiết bị và phù hợp với mã ứng dụng sau khi ký.
-4. Ký IPA, rồi chọn cài ứng dụng trong KSign. Nếu iOS yêu cầu tin cậy nhà phát triển, làm theo hướng dẫn trong Cài đặt của thiết bị.
+Dùng JDK tương thích Java 17, Gradle 8.14.3, Android Gradle Plugin 8.10.1 và Android SDK Platform 36. Dự án đặt minSdk 26 và targetSdk 36. Các lệnh dưới đây chạy từ gốc kho mã.
 
-Việc cài và thời hạn sử dụng phụ thuộc chứng chỉ, hồ sơ và quy trình ký của bạn. Không cần đưa chứng chỉ vào mã nguồn hay gửi chứng chỉ cho người khác để tải bản IPA này.
+~~~sh
+gradle --no-daemon -p native/android testReleaseUnitTest
+gradle --no-daemon -p native/android assembleRelease bundleRelease
+~~~
 
-## Build Android
+Cấu hình ký qua môi trường riêng. ANDROID_KEYSTORE_PATH trỏ tới khóa PKCS12. ANDROID_KEYSTORE_PASSWORD được cấp từ nơi lưu bí mật. ANDROID_KEY_ALIAS là tên khóa. Kiểm tra chữ ký và mã phiên bản trước khi phân phối.
 
-Cần Java 17, Gradle 8.11.1, Android SDK Platform 35 và Build Tools tương thích. Dự án dùng Android Gradle Plugin 8.9.2.
+~~~sh
+apksigner verify --verbose --print-certs native/android/app/build/outputs/apk/release/app-release.apk
+aapt dump badging native/android/app/build/outputs/apk/release/app-release.apk
+jarsigner -verify native/android/app/build/outputs/bundle/release/app-release.aab
+~~~
 
-```sh
-gradle --no-daemon -p native/android assembleRelease
-```
+## Tạo và kiểm tra IPA
 
-Để tạo APK release đã ký, cung cấp các biến môi trường sau qua kho bí mật hoặc môi trường build riêng.
+Dùng macOS có Xcode và iOS SDK đầy đủ. Trình đóng gói chạy xcodebuild cho thiết bị thật, tạo cấu trúc Payload, kiểm tra tệp trong IPA và ghi SHA-256. Khi chạy trên GitHub Actions, script còn thực hiện kiểm thử và chụp các màn hình mẫu bằng iPhone Simulator.
 
-- `ANDROID_KEYSTORE_PATH` là đường dẫn tuyệt đối tới tệp khóa PKCS12.
-- `ANDROID_KEYSTORE_PASSWORD` là mật khẩu kho khóa và khóa ký.
-- `ANDROID_KEY_ALIAS` là tên khóa ký.
-
-Với cấu hình ký, đầu ra nằm ở `native/android/app/build/outputs/apk/release/app-release.apk`. Nếu chưa cấu hình ký, Gradle tạo `app-release-unsigned.apk`. Tệp phát hành cho Android phải là APK đã ký.
-
-Không commit khóa, mật khẩu hoặc cấu hình chứa bí mật. Cùng một khóa ký cần được dùng cho các bản cập nhật tiếp theo.
-
-## Build iOS IPA chưa ký
-
-Cần macOS với Xcode đầy đủ và iOS SDK. Không cần chứng chỉ hoặc hồ sơ để tạo bản IPA chưa ký.
-
-```sh
+~~~sh
 bash native/ios/build-ipa.sh "$PWD/work/mobile-build"
-```
+swiftc native/ios/LocketQMST/MobileAPI.swift native/ios/Tests/TimelineTests.swift -o "$TMPDIR/qmst-timeline"
+"$TMPDIR/qmst-timeline"
+node --test test/native-*.test.mjs
+~~~
 
-Script build dự án `native/ios/LocketQMST.xcodeproj`, scheme `LocketQMST`, cấu hình Release cho thiết bị iOS, tắt ký mã và đóng gói ứng dụng vào `Payload/`. Tệp kết quả là `LocketQMST-1.0.0-unsigned.ipa` trong thư mục đầu ra. IPA cho thiết bị dùng kiến trúc arm64, cần ký trước khi cài.
+Kết quả IPA có tên LocketQMST-2.0.0-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
 
-Để kiểm tra build trực tiếp bằng Xcode CLI, có thể chạy lệnh sau từ thư mục gốc dự án.
+## Tích hợp và bảo trì
 
-```sh
-xcodebuild -project native/ios/LocketQMST.xcodeproj \
-  -scheme LocketQMST -configuration Release -sdk iphoneos \
-  -destination 'generic/platform=iOS' \
-  -derivedDataPath "$PWD/work/ios-derived" \
-  CODE_SIGNING_ALLOWED=NO build
-```
+Ứng dụng kết nối nguồn HTTPS của dự án tại https://locketqmst.vercel.app. Tài khoản, dữ liệu và các công cụ từ xa phụ thuộc dịch vụ hiện có. Ứng dụng không chứa khóa quản trị Supabase. Những thay đổi Kotlin, Swift, tài nguyên hoặc mã cầu nối đóng gói cần bản cài mới.
 
-## Phạm vi phiên bản đầu
-
-Ứng dụng hỗ trợ các thao tác web hiện có cùng quyền truy cập camera, chọn ảnh và video và lưu hoặc chia sẻ tệp theo cơ chế của hệ điều hành. Ứng dụng chưa có widget màn hình chính hoặc thông báo đẩy native. Cần kiểm tra thực tế trên Android và iPhone đã cài ứng dụng để xác nhận camera, đăng nhập, xuất ảnh và cách cấp quyền trên từng thiết bị.
-
-Các bộ cài đã xác minh sẽ được đưa vào `public/downloads/` để tải từ website. Bản build CI và mã nguồn không chứa chứng chỉ KSign của người dùng.
+Workflow mobile.yml chạy thủ công. Bước iOS tạo IPA chưa ký. Bước Android kế thừa cấu hình cũ và cần cấu hình SDK 36, Gradle phù hợp, tên tệp 2.0 và bí mật ký trước khi dùng để phân phối. Trong lúc đó hãy dùng lệnh build Android cục bộ với khóa hiện có. Việc build trên nhánh di động không thay đổi trang tải công khai hay tự phát hành lên cửa hàng.

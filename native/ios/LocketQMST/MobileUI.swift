@@ -43,6 +43,7 @@ struct Brand: View {
 struct NoticeCard: View {
     let message: String
     var dismiss: (() -> Void)? = nil
+    var maxTextHeight: CGFloat = 180
     @State private var textHeight: CGFloat = 44
     private var label: some View {
         Text(message).font(.callout.weight(.medium)).foregroundColor(.white)
@@ -51,16 +52,16 @@ struct NoticeCard: View {
     }
     var body: some View {
         HStack(spacing:10) {
-            Image(systemName:"bell.fill").foregroundColor(.gold).accessibilityHidden(true)
+            Image(systemName:"bell.fill").font(.system(size:18)).foregroundColor(.gold).accessibilityHidden(true)
             if let dismiss = dismiss {
                 ScrollView(showsIndicators:false) {
                     label.background(GeometryReader { proxy in
                         Color.clear.onAppear { textHeight = proxy.size.height }
                             .onChange(of:proxy.size.height) { textHeight = $0 }
                     })
-                }.frame(height:min(140,textHeight))
+                }.frame(height:min(maxTextHeight,textHeight.rounded(.up)))
                 Button(action:dismiss) {
-                    Image(systemName:"xmark").foregroundColor(.muted).frame(width:44,height:44).contentShape(Rectangle())
+                    Image(systemName:"xmark").font(.system(size:18,weight:.medium)).foregroundColor(.muted).frame(width:44,height:44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Đóng thông báo")
             } else { label }
         }.padding(.leading,14).padding(.trailing,dismiss == nil ? 14 : 4).padding(.vertical,4)
@@ -75,13 +76,15 @@ private struct NoticeHost: ViewModifier {
     @ObservedObject var store: MobileStore
     let visible: Bool
     func body(content:Content) -> some View {
-        VStack(spacing:0) {
-            if visible, let message = store.toast {
-                NoticeCard(message:message,dismiss:{ store.toast = nil }).id(message)
-                    .frame(maxWidth:560).padding(.horizontal,14).padding(.vertical,7)
-                    .layoutPriority(1)
-            }
-            content.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
+        GeometryReader { area in
+            VStack(spacing:0) {
+                if visible, let message = store.toast {
+                    NoticeCard(message:message,dismiss:{ store.toast = nil },maxTextHeight:max(54,area.size.height*0.38))
+                        .id(message).frame(maxWidth:560).padding(.horizontal,14).padding(.vertical,7)
+                        .layoutPriority(1)
+                }
+                content.frame(maxWidth:.infinity,maxHeight:.infinity).clipped()
+            }.frame(width:area.size.width,height:area.size.height)
         }.background(Color.ink.ignoresSafeArea())
     }
 }
@@ -205,11 +208,11 @@ struct Tabs: View {
         VStack(spacing:0) {
             if s.isDemo {
                 HStack(spacing:8) {
-                    Image(systemName:"eye").foregroundColor(.gold).accessibilityHidden(true)
-                    Text("Bản thử trên máy").font(.footnote.weight(.semibold)).foregroundColor(.muted)
+                    Image(systemName:"eye").font(.system(size:18)).foregroundColor(.gold).accessibilityHidden(true)
+                    Text(textSize.isAccessibilitySize ? "Bản thử" : "Bản thử trên máy").font(.footnote.weight(.semibold)).foregroundColor(.muted)
                     Spacer()
-                    Button("Thoát") { Task { await s.signOut() } }.font(.subheadline.weight(.bold)).frame(minWidth:48,minHeight:44)
-                }.padding(.horizontal,20)
+                    Button("Thoát") { Task { await s.signOut() } }.font(.subheadline.weight(.bold)).frame(minWidth:48,minHeight:44).fixedSize()
+                }.dynamicTypeSize(...DynamicTypeSize.accessibility2).padding(.horizontal,20)
             }
             ZStack(alignment:.top) {
                 ForEach(MobileStore.Tab.allCases, id:\.rawValue) { tab in
@@ -262,7 +265,8 @@ struct StudioPanel: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(spacing:0) {
-            HStack { Button { dismiss() } label: { Label("Trở về",systemImage:"chevron.left").frame(minHeight:44) }; Spacer(); Text("Công cụ mở rộng").font(.headline) }.padding(.horizontal,18)
+            HStack { Button { dismiss() } label: { Label("Trở về",systemImage:"chevron.left").frame(minHeight:44) }; Spacer(); Text("Công cụ mở rộng").font(.headline) }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.horizontal,18)
             StudioBridge(page:route.id)
         }.background(Color.ink.ignoresSafeArea()).tint(.gold)
     }
