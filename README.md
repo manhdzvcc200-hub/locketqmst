@@ -84,11 +84,19 @@ Trong **Mã Giftcode**, quản trị viên có thể tạo mã Gold 3 ngày (m�
 - **Tin nhắn** hỗ trợ trả lời bằng văn bản có tham chiếu khoảnh khắc. Bản ghi âm có thể phát lại, tải về hoặc chia sẻ qua hệ điều hành. Trạng thái đang nhắn, online và gọi điện phụ thuộc vào thông tin bạn bè mà Locket cung cấp.
 - Bản cập nhật giữ nguyên dữ liệu cũ trong `public.community_moments`. Tác vụ dọn ảnh cộng đồng vẫn áp dụng thời hạn 30 ngày. Mỗi lượt cron xem xét tối đa 100 bản ghi cần dọn và cần phiên hợp lệ của từng người đã tải tệp lên Firebase. Nếu thiếu phiên hoặc xóa thất bại, ứng dụng giữ metadata để thử lại.
 
+### Photobooth Live, Streak đôi và QMST Recap
+
+- **Camera → PTB → Dải ảnh của bạn → Photobooth Live**. Chụp hoặc chọn đủ ảnh, rồi chọn tốc độ. Video phát xuôi và ngược, giữ bộ lọc và hiệu ứng của ảnh. Khung ghép dành cho ảnh tĩnh.
+- **Cá nhân → Chuỗi → Streak đôi**. Chọn một người bạn để xem các ngày cả hai cùng đăng theo giờ Việt Nam. Ứng dụng dùng bài đã tải, bỏ qua ngày được bảo vệ bằng khiên và tính huy hiệu theo kỷ lục 3, 7, 14, 30, 100 hoặc 365 ngày. Khi lịch sử còn thiếu, số ngày và huy hiệu có thể thay đổi sau khi tải thêm. Chuỗi này không xác nhận hai người đã gửi ảnh trực tiếp cho nhau.
+- **Cá nhân → Recap**. Thành viên Gold chọn một tháng hoặc cả năm. Khi bấm **Tạo Recap**, ứng dụng tìm trong tối đa 20 trang lịch sử, mỗi trang tối đa 100 bài, và chọn tối đa 18 ảnh chính chủ theo thời gian. Ứng dụng ưu tiên tải thẳng ảnh hợp lệ từ kho Locket. Khi không thể tải trực tiếp, ứng dụng dùng API ảnh kỷ niệm kiểm tra chủ sở hữu. Ảnh lỗi hoặc lịch sử chưa đầy đủ được báo trong màn hình kết quả.
+
+Trình duyệt dựng video vuông 720 × 720, không âm thanh. Giữ trang mở đến khi hoàn tất. Có thể tải MP4 hoặc chuyển sang xem trước nếu kết nối hỗ trợ đăng video. Trình duyệt chỉ xuất được WebM sẽ cho phép tải về. Chỉ nút **Đăng video** mới bắt đầu gửi tệp. Ba tính năng này dùng lại dữ liệu và phiên hiện có, không tạo bảng hay lưu video trên Supabase.
+
 ### Khởi tạo và chuyển tab
 
 `GET /api/bootstrap` trả thông tin phiên, hạng thành viên, chuỗi, khiên và cấu hình hệ thống. Với tài khoản đã đăng nhập, máy chủ lấy song song tối đa 18 bài Feed và 30 mục lịch sử để tính chuỗi. Giao diện dùng lại dữ liệu này khi mở trang.
 
-Camera chỉ tải thư viện khung và nội dung sáng tạo khi người dùng mở màn hình này và có quyền sử dụng. Feed cộng đồng chỉ cần kiểm tra danh sách bạn bè hiện tại, không tải lại toàn bộ hồ sơ.
+Camera tải từng thư viện khi người dùng mở công cụ tương ứng và có quyền sử dụng. Feed cộng đồng chỉ cần kiểm tra danh sách bạn bè hiện tại, không tải lại toàn bộ hồ sơ.
 
 Nếu Locket trả thiếu hồ sơ, ứng dụng dùng tên và ảnh đại diện đã nhận cho cùng mã bạn bè, kể cả từ bài đăng. Bản triển khai trực tuyến giữ tạm tối đa 500 hồ sơ mỗi phiên trong bộ nhớ của từng tiến trình, tối đa 100 phiên, và bỏ dữ liệu sau 10 phút không cập nhật hoặc khi tiến trình đó nhận yêu cầu đăng xuất. Bộ nhớ này không được ghi vào cơ sở dữ liệu và không quyết định danh sách người nhận. Khi còn thiếu tên, người dùng có thể nhấn **Tải lại tên** trên Feed. Đăng xuất cũng xóa số bạn bè trên thanh điều hướng.
 

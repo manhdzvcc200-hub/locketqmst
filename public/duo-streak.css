@@ -1,0 +1,57 @@
+#duo-streak-root { container: duo / inline-size; min-width: 0; margin-bottom: 16px; }
+#duo-streak-root .duo-card {
+  border: 1px solid var(--border-gold); border-radius: 20px; padding: clamp(14px, 2cqi, 22px);
+  background: radial-gradient(ellipse at 0 0, var(--gold-wash), transparent 65%), var(--surface-glass);
+  color: var(--text-primary); font-variant-numeric: tabular-nums;
+}
+#duo-streak-root .duo-header {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(190px, 30%); align-items: center; gap: 14px;
+}
+#duo-streak-root .duo-intro { display: flex; align-items: center; gap: 12px; }
+#duo-streak-root .duo-mark { display: flex; color: var(--gold-text); flex: none; }
+#duo-streak-root .duo-mark .icon { width: 24px; height: 24px; }
+#duo-streak-root .duo-mark .icon + .icon { margin-left: -10px; margin-top: 5px; fill: var(--gold-solid); }
+#duo-streak-root h2 { font-size: 17px; line-height: 1.35; margin: 0; letter-spacing: -.3px; }
+#duo-streak-root p { margin: 3px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+#duo-streak-root .duo-picker {
+  min-width: 0; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 12px;
+  border: 1px solid var(--border-gold); background-color: var(--bg-elevated);
+  color: var(--text-primary); font: inherit; font-size: 16px; text-overflow: ellipsis; cursor: pointer;
+}
+#duo-streak-root .duo-picker:disabled { cursor: default; color: var(--text-secondary); }
+#duo-streak-root .duo-picker:hover:enabled { border-color: var(--gold-solid); }
+#duo-streak-root .duo-picker:focus-visible { outline: 2px solid var(--gold-text); outline-offset: 3px; }
+#duo-streak-root .duo-details:not([hidden]) {
+  border-top: 1px solid var(--border-subtle); margin-top: 16px; padding-top: 16px;
+  display: grid; grid-template-columns: 1fr 1fr 1.15fr; align-items: center; gap: 14px 20px;
+}
+#duo-streak-root .duo-score { font-size: 19px; line-height: 1.3; color: var(--gold-text); }
+#duo-streak-root :is(.duo-week, .duo-badges) {
+  display: grid; list-style: none; margin: 0; padding: 0; gap: 4px; font-size: 12px;
+  grid-template-columns: repeat(7, minmax(0, 1fr)); color: var(--text-secondary);
+}
+#duo-streak-root :is(.duo-week, .duo-badges) li {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  background: var(--bg-pill); border-radius: 9px; font-weight: 600;
+}
+#duo-streak-root .duo-week li { flex-direction: column; min-height: 52px; line-height: 16px; }
+#duo-streak-root .duo-week [aria-current] { box-shadow: inset 0 0 0 1px var(--gold-solid); }
+#duo-streak-root .duo-week .icon { width: 14px; height: 16px; fill: currentColor; }
+#duo-streak-root .duo-achievements { font-size: 13px; }
+#duo-streak-root .duo-badges { margin-top: 6px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+#duo-streak-root .duo-badges li { min-height: 32px; gap: 2px; }
+#duo-streak-root .duo-badges .icon { width: 12px; height: 12px; }
+#duo-streak-root :is(.duo-week, .duo-badges) li:is(.duo-earned, .duo-together) {
+  background: var(--gold-wash); color: var(--gold-text);
+}
+#duo-streak-root .duo-note { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+@container duo (width < 780px) {
+  #duo-streak-root .duo-details:not([hidden]) { grid-template-columns: 1fr 1fr; }
+  #duo-streak-root .duo-achievements { grid-column: 1 / -1; }
+}
+@container duo (width < 540px) {
+  #duo-streak-root :is(.duo-header, .duo-details:not([hidden])) { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+@container duo (width < 320px) {
+  #duo-streak-root .duo-badges { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

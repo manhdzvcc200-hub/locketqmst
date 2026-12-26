@@ -192,6 +192,12 @@ export function mountBoothWorkspace({
       const node = $(selector); if (node) node.hidden = state.mode !== 'booth';
     }
     const busy = state.processing || state.cameraOpening;
+    const live = $('#booth-live');
+    if (live) {
+      live.hidden = state.mode !== 'booth' || getShotCount() < 2;
+      live.disabled = busy || !isReady();
+      live.title = isReady() ? 'Tạo video lặp từ các ảnh trong dải' : 'Chụp hoặc chọn đủ ' + getShotCount() + ' ảnh để tạo video';
+    }
     const duplicate = $('#booth-duplicate');
     if (duplicate) duplicate.disabled = busy || !count();
     const selectedIndex = state.selectedBoothCell, activeSlot = slots[selectedIndex];

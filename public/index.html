@@ -42,6 +42,8 @@
   <link rel="stylesheet" href="/design-system.css">
   <link rel="stylesheet" href="/camera-layout.css">
   <link rel="stylesheet" href="/camera-zoom.css">
+  <link rel="stylesheet" href="/duo-streak.css">
+  <link rel="stylesheet" href="/clip-studio.css">
   <link rel="stylesheet" href="/scrollbars.css">
   <link rel="manifest" href="/manifest.webmanifest?v=2">
   <script type="module" src="/app.js"></script>
@@ -202,6 +204,9 @@
           <section id="booth-review" class="booth-review booth-side-panel" aria-labelledby="booth-review-heading" hidden>
             <header class="booth-review-header"><div><span class="booth-section-label">KHOẢNH KHẮC CỦA BẠN</span><h2 id="booth-review-heading">Dải ảnh của bạn</h2><p>Chụp từng tấm hoặc tải ảnh vào mỗi ô.</p></div><span id="booth-workspace-count" class="booth-workspace-count" aria-live="polite">0 / 4</span></header>
             <div id="booth-cells" class="booth-cells" role="list" aria-label="Các khung photobooth"></div>
+            <button id="booth-live" type="button" aria-haspopup="dialog" aria-controls="clip-dialog" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-film"/></svg>Photobooth Live
+            </button>
             <p class="booth-slot-hint">Chọn một ô để thay ảnh hoặc chụp lại.</p>
           </section>
           <details class="booth-look-details"><summary><svg class="icon" aria-hidden="true"><use href="#i-sparkle"/></svg>Bộ lọc và hiệu ứng</summary><section class="booth-look-controls" aria-labelledby="booth-look-heading" hidden>
@@ -258,7 +263,7 @@
       <section id="page-feed" class="page" aria-labelledby="feed-heading" hidden><div class="page-heading"><div><p class="eyebrow">KẾT NỐI VỚI BẠN BÈ</p><h1 id="feed-heading">Trang chủ</h1><p class="page-intro">Những khoảnh khắc từ Locket của bạn.</p></div><button class="round-button" id="refresh-feed" aria-label="Tải lại khoảnh khắc"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-stories" class="friend-stories" aria-label="Bạn bè Locket"></div><details class="feed-options"><summary><svg class="icon"><use href="#i-grid"/></svg>Thư viện &amp; bộ lọc<svg class="icon"><use href="#i-chevron"/></svg></summary><div class="feed-tools panel-tools"><label>Thư viện<select id="feed-scope"><option value="latest">Dòng thời gian</option><option value="history">Lịch sử</option></select></label><label>Người đăng<select id="feed-person"><option value="">Tất cả</option></select></label><label class="grow">Tìm lời nhắn<input id="feed-search" type="search" placeholder="Trong các ảnh đã tải…"></label><button id="export-moments" class="button secondary" type="button">Xuất dữ liệu đã tải</button></div></details><p id="feed-summary" class="data-warning" role="status"></p><div id="feed-content" class="feed-grid"></div><div class="feed-pagination"><button id="load-more" class="button secondary load-more" hidden>Tải thêm ảnh cũ</button><p id="feed-load-status" class="feed-load-status" role="status"></p><div id="feed-sentinel" aria-hidden="true"></div></div></section>
 
       <section id="page-friends" class="page" aria-labelledby="friends-heading" hidden><div id="friends-directory"><button id="mobile-logout" class="text-button mobile-logout" hidden><svg class="icon"><use href="#i-logout"/></svg>Đăng xuất khỏi LocketQMST</button><div class="page-heading"><div><p class="eyebrow">VÒNG TRÒN CỦA BẠN</p><h1 id="friends-heading">Bạn bè</h1><p class="page-intro">Tìm bạn, nhận lời mời và kết nối.</p></div><button class="round-button" id="refresh-friends" aria-label="Tải lại bạn bè"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-tools"></div><h2 class="friends-list-heading">Danh sách bạn bè</h2><div id="friends-content" class="friends-grid"></div></div><div id="friend-profile-root" hidden></div></section>
-      <section id="page-streak" class="page" aria-labelledby="streak-heading" hidden><div class="page-heading"><div><p class="eyebrow">CHUỖI NGÀY</p><h1 id="streak-heading">Chuỗi</h1><p class="page-intro">Chuỗi ngày và lịch khoảnh khắc của bạn.</p></div></div><div id="streak-root"></div></section>
+      <section id="page-streak" class="page" aria-labelledby="streak-heading" hidden><div class="page-heading"><div><p class="eyebrow">CHUỖI NGÀY</p><h1 id="streak-heading">Chuỗi</h1><p class="page-intro">Chuỗi ngày và lịch khoảnh khắc của bạn.</p></div></div><div id="duo-streak-root" hidden></div><div id="streak-root"></div></section>
       <section id="page-chat" class="page" aria-labelledby="chat-heading" hidden><div class="page-heading"><div><p class="eyebrow">TRÒ CHUYỆN RIÊNG</p><h1 id="chat-heading">Tin nhắn</h1><p class="page-intro">Tin nhắn từ tài khoản Locket của bạn.</p></div><button id="refresh-chat" class="round-button" aria-label="Tải lại tin nhắn"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="chat-root"></div></section>
       <section id="page-rollcall" class="page" aria-labelledby="rollcall-heading" hidden><div class="page-heading"><div><p class="eyebrow">KHOẢNH KHẮC MỖI TUẦN</p><h1 id="rollcall-heading">Rollcall</h1><p class="page-intro">Xem Rollcall của tuần bạn chọn.</p></div></div><div id="rollcall-root"></div></section>
       <section id="page-settings" class="page" aria-labelledby="settings-heading" hidden><div class="page-heading"><div><p class="eyebrow">TÀI KHOẢN VÀ ỨNG DỤNG</p><h1 id="settings-heading">Cài đặt</h1><p class="page-intro">Giao diện, ứng dụng và tài khoản.</p></div><a class="settings-admin-link" href="/admin" data-admin-link hidden><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>Vào Admin</a></div><div id="profile-settings"></div><div id="settings-root"></div></section>
@@ -297,8 +302,56 @@
   </dialog>
   <dialog id="login-dialog" class="modal"><form id="login-form"><button type="button" class="modal-close icon-button" data-close-dialog aria-label="Đóng đăng nhập"><svg class="icon"><use href="#i-close"/></svg></button><span class="modal-brand brand-mark"><img src="/brand-logo-192.png" alt=""></span><p class="eyebrow">CHÀO MỪNG BẠN TRỞ LẠI</p><h2>LocketQMST</h2><p class="modal-intro">Đăng nhập để chia sẻ khoảnh khắc cùng bạn bè.</p><p id="login-availability" class="login-availability" role="status" hidden></p><button type="button" id="retry-login-connection" class="button secondary wide" hidden>Thử kết nối lại</button><label for="login-email">Email hoặc số điện thoại Locket</label><input id="login-email" type="text" autocomplete="username" required placeholder="Email hoặc +84…" maxlength="320" aria-describedby="login-identifier-hint"><p id="login-identifier-hint" class="login-identifier-hint">Số Việt Nam dùng dạng 0xxxxxxxxx hoặc +84xxxxxxxxx. Dùng mật khẩu của tài khoản Locket.</p><label for="login-password">Mật khẩu</label><div class="password-field"><input id="login-password" type="password" autocomplete="current-password" required placeholder="Mật khẩu tài khoản"><button type="button" id="toggle-password" aria-label="Hiện mật khẩu">Hiện</button></div><p id="login-error" class="form-error" role="alert"></p><button type="submit" id="submit-login" class="button primary wide">Đăng nhập<svg class="icon"><use href="#i-arrow"/></svg></button><p class="login-note"><svg class="icon"><use href="#i-lock"/></svg>LocketQMST giữ phiên đăng nhập an toàn và không lưu mật khẩu.</p><p class="modal-footnote">Dữ liệu được lấy từ tài khoản Locket gốc. LocketQMST là ứng dụng độc lập.</p></form></dialog>
 
+  <dialog id="clip-dialog" aria-labelledby="clip-heading" aria-describedby="clip-description">
+    <header class="clip-head">
+      <div><p id="clip-kicker"></p><h2 id="clip-heading" tabindex="-1" autofocus></h2></div>
+      <button id="clip-close" type="button" data-close-dialog aria-label="Đóng trình tạo video"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <p id="clip-description"></p>
+    <div id="clip-period" hidden>
+      <div class="clip-cover" aria-hidden="true">
+        <svg viewBox="0 0 400 132" preserveAspectRatio="xMidYMid slice" fill="none">
+          <defs>
+            <linearGradient id="clip-sky" x2=".84" y2="1"><stop stop-color="#221e38"/><stop offset=".48" stop-color="#674455"/><stop offset="1" stop-color="#ffb05d"/></linearGradient>
+            <linearGradient id="clip-shade"><stop stop-color="#151526" stop-opacity=".94"/><stop offset="1" stop-color="#151526" stop-opacity="0"/></linearGradient>
+          </defs>
+          <path fill="url(#clip-sky)" d="M0 0h400v132H0z"/>
+          <circle fill="#ffdd8a" cx="299" cy="56" r="29"/>
+          <path fill="#e79760" d="M0 90Q167 45 242 76T400 51V132H0Z"/>
+          <path fill="#86546a" d="M0 61Q77 58 144 78T295 90T400 66V132H0Z"/>
+          <path fill="#ffcb7c" opacity=".84" d="M234 87H357L246 93l74 5-64 6 45 1-18 21-17-14-76-5 82-8-64-6z"/>
+          <path fill="#392b43" d="M0 81Q81 44 162 80T290 132H0ZM400 67Q365 70 346 92T253 132H400Z"/>
+          <path fill="url(#clip-shade)" d="M0 0h265v132H0z"/>
+          <path fill="#ffedae" d="m234 22 1.5 6 5.5 2-5.5 1.5-1.5 6-1.5-6L227 30l5.5-2zM360 42l1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+        </svg>
+        <div><span>NHÌN LẠI</span><strong id="clip-cover-name"></strong></div>
+      </div>
+      <div class="clip-fields">
+        <label>Thời gian<select id="clip-month"></select></label>
+        <label>Năm<select id="clip-year"></select></label>
+      </div>
+    </div>
+    <div id="clip-speed" hidden>
+      <div id="clip-strip" aria-hidden="true"></div>
+      <fieldset><legend>Tốc độ phát</legend>
+        <label><input type="radio" name="clip-speed" value="12"><span>Chậm</span></label>
+        <label><input type="radio" name="clip-speed" value="8" checked><span>Vừa</span></label>
+        <label><input type="radio" name="clip-speed" value="5"><span>Nhanh</span></label>
+      </fieldset>
+    </div>
+    <video id="clip-preview" aria-label="Xem trước video đã tạo" muted playsinline controls hidden></video>
+    <progress id="clip-progress" max="100" aria-label="Tiến độ tạo video" hidden></progress>
+    <p id="clip-status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div class="clip-buttons">
+      <button id="clip-create" type="button" class="clip-primary">Tạo video</button>
+      <button id="clip-cancel" type="button" hidden>Hủy tạo video</button>
+      <a id="clip-download" download hidden><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Tải về</a>
+      <button id="clip-review" class="clip-primary" type="button" hidden>Xem trước khi đăng<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+    </div>
+    <button id="clip-again" type="button" hidden></button>
+  </dialog>
   <dialog id="recording-review-dialog" class="modal recording-review recording-review-modal" aria-labelledby="recording-review-heading">
-    <div class="modal-close-row"><div><p class="eyebrow">VIDEO TỪ THƯ VIỆN</p><h2 id="recording-review-heading" tabindex="-1">Xem lại video</h2></div><button class="icon-button" data-close-dialog aria-label="Đóng xem lại video"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="modal-close-row"><div><p id="recording-review-source" class="eyebrow">VIDEO TỪ THƯ VIỆN</p><h2 id="recording-review-heading" tabindex="-1">Xem lại video</h2></div><button class="icon-button" data-close-dialog aria-label="Đóng xem lại video"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <p class="modal-intro">Tự nén trên máy, tối đa 30 giây. Tệp được gửi thẳng tới Locket khi bạn bấm Đăng video.</p>
     <div id="video-studio-root"></div>
     <label for="recorded-video-caption">Lời nhắn</label><input id="recorded-video-caption" maxlength="140" placeholder="Thêm lời nhắn…" autocomplete="off">

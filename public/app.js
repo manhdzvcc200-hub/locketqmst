@@ -7,6 +7,8 @@ import { mountSocial, orderFriendsForDay, meaningfulName, resolveSocialIdentity 
 import { mountSettings } from '/settings.js';
 import { uploadVideoFiles } from '/direct-video.js';
 import { mountVideoStudio } from '/video-studio.js';
+import { mountClipStudio } from '/clip-studio.js';
+import { mountDuoStreak } from '/duo-streak.js';
 import { mountCameraZoom, cameraSquareCrop } from '/camera-zoom.js';
 import { mountCameraPixelPreview } from '/camera-preview.js';
 import { mountCaptureLight } from '/capture-light.js';
@@ -85,7 +87,7 @@ const settings = mountSettings({ container: $('#settings-root'), notify,
       && !state.processing && !state.loginBusy && !videoStudio?.getPrepared() && !dailyFeatures?.hasWork() && !sharing?.hasWork()
       && !document.querySelector('dialog[open]') && !editing;
   } });
-const account = mountAccount({ profileMount: $('#account-profile-root'), getShield: () => dailyFeatures?.getShield?.(), friendProfileMount: $('#friend-profile-root'), friendDirectoryMount: $('#friends-directory'), notificationsMount: $('#notifications-root'), api, getSession: () => state.session, getFriends: () => state.friends, openLogin, notify, navigate, badges, onOpenNotification: item => social.openNotification(item), getStreak: () => currentStreakSnapshot, onMomentMenu: (card, moment) => social.enhanceMomentMenu(card, moment) });
+const account = mountAccount({ onRecap: month => clips.openRecap(month), profileMount: $('#account-profile-root'), getShield: () => dailyFeatures?.getShield?.(), friendProfileMount: $('#friend-profile-root'), friendDirectoryMount: $('#friends-directory'), notificationsMount: $('#notifications-root'), api, getSession: () => state.session, getFriends: () => state.friends, openLogin, notify, navigate, badges, onOpenNotification: item => social.openNotification(item), getStreak: () => currentStreakSnapshot, onMomentMenu: (card, moment) => social.enhanceMomentMenu(card, moment) });
 const membershipAccess = createMembershipAccess({ api, getSession: () => state.session,
   onChange: () => { renderMembership(); social.refreshMembership(); account.refreshMembership(); } });
 const membershipRoot = document.createElement('div'); membershipRoot.id = 'membership-root';
@@ -93,6 +95,7 @@ $('#settings-root').before(membershipRoot);
 const membership = mountMembership({ container: membershipRoot, api, getSession: () => state.session, badges,
   openLogin, onRedeemed: async () => { await restoreLoginSession(); await membershipAccess.refresh({ force: true }); await badges.load([state.session.user?.id], { force: true }); renderAccount(); account.refresh('profile', { force: true }); }, navigate });
 
+const duoStreak = mountDuoStreak({ container: $('#duo-streak-root'), getSession: () => state.session });
 const streak = mountStreakView({
   container: $('#streak-root'), api, getSession: () => state.session,
   getFriends: () => state.friends, getMoments: () => [...state.moments, ...state.feedBuffer, ...state.publishedMoments],
@@ -100,6 +103,7 @@ const streak = mountStreakView({
   onChoosePhoto: () => { navigate('camera'); $('[data-mode="photo"]').click(); openImagePicker(); },
   onChange: snapshot => {
     currentStreakSnapshot = snapshot;
+    duoStreak.sync(snapshot);
     const stats = $('#sidebar-stats');
     const remaining = dailyFeatures?.getShield?.()?.remaining ?? snapshot?.shield?.remaining;
     if (stats) stats.textContent = `🔥 ${snapshot?.currentCount || 0} ngày` + (remaining == null ? '' : `  ·  ${remaining} khiên`);
@@ -138,6 +142,16 @@ sharing = mountSharing({
 });
 window.addEventListener('luma:friend-sync', event => { if (event.detail?.enabled) void loadFriends(true); });
 videoStudio = mountVideoStudio({ mount: $('#video-studio-root'), notify, onPrepared: () => updateVideoPublish() });
+
+const clips = mountClipStudio({
+  api, getSession: () => state.session, getTier: currentMembershipTier, notify,
+  canReview: () => Boolean(state.status.capabilities?.video) && !state.processing && !videoPublishBusy,
+  onReview: (file, source) => importVideo(file, source),
+});
+$('#booth-live').addEventListener('click', () => {
+  if (state.processing || state.cameraOpening || state.mode !== 'booth' || !boothWorkspace?.isReady() || !requireAuthenticatedCapture()) return;
+  clips.openLive(state.boothFrames, studio.getSettings());
+});
 
 function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -237,11 +251,17 @@ function refreshSessionOnResume() {
 // SESSION_RECOVERY_END
 function clearPrivateAccountData() {
   state.initialReads = undefined;
+  clips.reset();
   resetRecordedVideo();
   badges.reset();
   state.captureCancelled = true;
-  stopCamera(); video.hidden = true;
-  if (!state.original) $('#viewfinder-empty').hidden = false;
+  if (state.original || state.boothFrames?.length || boothPendingFiles.length) {
+    // Local image drafts belong to the account that chose them.
+    resetCameraAfterPublish();
+  } else {
+    stopCamera(); video.hidden = true;
+    $('#viewfinder-empty').hidden = false;
+  }
   feedController?.abort(); feedRequestId++; friendsRequestId++;
   feedCards.clear(); loadedFeedPages.clear(); deletedMomentIds.clear();
   state.friends = []; state.moments = []; state.publishedMoments = [];
@@ -437,6 +457,7 @@ function navigate(page, updateHash = true) {
     $('#switch-camera').disabled = true;
   }
   if (page !== 'camera') closeDecoration();
+  if (page !== state.page) clips.reset();
   state.page = page; document.body.dataset.page = page;
   // Every top-level page starts at its own beginning.  This matters after
   // opening a friend profile or browsing a long history, then tapping
@@ -652,6 +673,7 @@ function syncCreativeAccess(tab = $('#decoration-dialog').open ? state.decoratio
 }
 function renderMembership() {
   document.body.dataset.tier = currentMembershipTier();
+  clips.syncAccess();
   sharing?.syncTier();
   dailyFeatures?.syncSchedule?.();
   syncCreativeAccess();
@@ -1075,6 +1097,7 @@ function removeOwnMoment(momentId) {
   for (const key of ['moments', 'feedBuffer', 'publishedMoments']) state[key] = state[key].filter(moment => moment.id !== momentId);
   for (const [key, card] of feedCards) if (key === momentId) { card.remove(); feedCards.delete(key); }
   account.removeOwnMoment(momentId);
+  streak.removeOwnMoment(momentId);
   renderFeed();
 }
 // MOMENT_DELETE_SYNC_END
@@ -1561,6 +1584,7 @@ function setProcessing(active) {
 }
 async function importImage(file) {
   if (!file) return;
+  const revision = cameraRequestVersion;
   state.boothFrames = []; state.boothRetakeIndex = null; renderBoothReview();
   if (file.size > 25 * 1024 * 1024) { studioMessage('Chọn ảnh nhỏ hơn 25 MB để chỉnh sửa mượt hơn.', true); return; }
   state.processing = true; setProcessing(true); studioMessage('Đang mở ảnh…');
@@ -1569,6 +1593,7 @@ async function importImage(file) {
     objectUrl = URL.createObjectURL(file);
     const image = new Image(); image.src = objectUrl;
     await image.decode();
+    if (!state.session.authenticated || cameraRequestVersion !== revision) return;
     showPhoto(image);
   } catch { studioMessage('Chưa đọc được định dạng ảnh này. Bạn thử JPEG, PNG hoặc WebP nhé.', true); }
   finally { if (objectUrl) URL.revokeObjectURL(objectUrl); state.processing = false; setProcessing(false); $('#image-input').value = ''; }
@@ -1612,7 +1637,12 @@ async function importBoothPhotos(files) {
   try {
     for (const file of selectedFiles) {
       const objectUrl = URL.createObjectURL(file);
-      try { const image = new Image(); image.src = objectUrl; await image.decode(); frames.push(squareSource(image)); }
+      try {
+        const image = new Image(); image.src = objectUrl;
+        await image.decode();
+        if (!state.session.authenticated || selectedFiles !== boothPendingFiles) return;
+        frames.push(squareSource(image));
+      }
       finally { URL.revokeObjectURL(objectUrl); }
     }
     state.boothFrames = frames; state.boothRetakeIndex = null; state.selectedBoothCell = 0;
@@ -1676,8 +1706,11 @@ function resetRecordedVideo() {
   videoUploadController = undefined;
   clearRecordingReview();
 }
-async function importVideo(file) {
-  if (!file || !state.session.authenticated || state.page !== 'camera' || state.mode === 'booth' || state.processing) return;
+async function importVideo(file, source = 'gallery') {
+  if (!file || !state.session.authenticated || state.processing || videoPublishBusy) return;
+  if (source === 'recap' ? state.page !== 'profile' || currentMembershipTier() !== 'gold'
+    : state.page !== 'camera' || (state.mode === 'booth') !== (source === 'live')) return;
+  $('#recording-review-source').textContent = source === 'recap' ? 'QMST RECAP' : source === 'live' ? 'PHOTOBOOTH LIVE' : 'VIDEO TỪ THƯ VIỆN';
   const token = state.session.csrfToken, revision = ++recordingReviewVersion;
   const status = $('#recorded-video-status');
   $('#recorded-video-caption').value = '';

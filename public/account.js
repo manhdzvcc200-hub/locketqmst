@@ -154,7 +154,7 @@ function dateLabel(value, withTime = false) {
 
 /** Real account data only. Writes occur solely from the explicit edit form. */
 export function mountAccount({ profileMount, friendProfileMount, friendDirectoryMount, notificationsMount, api, getSession, getFriends = () => [],
-  openLogin, notify = () => {}, navigate, badges, onOpenNotification, getStreak = () => null, getShield = () => null, onMomentMenu = () => {} } = {}) {
+  openLogin, notify = () => {}, navigate, badges, onRecap, onOpenNotification, getStreak = () => null, getShield = () => null, onMomentMenu = () => {} } = {}) {
   if (typeof api !== 'function' || typeof getSession !== 'function') throw new TypeError('Cần kết nối API và phiên đăng nhập cho trang tài khoản.');
   let epoch = 0; let sessionId = ''; let dialog; let profileVersion = 0; let openActivity;
   let profileRequest, notificationsRequest, capabilitiesRequest;
@@ -428,6 +428,15 @@ export function mountAccount({ profileMount, friendProfileMount, friendDirectory
         shortcut.append(icon(symbol), el('span', '', label));
         shortcut.addEventListener('click', () => emitNavigate(page));
         shortcuts.append(shortcut);
+      }
+      if (onRecap) {
+        const recap = button('', 'account-profile-shortcut');
+        recap.id = 'open-recap';
+        recap.setAttribute('aria-haspopup', 'dialog');
+        recap.setAttribute('aria-controls', 'clip-dialog');
+        recap.append(icon('film'), el('span', '', 'Recap'));
+        recap.addEventListener('click', () => onRecap(state.profileTab === 'month' ? filterMonth : ''));
+        shortcuts.prepend(recap);
       }
       const utility = el('a', 'account-profile-shortcut');
       utility.href = 'https://qmstore.vercel.app';

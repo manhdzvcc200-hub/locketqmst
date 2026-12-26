@@ -23,7 +23,7 @@ class Node {
   toDataURL() { return JSON.stringify(this.drawingCalls || []); }
 }
 function harness(overrides = {}) {
-  const selectors = ['#booth-duplicate', '#booth-review', '#booth-cells', '#booth-manual', '#booth-auto', '#booth-reset', '#booth-upload', '#booth-layout-select', '#booth-workspace-count', '#booth-slot-input', '#image-input', '#cancel-booth-capture', '.booth-capture-actions', '.booth-look-controls'];
+  const selectors = ['#booth-live', '#booth-duplicate', '#booth-review', '#booth-cells', '#booth-manual', '#booth-auto', '#booth-reset', '#booth-upload', '#booth-layout-select', '#booth-workspace-count', '#booth-slot-input', '#image-input', '#cancel-booth-capture', '.booth-capture-actions', '.booth-look-controls'];
   const nodes = new Map(selectors.map(selector => [selector, new Node()]));
   const preset = new Node('button'); preset.dataset.boothPreset = 'retro';
   const effect = new Node('button'); effect.dataset.boothEffect = 'grain';
@@ -237,4 +237,20 @@ test('manual capture targets the selected empty slot and keeps other shots intac
   assert.deepEqual(h.timers, [[3, 4, 4]]);
   assert.equal(h.state.boothFrames[3].id, 1);
   assert.equal(h.state.selectedBoothCell, 0);
+});
+
+test('Photobooth Live requires every shot and is unavailable while replacing one or after reset', async () => {
+  const h = harness(), live = h.nodes.get('#booth-live');
+  h.api.render();
+  assert.equal(live.disabled, true);
+  for (const i of [0, 1, 3, 2]) {
+    await h.api.upload('image-' + i, i);
+    assert.equal(live.disabled, i !== 2);
+  }
+  h.state.processing = true;
+  h.api.sync();
+  assert.equal(live.disabled, true);
+  h.state.processing = false;
+  h.api.reset();
+  assert.equal(live.disabled, true);
 });

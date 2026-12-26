@@ -89,7 +89,8 @@ const STATIC = new Map([
   ['/brand-admin.webp', ['brand-admin.webp', 'image/webp']],
   ...['brand-logo', 'brand-logo-192', 'brand-logo-180', 'brand-logo-64', 'icon', 'icon-512', 'apple-touch-icon'].map(name => [`/${name}.png`, [`${name}.png`, 'image/png']]),
   ['/studio-scene.svg', ['studio-scene.svg', 'image/svg+xml']],
-  ...['studio', 'social', 'settings', 'video-studio', 'account'].flatMap(name => [
+  ...['clip-encoder', 'recap-photos'].map(name => [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']]),
+  ...['studio', 'social', 'settings', 'video-studio', 'account', 'clip-studio', 'duo-streak'].flatMap(name => [
     [`/${name}.js`, [`${name}.js`, 'text/javascript; charset=utf-8']],
     [`/${name}.css`, [`${name}.css`, 'text/css; charset=utf-8']],
   ]),

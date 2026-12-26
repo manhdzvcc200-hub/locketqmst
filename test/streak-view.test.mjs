@@ -107,6 +107,7 @@ test('streak view loads one history page per explicit request and stops at compl
   assert.equal(new URL(historyCalls(h)[0].path, 'http://local').searchParams.get('limit'), '30');
   assert.equal(h.app.getSnapshot().days.length, 1);
   assert.equal(h.app.getSnapshot().isPartial, true);
+  assert.equal(h.app.getSnapshot().canLoadOlder, true);
   await h.app.refresh();
   assert.equal(historyCalls(h).length, 1, 'opening the loaded view does not drain history');
   clickMore(h); await tick();
@@ -141,11 +142,38 @@ test('failed history reads retain partial status and already loaded images', asy
   await h.app.refresh(); assert.equal(h.app.getSnapshot().isPartial, false);
   fail = true; await h.app.refresh({ force: true });
   assert.equal(h.app.getSnapshot().isPartial, true);
+  assert.equal(h.app.getSnapshot().canLoadOlder, false);
   assert.equal(h.app.getSnapshot().days.length, 2);
   assert.ok(copy(h.container).includes('Không có quyền đọc lịch sử'));
   assert.equal(walk(h.container).some(node => node.attrs.role === 'alert'), true);
   fail = false; await h.app.refresh({ force: true });
   assert.equal(h.app.getSnapshot().isPartial, false, 'a successful complete retry restores completeness');
+});
+
+test('confirmed deletion removes a shared day even if a late history read still includes the post', async t => {
+  const original = Date.now;
+  Date.now = () => Date.parse('2026-12-11T05:00:00Z');
+  t.after(() => { Date.now = original; });
+  const own = post('2026-12-11'), friend = post('2026-12-11', 'friend');
+  const data = { moments: [own, friend], hasMore: false };
+  let pending;
+  const h = harness(t, () => pending || data, [own], () => [], { getFriends: () => [{ id: 'friend' }] });
+  await h.app.refresh();
+  assert.equal(h.app.getSnapshot().friends[0].currentCount, 1);
+  let finish;
+  pending = new Promise(resolve => { finish = resolve; });
+  const refresh = h.app.refresh({ force: true });
+  h.app.removeOwnMoment(own.id);
+  assert.equal(h.app.getSnapshot().currentCount, 0);
+  assert.equal(h.app.getSnapshot().friends[0].currentCount, 0);
+  finish(data);
+  await refresh;
+  assert.deepEqual(h.app.getSnapshot().friends[0].sharedDays, []);
+  assert.equal(h.app.getSnapshot().days.length, 0);
+  assert.equal(h.calls.length, 4);
+  h.app.reset();
+  await h.app.refresh();
+  assert.equal(h.app.getSnapshot().friends[0].currentCount, 1, 'streak reset drops deletion markers');
 });
 
 test('late history from a reset account cannot populate the new session', async t => {

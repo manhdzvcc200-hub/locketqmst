@@ -11,7 +11,7 @@ const el = (tag, className = '', text) => {
   return node;
 };
 
-function mp4Mime(audio) {
+export function mp4Mime(audio) {
   const recorder = window.MediaRecorder;
   if (!recorder?.isTypeSupported) return '';
   const codecs = ['avc1.42E028', 'avc1.4D4028', 'avc1'];
@@ -78,7 +78,7 @@ function trackInfo(movie) {
   }
   return tracks;
 }
-async function inspectVideo(blob, signal) {
+export async function inspectVideo(blob, signal) {
   let mp4 = false;
   for (let offset = 0, n = 0; n < 128 && offset + 8 <= blob.size; n++) {
     const data = new DataView(await blob.slice(offset, offset + 16).arrayBuffer());

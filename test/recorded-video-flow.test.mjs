@@ -37,7 +37,7 @@ function harness({ begin, finish, upload, restore, loadFile } = {}) {
   const state = { session: { authenticated: true, csrfToken: 'session-one', user: { id: 'owner' } }, page: 'camera', processing: false,
     status: { capabilities: { video: true } }, friendsLoaded: true, friendsError: '', recipientMode: 'custom', selectedRecipients: new Set(['friend']) };
   const context = vm.createContext({
-    dailyFeatures: { composeCaption: value => String(value || '').trim() }, state, AbortController, Blob, File,
+    currentMembershipTier: () => state.tier, dailyFeatures: { composeCaption: value => String(value || '').trim() }, state, AbortController, Blob, File,
     recordingReviewVersion: 0, videoPublishBusy: false, videoUploadController: undefined,
     $: node, videoStudio: {
       getPrepared: () => prepared,
@@ -220,4 +220,23 @@ test('an imported video keeps the complete music widget in both metadata request
   assert.equal(caption.length, 200); assert.ok(caption.endsWith(suffix));
   assert.equal(h.calls.requests[1].body.caption, caption);
   assert.equal(h.calls.inserts[0][1].caption, caption);
+});
+
+test('Live and Recap open the matching local review only and never send automatically', async () => {
+  const h = harness(), { state } = h.context;
+  state.mode = 'booth';
+  await h.importVideo(clip);
+  assert.equal(h.calls.files.length, 0);
+  await h.importVideo(clip, 'live');
+  assert.equal(h.node('#recording-review-source').textContent, 'PHOTOBOOTH LIVE');
+  state.page = 'profile';
+  await h.importVideo(clip, 'live');
+  await h.importVideo(clip, 'recap');
+  assert.equal(h.calls.files.length, 1);
+  state.tier = 'gold';
+  await h.importVideo(clip, 'recap');
+  assert.equal(h.node('#recording-review-source').textContent, 'QMST RECAP');
+  assert.equal(h.calls.files.length, 2);
+  assert.deepEqual(h.calls.requests, []);
+  assert.deepEqual(h.calls.uploads, []);
 });

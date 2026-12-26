@@ -52,13 +52,24 @@ export function mountStreakView({ container = undefined, api = undefined, getSes
   const sessionKey = () => authenticated() ? `${text(getSession()?.user?.id || getSession()?.user?.uid)}|${text(getSession()?.csrfToken)}` : '';
   const selfId = () => text(getSession()?.user?.id || getSession()?.user?.uid);
   const isCurrent = (revision, key) => epoch === revision && key === sessionKey() && authenticated();
-  const collected = () => mergeMoments(getMoments(), posts);
+  // A feed or history request started before a confirmed deletion may arrive late.
+  const deleted = new Set();
+  const retained = moment => !deleted.has(moment.id) || moment.userId !== selfId();
+  const collected = () => mergeMoments(getMoments(), posts).filter(retained);
+  function removeOwnMoment(id) {
+    ensureAccount();
+    if (!authenticated() || !id) return;
+    deleted.add(id);
+    posts = posts.filter(retained);
+    closeDialog();
+    render();
+  }
   function closeDialog() { if (dialog) { dialog.close(); dialog.remove(); dialog = null; } }
   function reset() {
     epoch++; accountKey = sessionKey(); posts = []; historyLoaded = false; feedLoaded = false; busy = false;
     cursor = null; hasMore = true; historyComplete = false; error = ''; warning = ''; month = '';
     shieldBusy = false; shieldFeedback = ''; rankingExpanded = false;
-    seenCursors = new Set(); closeDialog(); snapshot = null; render();
+    deleted.clear(); seenCursors = new Set(); closeDialog(); snapshot = null; render();
   }
   function ensureAccount() { if (accountKey !== sessionKey()) reset(); }
   function showDialog(title, body, trigger) {
@@ -242,6 +253,7 @@ export function mountStreakView({ container = undefined, api = undefined, getSes
     if (moments) {
       const options = { userId: selfId(), historyComplete, now: Date.now() };
       snapshot = calculateStreak(moments, { ...options, protectedDays: getProtectedDays() });
+      snapshot.canLoadOlder = hasMore && !busy && !error;
       snapshot.friends = calculateFriendStreaks(moments, getFriends(), options);
       lastDay = snapshot.today; if (!month) month = snapshot.today.slice(0, 7);
     } else snapshot = null;
@@ -319,5 +331,5 @@ export function mountStreakView({ container = undefined, api = undefined, getSes
   const onVisible = () => { if (document.visibilityState !== 'hidden') sync(); };
   document.addEventListener('visibilitychange', onVisible);
   accountKey = sessionKey(); render();
-  return { refresh, sync, reset, getSnapshot: () => snapshot, destroy() { epoch++; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); closeDialog(); container.replaceChildren(); } };
+  return { refresh, sync, reset, removeOwnMoment, getSnapshot: () => snapshot, destroy() { epoch++; clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); closeDialog(); container.replaceChildren(); } };
 }

@@ -407,7 +407,8 @@ test('manifest, service worker and feature modules are served as local assets wi
     ['/photobooth.js', 'text/javascript'], ['/photobooth.css', 'text/css'],
     ['/direct-video.js', 'text/javascript'], ['/locket-image.js', 'text/javascript'],
     ['/admin-login.js', 'text/javascript'], ['/admin.js', 'text/javascript'], ['/admin.css', 'text/css'],
-    ...['studio', 'social', 'settings', 'video-studio'].flatMap(name => [
+    ['/clip-encoder.js', 'text/javascript'], ['/recap-photos.js', 'text/javascript'],
+    ...['studio', 'social', 'settings', 'video-studio', 'clip-studio', 'duo-streak'].flatMap(name => [
       [`/${name}.js`, 'text/javascript'], [`/${name}.css`, 'text/css'],
     ]),
   ]) {

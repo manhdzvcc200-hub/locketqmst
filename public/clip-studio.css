@@ -1,0 +1,78 @@
+#account-profile-root .account-profile-shortcuts:has(#open-recap) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+#account-profile-root .account-profile-shortcuts #open-recap,
+#camera-studio #booth-review #booth-live {
+  background:var(--gold-wash); color:var(--gold-text); border:1px solid var(--border-gold);
+}
+#camera-studio #booth-review #booth-live {
+  flex:none; width:100%; display:flex; align-items:center; justify-content:center; gap:8px;
+  min-height:46px; padding:9px; font:650 14px/1.35 system-ui,sans-serif; cursor:pointer; border-radius:14px;
+}
+#booth-live .icon, #clip-dialog .icon { width:19px; height:19px; flex:none }
+#camera-studio #booth-review #booth-live:disabled { color:var(--text-secondary); background:var(--surface-input); border-color:var(--border-subtle); cursor:default }
+#clip-dialog[open] {
+  display:flex; flex-direction:column; gap:16px; box-sizing:border-box; width:min(456px,calc(100% - 28px));
+  max-width:100%; max-height:calc(100vh - 40px);
+  max-height:calc(100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin:auto; padding:clamp(17px,5vw,26px); overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--border-gold); border-radius:26px; background:var(--bg-elevated); color:var(--text-primary);
+  box-shadow:0 24px 96px #0009; font:400 15px/1.5 system-ui,sans-serif;
+}
+#clip-dialog::backdrop { background:rgba(4,4,8,.79); backdrop-filter:blur(7px) }
+#clip-dialog > * { flex:none; margin:0; min-width:0 }
+#clip-dialog [hidden], #camera-studio #booth-review #booth-live[hidden] { display:none !important }
+#clip-dialog .clip-head { display:flex; align-items:center; justify-content:space-between; gap:8px }
+#clip-dialog #clip-kicker { margin:0 0 4px; font-size:12px; font-weight:700; letter-spacing:.11em; color:var(--gold-text) }
+#clip-dialog #clip-heading { margin:0; font-size:clamp(21px,5.5vw,26px); line-height:1.2; letter-spacing:-.03em }
+#clip-dialog #clip-description, #clip-dialog #clip-status { color:var(--text-secondary); font-size:14px; line-height:1.55 }
+#clip-dialog #clip-status.clip-error { color:var(--error) }
+#clip-dialog :is(button,a,select), #clip-speed label span {
+  display:inline-flex; justify-content:center; align-items:center; box-sizing:border-box; gap:8px;
+  padding:10px 14px; min-height:46px; border:1px solid var(--border-subtle); border-radius:14px;
+  background:var(--surface-input); color:var(--text-primary); text-decoration:none;
+  font:600 14px/1.35 system-ui,sans-serif; cursor:pointer; text-align:center; white-space:normal;
+  touch-action:manipulation; transition:background-color .15s ease,opacity .15s ease;
+}
+#clip-dialog #clip-close { border-radius:50%; width:44px; min-height:44px; flex:none; padding:0 }
+#clip-dialog .clip-buttons { display:flex; flex-wrap:wrap; gap:9px }
+#clip-dialog .clip-buttons > * { flex:1 0 auto; max-width:100% }
+#clip-dialog .clip-primary { background:var(--gold-solid); color:var(--text-on-gold) }
+#clip-dialog #clip-again { padding:4px; margin-top:-10px; background:transparent; color:var(--gold-text); border-color:transparent }
+#clip-dialog button:disabled { opacity:.55; cursor:default }
+#clip-dialog :is(a,button:enabled):active, #booth-live:enabled:active { opacity:.75 }
+#clip-dialog :is(button,a,select):focus-visible, #clip-speed input:focus-visible + span,
+#camera-studio #booth-review #booth-live:focus-visible { outline:3px solid var(--gold-text); outline-offset:2px }
+#clip-dialog #clip-preview {
+  display:block; border-radius:18px; background:#000; width:min(100%,48vh); aspect-ratio:1;
+  align-self:center; object-fit:contain;
+}
+#clip-dialog #clip-progress { accent-color:var(--gold-solid); width:100%; height:10px }
+#clip-dialog .clip-cover {
+  position:relative; display:flex; align-items:center; min-height:122px; margin-bottom:16px; border-radius:16px;
+  isolation:isolate; background:var(--ds-bg);
+}
+#clip-dialog .clip-cover svg { position:absolute; inset:0; width:100%; height:100%; z-index:-1; border-radius:inherit }
+#clip-dialog .clip-cover div { padding:16px; text-shadow:0 1px 6px #151526 }
+#clip-dialog .clip-cover span { display:block; color:#ffdf96; font-size:12px; font-weight:700; letter-spacing:.16em }
+#clip-dialog .clip-cover strong { display:block; color:#fffaf2; font:italic 400 clamp(25px,7vw,34px)/1.4 Georgia,serif }
+#clip-dialog .clip-fields { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:12px }
+#clip-dialog .clip-fields label, #clip-speed legend { display:block; padding:0; color:var(--text-primary); font-size:14px; font-weight:600 }
+#clip-dialog .clip-fields select { display:block; appearance:auto; text-align:left; width:100%; margin-top:8px; font-size:16px; padding-inline:10px; background:#212125 }
+#clip-strip { display:grid; gap:6px; grid-template-columns:repeat(auto-fit,minmax(58px,1fr)); margin-bottom:16px }
+#clip-strip canvas { width:100%; height:auto; aspect-ratio:1; border-radius:12px }
+#clip-speed fieldset { display:flex; gap:8px; border:0; margin:0; padding:0; min-inline-size:0 }
+#clip-speed legend { margin-bottom:8px }
+#clip-speed label { position:relative; flex:1 }
+#clip-speed input { position:absolute; width:1px; height:1px; opacity:0 }
+#clip-speed label span { width:100%; padding-inline:5px }
+#clip-speed input:checked + span { border-color:var(--gold-solid); color:var(--gold-text); background:var(--gold-wash) }
+@media (hover:hover) {
+  #clip-dialog :is(button:enabled,a):hover, #camera-studio #booth-review #booth-live:enabled:hover { border-color:var(--gold-solid) }
+  #clip-dialog .clip-primary:enabled:hover { background:var(--ds-gold-hover) }
+}
+@media (max-width:580px) {
+  #account-profile-root .account-profile-shortcuts:has(#open-recap) .account-profile-shortcut { flex-direction:column; padding:7px 1px; gap:5px; white-space:normal }
+  #clip-dialog .clip-buttons > * { padding:10px 9px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #clip-dialog :is(button,a,select), #clip-speed label span { transition:none }
+}

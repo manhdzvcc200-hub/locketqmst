@@ -12,7 +12,7 @@ assert.ok(camera && photo && picker && clear);
 
 function harness({ authenticated = false, getUserMedia, enumerateDevices, importError = false } = {}) {
   const nodes = new Map(), notices = [];
-  const calls = { login: 0, camera: 0, imports: 0, videos: 0 };
+  const calls = { login: 0, camera: 0, imports: 0, videos: 0, draftsCleared: 0 };
   const node = selector => {
     if (!nodes.has(selector)) nodes.set(selector, { hidden: false, disabled: false, value: '', clicks: 0, listeners: {},
       click() { this.clicks++; }, setAttribute(key, value) { this[key] = value; }, addEventListener(type, listener) { this.listeners[type] = listener; },
@@ -23,7 +23,8 @@ function harness({ authenticated = false, getUserMedia, enumerateDevices, import
     page: 'camera', facing: 'environment', cameraOpening: false, boothRetakeIndex: null, selectedRecipients: new Set(), friends: [], moments: [] };
   const video = { hidden: true, srcObject: null, style: {}, play: async () => {}, classList: { toggle() {} } };
   const reviewSources = [];
-  const context = vm.createContext({ state, video, canvas: {}, resetRecordedVideo() {}, document: { body: { dataset: {} } },
+  const context = vm.createContext({ state, video, canvas: {}, clips: { reset() {} }, resetRecordedVideo() {}, document: { body: { dataset: {} } },
+    resetCameraAfterPublish() { calls.draftsCleared++; },
     navigator: { mediaDevices: { enumerateDevices, async getUserMedia(...args) { calls.camera++; return getUserMedia(...args); } } },
     captureLight: { clearCountdown() {} }, cameraZoom: { detach() {}, attach: async () => {}, refresh() {} },
     cameraPixelPreview: { start() {}, stop() {} },
@@ -101,6 +102,16 @@ test('picker resets even when photo or Photobooth processing fails', async () =>
     const input = { files: [{}], value: 'same-image' };
     await assert.rejects(h.node('#image-input').listeners.change({ target: input }), /invalid image/);
     assert.equal(input.value, '');
+  }
+});
+
+test('account changes discard partial strips and completed drafts before Photobooth Live can reuse them', () => {
+  for (const draft of [{ boothFrames: [{}] }, { original: {} }]) {
+    const h = harness({ authenticated: true });
+    Object.assign(h.state, draft);
+    h.state.session.authenticated = false;
+    h.clearPrivateAccountData();
+    assert.equal(h.calls.draftsCleared, 1);
   }
 });
 

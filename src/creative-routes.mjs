@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isGoldTier } from './membership.mjs';
+import { ownRecapImageUrl } from '../public/locket-image.js';
 
 // Deleted only when the database grants a cleanup claim. If an enqueue
 // transaction committed but its response was lost, these IDs are no longer
@@ -17,6 +18,13 @@ async function removeStagedFile(store, id, uid, remove) {
 const uidOf = record => record.auth?.localId;
 const identity = /^[A-Za-z0-9_-]{1,200}$/;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+
+function vietnamDate(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const date = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value);
+  const local = new Date(date.getTime() + 7 * 3600_000);
+  return Number.isFinite(local.getTime()) ? local.toISOString().slice(0, 10) : '';
+}
 
 export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true, decodeImage, fetchImpl = fetch, now = Date.now } = {}) {
   const weatherCache = new Map();
@@ -67,25 +75,32 @@ export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true
       await send(200, item.value); return true;
     }
     if (path === '/api/memories' && req.method === 'GET') {
-      if (!isGoldTier(tier)) fail(403, 'GOLD_REQUIRED', 'Tải ZIP dành cho tài khoản Gold còn hiệu lực.');
+      if (!isGoldTier(tier)) fail(403, 'GOLD_REQUIRED', 'Album ZIP và QMST Recap dành cho tài khoản Gold còn hiệu lực.');
       if (typeof adapter.history !== 'function') fail(501, 'UNSUPPORTED', 'Máy chủ chưa hỗ trợ tải lịch sử ảnh.');
       const year = url.searchParams.get('year'), month = url.searchParams.get('month');
       if (!/^20\d{2}$/.test(year || '') || (month !== null && !/^(?:0?[1-9]|1[0-2])$/.test(month))) fail(400, 'INVALID_INPUT', 'Chọn tháng hoặc năm cần tải.');
       const cursor = url.searchParams.get('cursor') || undefined;
       if (cursor?.length > 4096) fail(400, 'INVALID_INPUT', 'Mốc lịch sử chưa hợp lệ.');
-      const page = await authenticated(record, auth => adapter.history(auth, { limit: 30, cursor, userId: uid }));
+      const recap = url.searchParams.get('recap') === '1';
+      const page = await authenticated(record, auth => adapter.history(auth, { limit: recap ? 100 : 30, cursor, userId: uid }));
       const photos = (page.moments || []).filter(moment => moment.userId === uid && moment.imageUrl && !moment.videoUrl && identity.test(moment.id || ''));
       const period = `${year}${month ? '-' + month.padStart(2, '0') : ''}`;
-      const moments = photos.filter(moment => {
-        const value = moment.createdAt, date = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value);
-        return Number.isFinite(date.getTime()) && new Date(date.getTime() + 7 * 3600_000).toISOString().startsWith(period);
-      }).map(moment => ({ id: moment.id, caption: String(moment.caption || '').slice(0, 1000), createdAt: moment.createdAt, imageUrl: `/api/memory-image?momentId=${encodeURIComponent(moment.id)}` }));
-      const next = typeof page.cursor === 'string' ? page.cursor : null;
-      if (page.hasMore && (!next || next === cursor)) fail(502, 'HISTORY_INCOMPLETE', 'Locket trả lại mốc cũ. Chưa thể tải đầy đủ kỷ niệm.');
-      await send(200, { moments, cursor: next, hasMore: Boolean(page.hasMore), complete: !page.hasMore && !page.warning, ...(page.warning ? { warning: String(page.warning).slice(0, 500) } : {}) }); return true;
+      const moments = photos.filter(moment => vietnamDate(moment.createdAt).startsWith(period)).map(moment => ({
+        id: moment.id, createdAt: moment.createdAt, imageUrl: `/api/memory-image?momentId=${encodeURIComponent(moment.id)}`,
+        ...(recap ? { directImageUrl: ownRecapImageUrl(moment.imageUrl, uid) } : { caption: String(moment.caption || '').slice(0, 1000) }),
+      }));
+      // Owner history is newest first. Check the raw last entry (including
+      // videos), not the last matching photo, before stopping a recap.
+      const last = page.moments?.at(-1);
+      const oldest = recap && last?.userId === uid ? vietnamDate(last.createdAt) : '';
+      const pastPeriod = Boolean(oldest && oldest.slice(0, period.length) < period);
+      const hasMore = Boolean(page.hasMore && !pastPeriod);
+      const next = !pastPeriod && typeof page.cursor === 'string' ? page.cursor : null;
+      if (hasMore && (!next || next === cursor)) fail(502, 'HISTORY_INCOMPLETE', 'Locket trả lại mốc cũ. Chưa thể tải đầy đủ kỷ niệm.');
+      await send(200, { moments, cursor: next, hasMore, complete: !hasMore && !page.warning, ...(page.warning ? { warning: String(page.warning).slice(0, 500) } : {}) }); return true;
     }
     if (path === '/api/memory-image' && req.method === 'GET') {
-      if (!isGoldTier(tier)) fail(403, 'GOLD_REQUIRED', 'Tải ZIP dành cho tài khoản Gold còn hiệu lực.');
+      if (!isGoldTier(tier)) fail(403, 'GOLD_REQUIRED', 'Album ZIP và QMST Recap dành cho tài khoản Gold còn hiệu lực.');
       const id = url.searchParams.get('momentId');
       if (!identity.test(id || '')) fail(400, 'INVALID_INPUT', 'Mã ảnh chưa hợp lệ.');
       // Resolve the URL from the user's authenticated history; never accept a client URL.

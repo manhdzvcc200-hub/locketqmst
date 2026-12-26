@@ -112,7 +112,7 @@ function cameraHarness(hash = '#feed', fetchLibrary = async path => ({ path })) 
   state.friends = []; state.boothTheme = 'original'; state.mode = 'photo';
   Object.assign(context, {
     location: { hash }, document: { body: { dataset: {}, classList: { add() {} } } }, window: {}, matchMedia: () => ({ matches: false }),
-    $$: () => [], resetRecordedVideo() {}, stopCamera() {}, video: {}, syncDecorationPreview() {},
+    $$: () => [], clips: { reset() {} }, resetRecordedVideo() {}, stopCamera() {}, video: {}, syncDecorationPreview() {},
     sharing: null, badges: { load() {} }, renderBoothThemes() {}, selectedBoothAsset: null,
     currentMembershipTier: () => state.session.membershipTier || 'free',
     studio: { openTab(tab) { context.presentDecorationTab(tab); }, setFeatures() {}, setCreativeContent(value) { shown.creative = value; }, setPublicFrames(value) { shown.frames = value; } },

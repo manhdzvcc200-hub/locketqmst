@@ -1,6 +1,21 @@
 export const LOCKET_IMAGE_SIDE = 1080;
 export const LOCKET_IMAGE_MAX_BYTES = 300_000;
 
+// Enforce the same allowlist on the server and in the browser. Other URLs
+// still go through the authenticated, owner-checked image endpoint.
+export function ownRecapImageUrl(value, ownerId) {
+  if (typeof value !== 'string' || value.length > 1024 || typeof ownerId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(ownerId)) return;
+  try {
+    const url = new URL(value);
+    const prefix = '/v0/b/locket-img/o/' + encodeURIComponent('users/' + ownerId + '/moments/thumbnails/');
+    if (url.origin !== 'https://firebasestorage.googleapis.com' || url.username || url.password || url.hash
+      || !url.pathname.startsWith(prefix) || !/^[a-zA-Z0-9_-]{1,128}[.](?:jpg|jpeg|png|webp)$/i.test(url.pathname.slice(prefix.length))
+      || [...url.searchParams].length !== 2 || url.searchParams.get('alt') !== 'media'
+      || !/^[a-zA-Z0-9_-]{1,256}$/.test(url.searchParams.get('token') || '')) return;
+    return url.href;
+  } catch { return; }
+}
+
 /** Decode pixels, including Android gallery files whose MIME type is empty. */
 export async function decodeUploadImage(source) {
   if (typeof globalThis.createImageBitmap === 'function') {
