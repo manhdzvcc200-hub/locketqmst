@@ -18,7 +18,7 @@ if [ -d "$package_directory/Payload/LocketQMST.app" ]; then
   /bin/rm -rf "$package_directory/Payload/LocketQMST.app"
 fi
 /usr/bin/ditto "$app_directory" "$package_directory/Payload/LocketQMST.app"
-ipa_path="$output_directory/LocketQMST-1.0.0-unsigned.ipa"
+ipa_path="$output_directory/LocketQMST-2.0.0-unsigned.ipa"
 /usr/bin/ditto -c -k --keepParent "$package_directory/Payload" "$ipa_path"
 unzip -t "$ipa_path"
 python3 - "$ipa_path" <<'PY'
@@ -26,10 +26,13 @@ import plistlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
     info = plistlib.loads(archive.read('Payload/LocketQMST.app/Info.plist'))
     assert info['CFBundleIdentifier'] == 'app.locketqmst.mobile'
-    assert info['CFBundleShortVersionString'] == '1.0.0'
+    assert info['CFBundleShortVersionString'] == '2.0.0'
     assert 'Payload/LocketQMST.app/native-bridge.js' in archive.namelist()
     assert archive.getinfo('Payload/LocketQMST.app/LocketQMST').file_size > 0
 print('Unsigned IPA verified for re-signing with KSign.')
 PY
 
-shasum -a 256 "$ipa_path" > "$ipa_path.sha256"
+(cd "$output_directory" && shasum -a 256 "$(basename "$ipa_path")" > "$(basename "$ipa_path").sha256")
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    bash "$project_directory/check-simulator.sh" "$output_directory" "$build_directory"
+fi

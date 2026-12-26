@@ -4,6 +4,7 @@ import UIKit
 import WebKit
 
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    var startPage = "camera"
     private static let home = URL(string: "https://locketqmst.vercel.app/#feed")!
     private static let maxDownloadSize = 128 * 1024 * 1024
     private static let obsidian = UIColor(red: 11.0 / 255.0, green: 11.0 / 255.0, blue: 13.0 / 255.0, alpha: 1)
@@ -57,7 +58,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         configureErrorPanel()
-        webView.load(URLRequest(url: Self.home))
+        let route = ["camera", "notifications", "rollcall", "profile", "chat", "settings", "streak", "friends"].contains(startPage) ? startPage : "camera"
+        webView.load(URLRequest(url: URL(string: "https://locketqmst.vercel.app/#" + route)!))
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -101,7 +103,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     private func isTrusted(_ url: URL) -> Bool {
-        url.scheme?.lowercased() == "https" && url.host?.lowercased() == Self.home.host && (url.port == nil || url.port == 443)
+        url.user == nil && url.password == nil && url.scheme?.lowercased() == "https" && url.host?.lowercased() == Self.home.host && (url.port == nil || url.port == 443)
     }
 
     private func isTrusted(_ origin: WKSecurityOrigin) -> Bool {
