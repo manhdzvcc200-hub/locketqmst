@@ -116,7 +116,7 @@ import kotlin.math.*
                     CameraOption("Khung PTB",Icons.Rounded.PhotoLibrary,Modifier.weight(1f),true,!busy) {tool=CameraTool.BOOTH}
                 }
                 if(frameMode) Hint((s.boothFrame?.item?.name ?: "Lưới 2 × 2")+" · Chụp hoặc chọn ảnh cho từng ô.",center=true)
-                if(!s.demo) TextButton(onClick={ctx.studio("camera")},enabled=!busy) {Text("Video & Studio")}
+                if(!frameMode) TextButton(onClick={s.push(Panel.Video)},enabled=!busy) {Text("Quay hoặc chọn video")}
             }
         }
     }
@@ -142,17 +142,22 @@ import kotlin.math.*
     var ready by remember {mutableStateOf(false)};var swap by remember {mutableStateOf(false)}
     var flashCapable by remember {mutableStateOf(false)};var flash by remember {mutableStateOf(false)}
     var busy by remember {mutableStateOf(false)};var controller by remember {mutableStateOf<LifecycleCameraController?>(null)}
+    var timer by remember(booth) { mutableIntStateOf(0) }
+    var counting by remember { mutableIntStateOf(0) }
+    var sequence by remember { mutableStateOf(false) }
+    fun stopTimer() { counting=0; sequence=false }
     val permission=rememberLauncherForActivityResult(RequestPermission()) { ok ->permitted=ok;denied=!ok;problem="" }
     LifecycleResumeEffect(Unit) {
         resumed=true;permitted=allowed();if(permitted) denied=false
-        onPauseOrDispose {resumed=false}
+        onPauseOrDispose {resumed=false;stopTimer()}
     }
     fun enable() {
         if(denied) ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))
         else if(!permitted) permission.launch(Manifest.permission.CAMERA)
         else { problem="";retry++ }
     }
-    LaunchedEffect(busy) { taking(busy) }
+    LaunchedEffect(busy,counting) { taking(busy || counting>0) }
+    LaunchedEffect(paused,importing,booth) { if(paused || importing || !booth) stopTimer() }
     if(permitted && resumed && !importing && !paused) {
         DisposableEffect(owner,retry,front) {
             var attached=true
@@ -183,9 +188,9 @@ import kotlin.math.*
         val camera=controller
         if(!ready || camera==null) {enable();return}
         val file=runCatching {File.createTempFile("capture-",".jpg",ctx.cacheDir)}.getOrNull()
-        if(file==null) {s.notice="Máy không đủ chỗ để lưu ảnh.";return}
+        if(file==null) {stopTimer();s.notice="Máy không đủ chỗ để lưu ảnh.";return}
         busy=true;feedback.performHapticFeedback(HapticFeedbackType.LongPress)
-        fun failed() { file.delete();busy=false;s.notice="Chưa chụp được ảnh. Hãy thử lại." }
+        fun failed() { stopTimer();file.delete();busy=false;s.notice="Chưa chụp được ảnh. Hãy thử lại." }
         try {
             camera.imageCaptureFlashMode=if(flash && flashCapable) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
             val meta=ImageCapture.Metadata().apply {isReversedHorizontal=camera.cameraSelector==CameraSelector.DEFAULT_FRONT_CAMERA}
@@ -195,22 +200,40 @@ import kotlin.math.*
                 override fun onImageSaved(result:ImageCapture.OutputFileResults) {
                     if(!scope.isActive) {file.delete();return}
                     scope.launch {
-                        try { val photo=withContext(Dispatchers.IO) {readPhoto {file.inputStream()}};if(resumed) accept(photo) }
+                        try {
+                            val photo=withContext(Dispatchers.IO) {readPhoto {file.inputStream()}}
+                            if(resumed && controller===camera) {
+                                accept(photo)
+                                if(sequence && s.boothMode && s.draft==null && s.frames.size<s.requiredPhotos) counting=timer
+                                else stopTimer()
+                            } else stopTimer()
+                        }
                         catch(e:Exception) {if(e !is CancellationException) failed()}
-                        finally {file.delete();busy=false;taking(false)}
+                        finally {file.delete();busy=false;taking(counting>0)}
                     }
                 }
             })
         } catch(_:Exception) {failed()}
     }
+    LaunchedEffect(counting,ready,resumed,paused,importing,busy) {
+        if(counting==0) return@LaunchedEffect
+        if(!ready || !resumed || paused || importing) { stopTimer();return@LaunchedEffect }
+        if(busy) return@LaunchedEffect
+        delay(1000)
+        if(counting>0 && --counting==0 && resumed && ready) shoot()
+    }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Action(if(flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,if(flash) "Tắt đèn flash" else "Bật đèn flash",ready && flashCapable && !busy,if(flash) Honey else PageText) {flash=!flash}
         Text(if(booth) "Tấm "+(s.frames.size+1)+" / "+s.requiredPhotos else "Camera",Modifier.weight(1f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,fontSize=18.sp)
-        if(s.demo) Action(Icons.Rounded.Collections,"Dùng ảnh mẫu",!busy && !importing) {
+        if(s.demo) Action(Icons.Rounded.Collections,"Dùng ảnh mẫu",!busy && !importing && counting==0) {
             busy=true
             val id=listOf(R.drawable.highland,R.drawable.afterglow,R.drawable.mooncamp)[s.frames.size%3]
             scope.launch {try {accept(withContext(Dispatchers.IO) {android.graphics.BitmapFactory.decodeResource(ctx.resources,id)})} finally {busy=false;taking(false)}}
-        } else Action(Icons.Rounded.AutoAwesome,"Mở Studio",!busy) { (ctx as MainActivity).studio("camera") }
+        }
+        Action(if(timer==0) Icons.Rounded.TimerOff else Icons.Rounded.Timer,
+            if(timer==0) "Hẹn giờ chụp" else "Hẹn giờ $timer giây",!busy && counting==0,if(timer>0) Honey else PageText) {
+            timer=when(timer) { 0->3; 3->5; else->0 }
+        }
     }
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(32.dp)).background(SurfaceShade),contentAlignment=Alignment.Center) {
         val lens=controller
@@ -229,6 +252,7 @@ import kotlin.math.*
             Box(Modifier.widthIn(max=206.dp)) { Primary(if(denied) "Mở Cài đặt" else "Bật camera") {enable()} }
             TextButton(onClick=pick) {Text("Chọn từ thư viện",color=PageText,fontWeight=FontWeight.Bold)}
         }
+        if(counting>0) Text(counting.toString(),Modifier.background(Color.Black.copy(.58f),CircleShape).padding(22.dp),color=Color.White,fontSize=42.sp,fontWeight=FontWeight.Bold)
         s.boothFrame?.let { frame ->
             val list=s.frames.toList()
             val small=remember(frame,list) { boothPhoto(list,frame,300) }
@@ -236,11 +260,15 @@ import kotlin.math.*
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-        Action(Icons.Rounded.PhotoLibrary,"Chọn ảnh",!busy && !importing,click=pick)
-        Box(Modifier.size(82.dp).clip(CircleShape).clickable(enabled=!busy && !importing,role=Role.Button) {shoot()}
-            .semantics {contentDescription=if(ready) "Chụp ảnh" else "Mở camera"}.border(4.dp,Honey,CircleShape).padding(8.dp).background(if(ready) Color.White else Muted,CircleShape))
-        Action(Icons.Rounded.Cameraswitch,"Đổi camera",ready && swap && !busy) {front=!front}
+        Action(Icons.Rounded.PhotoLibrary,"Chọn ảnh",!busy && !importing && counting==0,click=pick)
+        Box(Modifier.size(82.dp).clip(CircleShape).clickable(enabled=!busy && !importing,role=Role.Button) {
+                if(counting>0) stopTimer()
+                else if(ready && timer>0) { sequence=booth; counting=timer }
+                else shoot()
+            }.semantics {contentDescription=if(counting>0) "Dừng đếm ngược" else if(ready) "Chụp ảnh" else "Mở camera"}.border(4.dp,Honey,CircleShape).padding(8.dp).background(if(counting>0) Pink else if(ready) Color.White else Muted,CircleShape))
+        Action(Icons.Rounded.Cameraswitch,"Đổi camera",ready && swap && !busy && counting==0) {front=!front}
     }
+    if(timer>0) Hint(if(counting>0) "Chạm nút chụp để dừng" else if(booth) "Tự chụp mỗi ô sau $timer giây" else "Hẹn giờ $timer giây",center=true)
 }
 
 @Composable private fun Editor(s:MobileState,image:Bitmap,discard:()->Unit,open:(CameraTool)->Unit) {
@@ -292,6 +320,11 @@ private fun pickTime(ctx:Context,time:Instant,done:(Instant)->Unit) {
 }
 @Composable internal fun Recipients(s:MobileState) {
     val ctx=LocalContext.current
+    val video=s.video!=null
+    var confirmVideo by remember { mutableStateOf(false) }
+    if(confirmVideo) Confirm("Gửi video?", "Video gốc và chú thích sẽ được gửi cho "+s.selected.size+" bạn đã chọn.","Gửi video",{ confirmVideo=false }) {
+        confirmVideo=false; s.publishVideo()
+    }
     var term by rememberSaveable {mutableStateOf("")}
     val all=s.friends.map {it.id}.toSet()
     val results=s.friends.filter {it.matches(term)}
@@ -300,7 +333,7 @@ private fun pickTime(ctx:Context,time:Instant,done:(Instant)->Unit) {
         Toolbar(s,"Gửi đến")
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(horizontal=18.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item {Search(term,{term=it}); Loading(s,"friends")}
-            if(!s.demo && s.gold) item {
+            if(!video && !s.demo && s.gold) item {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                     Text("Hẹn giờ đăng",Modifier.weight(1f),fontWeight=FontWeight.Bold)
                     Switch(checked=s.schedule!=null,onCheckedChange={s.schedule=if(it) Instant.now().plusSeconds(600).truncatedTo(java.time.temporal.ChronoUnit.MINUTES) else null},enabled=!s.writing)
@@ -310,7 +343,7 @@ private fun pickTime(ctx:Context,time:Instant,done:(Instant)->Unit) {
                     Hint("Giờ trên điện thoại, trong 7 ngày tới.")
                 }
             }
-            if(all.isEmpty() && "friends" in s.complete) item {Hint("Bạn cần có bạn bè để gửi ảnh.")}
+            if(all.isEmpty() && "friends" in s.complete) item {Hint(if(video) "Bạn cần có bạn bè để gửi video." else "Bạn cần có bạn bè để gửi ảnh.")}
             if(all.isNotEmpty() && term.isBlank()) item {
                 TextButton(onClick={s.selected=if(s.selected==all) emptySet() else all},enabled=!s.writing) {Text(if(s.selected==all) "Bỏ chọn tất cả" else "Chọn tất cả ("+all.size+")")}
             }
@@ -327,7 +360,11 @@ private fun pickTime(ctx:Context,time:Instant,done:(Instant)->Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             if(s.demo) Hint("Ảnh thử chỉ ở trên máy và mất khi thoát bản thử.",center=true)
             val title=if(s.demo) "Thêm vào bản thử" else (if(s.schedule==null) "Gửi cho " else "Đặt lịch cho ")+s.selected.size+" bạn"
-            Primary(title,enabled=s.selected.isNotEmpty(),busy=s.writing) {s.publish()}
+            if(video) {
+                if(s.selected.size > 100) Hint("Mỗi video gửi tối đa 100 người nhận.",warning=true)
+                if(s.writing) Hint("Đang gửi video…")
+                Primary("Gửi video cho "+s.selected.size+" bạn",enabled=s.selected.size in 1..100,busy=s.writing) { confirmVideo=true }
+            } else Primary(title,enabled=s.selected.isNotEmpty(),busy=s.writing) {s.publish()}
         }
     }
 }

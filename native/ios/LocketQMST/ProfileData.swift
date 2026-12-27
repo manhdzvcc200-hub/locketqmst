@@ -12,6 +12,47 @@ struct ProfileVisit: Identifiable {
     let id:String
     let date:String
 }
+
+struct MomentReport {
+    struct Entry {
+        let person: Person
+        let date: String
+        let emoji: String
+
+        init(_ row: Object, reaction: Bool) {
+            var identity = row
+            // A reaction's id identifies the event, not its author.
+            identity["id"] = row.text("userId").nonempty ?? row.text("uid").nonempty ?? (reaction ? "" : row.text("id"))
+            identity["name"] = row.text("name").nonempty ?? row.text("full_name").nonempty ?? row.text("displayName")
+            person = Person(identity)
+            date = reaction ? row.text("createdAt") : row.text("viewedAt")
+            emoji = reaction ? row.text("reaction") : ""
+        }
+    }
+    let count: Int
+    let viewers: [Entry]?
+    let reactions: [Entry]
+    let warning: String?
+
+    init?(_ raw: Object, photo: Moment, owner: String, canReadViewers: Bool) {
+        guard !owner.clean.isEmpty, photo.userId == owner, !photo.id.clean.isEmpty, raw.text("momentId") == photo.id,
+              let total = raw.countOrNil("viewCount") ?? raw.countOrNil("count"),
+              let events = raw["reactions"] as? [Object] else { return nil }
+        count = total
+        if canReadViewers, let lock = raw["viewersLocked"] as? NSNumber,
+           CFGetTypeID(lock) == CFBooleanGetTypeID(), !lock.boolValue {
+            var ids = Set<String>()
+            let people = raw["viewers"] as? [Object] ?? raw.rows("views")
+            viewers = people.compactMap { row -> Entry? in
+                let entry = Entry(row,reaction:false)
+                guard ids.count < total, !entry.person.id.clean.isEmpty, ids.insert(entry.person.id).inserted else { return nil }
+                return entry
+            }
+        } else { viewers = nil }
+        reactions = events.map { Entry($0,reaction:true) }
+        warning = raw.rows("warnings").first?.text("message").clean.nonempty
+    }
+}
 struct ProfileVisits {
     let count:Int
     var people:[ProfileVisit]
@@ -88,4 +129,17 @@ struct ProfileAlbum {
         let pinned = pins.compactMap { id in own.first { $0.id == id } }
         return filter == .pinned ? pinned : pinned + own.filter { !pins.contains($0.id) }
     }
+}
+
+func pairedDays(_ moments:[Moment],owner:String,peer:String,now:Date = Date()) -> Int {
+    guard !owner.isEmpty, !peer.isEmpty, peer != owner else { return 0 }
+    let days = Set(ProfileAlbum(moments,owner:owner).days).intersection(ProfileAlbum(moments,owner:peer).days)
+    var calendar = Calendar(identifier:.gregorian)
+    calendar.timeZone = TimeZone(identifier:"Asia/Ho_Chi_Minh")!
+    let format = DateFormatter()
+    format.locale = Locale(identifier:"en_US_POSIX"); format.timeZone = calendar.timeZone; format.dateFormat = "yyyy-MM-dd"
+    var day = calendar.startOfDay(for:now), count = 0
+    if !days.contains(format.string(from:day)) { day = calendar.date(byAdding:.day,value:-1,to:day)! }
+    while days.contains(format.string(from:day)) { count += 1; day = calendar.date(byAdding:.day,value:-1,to:day)! }
+    return count
 }

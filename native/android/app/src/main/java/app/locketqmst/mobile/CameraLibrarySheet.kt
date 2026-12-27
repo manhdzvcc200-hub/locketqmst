@@ -1,5 +1,6 @@
 package app.locketqmst.mobile
 
+import android.content.Context
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -77,10 +78,17 @@ private fun String.asColor()=Color(android.graphics.Color.parseColor(this))
         Primary("Thêm vào ảnh",enabled=label!=null) {label?.let {apply(options,it)}}
     }
 }
+private const val FAVORITES="Yêu thích"
 @Composable internal fun CameraLibrarySheet(s:MobileState,tool:CameraTool,close:()->Unit,select:(LoadedFrame?)->Unit) {
-    val ctx=LocalContext.current as MainActivity
+    val ctx=LocalContext.current
     val owner=remember {s.session};val scope=rememberCoroutineScope()
     val booth=tool==CameraTool.BOOTH;val caption=tool==CameraTool.CAPTION
+    val canBrowse=owner==s.session && s.user!=null && (s.demo || s.mayFrame)
+    val favoriteKey=if(caption || !canBrowse) null else favoriteFrameKey(s.user?.id,s.demo,booth)
+    val preferences=remember(ctx) {ctx.getSharedPreferences("camera_favorites",Context.MODE_PRIVATE)}
+    var favorites by remember(s.session,favoriteKey) {
+        mutableStateOf(favoriteKey?.let { preferences.getStringSet(it,null)?.toSet() }.orEmpty())
+    }
     val catalog=s.catalog;val images=s.frameImages
     var presets by remember {mutableStateOf(listOf<CaptionPreset>())}
     var frames by remember {mutableStateOf(listOf<CameraFrame>())}
@@ -89,6 +97,11 @@ private fun String.asColor()=Color(android.graphics.Color.parseColor(this))
     var busy by remember {mutableStateOf("")};var loading by remember {mutableStateOf(true)}
     var issue by remember {mutableStateOf("")};var retry by remember {mutableIntStateOf(0)}
     val state=rememberLazyListState();val focus=LocalFocusManager.current
+    fun toggleFavorite(frame:CameraFrame) {
+        if(favoriteKey==null || owner!=s.session || s.authBusy || (!s.demo && !s.mayFrame) || busy.isNotEmpty()) return
+        favorites=favorites.toggledFrame(frame)
+        preferences.edit().putStringSet(favoriteKey,favorites).apply()
+    }
     fun use(item:CaptionPreset,body:String) {
         if(owner!=s.session || s.user==null) return
         if(!item.basic && !s.mayStyle) {edit=null;issue="Chọn lại caption phù hợp với tài khoản.";return}
@@ -128,7 +141,7 @@ private fun String.asColor()=Color(android.graphics.Color.parseColor(this))
                     if(!booth && s.mayStyle) {
                         val extras=catalog.get("creative-content") {s.request("creative-content")}
                         val custom=extras.rows("frames").take(100).mapNotNull {CameraFrame.community(it)}.distinctBy {it.id}
-                        frames=custom+frames
+                        frames=(custom+frames).distinctBy {it.id}
                     }
                     if(frames.isEmpty()) issue="Chưa có khung để hiển thị."
                 }
@@ -143,19 +156,24 @@ private fun String.asColor()=Color(android.graphics.Color.parseColor(this))
     LaunchedEffect(query,group) {state.scrollToItem(0)}
     val search=query.searchKey()
     val visibleCaptions=remember(presets,group,search) { presets.filter { (group.isEmpty() || group==it.group) && (search.isEmpty() || search in (it.label+" "+it.group).searchKey()) } }
-    val visibleFrames=remember(frames,group,search) { frames.filter { (group.isEmpty() || group==it.slots.size.toString()+" ô") && (search.isEmpty() || search in (it.name+" "+it.category).searchKey()) } }
+    val liked=remember(frames,favorites,canBrowse) { if(canBrowse) frames.favoriteFrames(favorites) else emptyList() }
+    val savedTitle="$FAVORITES (${liked.size})"
+    val visibleFrames=remember(frames,group,search,liked,canBrowse) {
+        val source=when { !canBrowse->emptyList(); group==FAVORITES->liked; group.isEmpty()->frames; else->frames.filter {group==it.slots.size.toString()+" ô"} }
+        if(search.isEmpty()) source else source.filter {search in (it.name+" "+it.category).searchKey()}
+    }
     Dialog(onDismissRequest={if(edit!=null) edit=null else close()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         SystemBarContrast((LocalView.current.parent as? DialogWindowProvider)?.window)
         Box(Modifier.fillMaxSize().background(PageColor).safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
             Column(Modifier.widthIn(max=580.dp).fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(tool.label,Modifier.weight(1f),fontSize=23.sp,fontWeight=FontWeight.Black,color=PageText)
-                    if(edit==null) Text((if(caption) presets.size else frames.size).toString(),Modifier.padding(horizontal=12.dp),color=Honey,fontWeight=FontWeight.Bold)
+                    if(edit==null && (caption || canBrowse)) Text((if(caption) presets.size else frames.size).toString(),Modifier.padding(horizontal=12.dp),color=Honey,fontWeight=FontWeight.Bold)
                     Action(Icons.Rounded.Close,"Đóng thư viện",click=close)
                 }
                 val editor=edit
                 if(editor!=null) { CaptionTool(editor,s,{edit=null},::use);return@Column }
-                if(!caption && !s.demo && !s.mayFrame) {
+                if(!caption && !canBrowse) {
                     Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                         Empty(Icons.Rounded.Lock,"Khung dành cho Gold","Bạn vẫn có thể chụp ảnh đơn hoặc ghép 4 ảnh ngay trên máy.")
                         Primary("Trở về camera",click=close)
@@ -166,17 +184,25 @@ private fun String.asColor()=Color(android.graphics.Color.parseColor(this))
                 Field(query,{query=it.takeCodePoints(90)},if(caption) "Tìm caption, cảm xúc…" else "Tìm tên khung…",leading={Icon(Icons.Rounded.Search,null,tint=Muted)},trailing={
                     if(query.isNotBlank()) IconButton(onClick={ query="" }) {Icon(Icons.Rounded.Cancel,"Xóa từ khóa")}
                 })
-                if(groups.isNotEmpty()) LibraryChoices(listOf("Tất cả")+groups,group.ifEmpty {"Tất cả"}) {group=if(it=="Tất cả") "" else it;focus.clearFocus()}
+                if(!caption || groups.isNotEmpty()) {
+                    val options=if(caption) listOf("Tất cả") else listOf("Tất cả",savedTitle)
+                    val active=if(!caption && group==FAVORITES) savedTitle else group.ifEmpty {"Tất cả"}
+                    LibraryChoices(options+groups,active) {
+                        group=when {it=="Tất cả"->"";!caption && it==savedTitle->FAVORITES;else->it}
+                        focus.clearFocus()
+                    }
+                }
                 if(issue.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {Hint(issue,warning=true)};TextButton(onClick={retry++}) {Text("Thử lại")}
                 }
                 if(loading || busy.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(Modifier.fillMaxWidth().weight(1f),state=state,contentPadding=PaddingValues(top=5.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     if(!caption && s.demo) item {Hint(if(booth) "Khung mẫu · Chọn một khung rồi chụp từng ô. Đăng nhập Gold để mở kho PTB." else "Khung mẫu · Đăng nhập Gold để mở kho khung ảnh.")}
-                    if(booth && !s.demo) item {TextButton(onClick={close();ctx.studio("booth")}) {Text("Chụp tự động và PTB Live trong Studio  ↗")}}
                     if(caption && s.preset!=null) item {TextButton(onClick={s.preset=null;close()}) {Text("Dùng chữ thường, giữ nội dung")}}
                     if(!caption && !booth && s.selectedFrame!=null) item {TextButton(onClick={select(null)}) {Text("Gỡ khung")}}
-                    if(!loading && issue.isBlank() && visibleCaptions.isEmpty() && visibleFrames.isEmpty()) item {Hint("Không tìm thấy mẫu phù hợp.")}
+                    if(!loading && issue.isBlank() && visibleCaptions.isEmpty() && visibleFrames.isEmpty()) item {
+                        Hint(if(!caption && group==FAVORITES && liked.isEmpty()) "Chạm vào tim trên khung để lưu vào mục Yêu thích." else "Không tìm thấy mẫu phù hợp.")
+                    }
                     if(caption) items(visibleCaptions,key={it.id}) { item ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ProfileSurface).clickable(role=Role.Button) {
                             focus.clearFocus()
@@ -199,6 +225,12 @@ private fun String.asColor()=Color(android.graphics.Color.parseColor(this))
                                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(if(booth) Color(0xff3c3a47) else Color(0xff898696)),contentAlignment=Alignment.Center) {
                                         thumb?.let {Image(it.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Fit)} ?: Icon(Icons.Rounded.Photo,null,tint=Color.White)
                                         if(booth) Text(frame.slots.size.toString()+" ô",Modifier.align(Alignment.TopStart).padding(5.dp).background(Ink.copy(.78f),CircleShape).padding(horizontal=8.dp,vertical=3.dp),fontSize=12.sp,color=Color.White)
+                                        val favorite=frame.id in favorites
+                                        IconButton(onClick={toggleFavorite(frame)},enabled=busy.isEmpty(),modifier=Modifier.align(Alignment.TopEnd).size(48.dp).semantics { selected=favorite }) {
+                                            Icon(if(favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                if(favorite) "Bỏ yêu thích ${frame.name}" else "Yêu thích ${frame.name}",
+                                                Modifier.background(PageColor.copy(.94f),CircleShape).padding(7.dp).size(19.dp),tint=if(favorite) Pink else PageText)
+                                        }
                                         if(busy==frame.key) Progress()
                                     }
                                     Text(frame.name,Modifier.padding(top=7.dp),fontSize=14.sp,lineHeight=18.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)

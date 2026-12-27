@@ -46,6 +46,31 @@ import Foundation
         var bad = raw.first { !$0.rows("windows").isEmpty }!
         bad["windows"] = Array(repeating:["x":0.9,"y":0,"width":0.3,"height":1],count:2)
         precondition(CameraFrame(bad,booth:true,local:true) == nil)
-        print("401 captions, 128 basic presets, tools, community visibility and 2–6 cell PTB layouts passed.")
+        checkFavorites(design,custom,frames)
+        print("401 captions, 128 basic presets, tools, scoped frame favorites, community visibility and 2–6 cell PTB layouts passed.")
+    }
+    static func checkFavorites(_ design:CameraFrame,_ custom:Object,_ frames:[CameraFrame]) {
+        let suite="qmst.tests.favorites."+UUID().uuidString
+        let defaults=UserDefaults(suiteName:suite)!
+        defer {defaults.removePersistentDomain(forName:suite)}
+        precondition(FrameFavorites.key(userID:nil,demo:false,booth:false)==nil)
+        precondition(FrameFavorites.key(userID:" ",demo:true,booth:false)==nil)
+        let user=FrameFavorites.key(userID:"me",demo:false,booth:false)!
+        let other=FrameFavorites.key(userID:"other",demo:false,booth:false)!
+        let booth=FrameFavorites.key(userID:"me",demo:false,booth:true)!
+        let demo=FrameFavorites.key(userID:"me",demo:true,booth:false)!
+        let sample=frames.first(where:{$0.booth})!
+        precondition(FrameFavorites.toggle(design,key:user,defaults:defaults)==[design.id])
+        precondition(FrameFavorites.toggle(sample,key:booth,defaults:defaults)==[sample.id])
+        for key in [other,demo] {precondition(FrameFavorites.load(key,defaults:defaults).isEmpty)}
+        let saved=FrameFavorites.load(user,defaults:defaults)
+        precondition(saved==[design.id] && FrameFavorites.inCatalog(frames,ids:saved).isEmpty)
+        var edited=custom
+        edited["name"]="Tết";edited["enabled"]=true
+        let renamed=CameraFrame(community:edited)!
+        precondition(FrameFavorites.inCatalog(frames+[renamed],ids:saved).map(\.name)==["Tết"])
+        precondition(FrameFavorites.toggle(renamed,key:user,defaults:defaults).isEmpty)
+        precondition(FrameFavorites.load(user,defaults:defaults).isEmpty)
+        precondition(FrameFavorites.load(booth,defaults:defaults)==[sample.id])
     }
 }

@@ -70,4 +70,22 @@ class CameraLibraryTest {
         CameraCatalog().get("photobooth-library") {calls++;JSONObject()}
         assertEquals(3,calls)
     }
+    @Test fun favoriteKeysSeparateAccountsDemoAndLibraries() {
+        assertNull(favoriteFrameKey(null,false,false))
+        assertNull(favoriteFrameKey("  ",true,false))
+        val keys=listOf(favoriteFrameKey("me",false,false),favoriteFrameKey("another",false,false),
+            favoriteFrameKey("me",true,false),favoriteFrameKey("me",true,true),favoriteFrameKey("me",false,true))
+        assertEquals(5,keys.filterNotNull().distinct().size)
+    }
+    @Test fun favoritesSurviveEditsButOnlyShowCurrentLibraryEntries() {
+        val first=CameraFrame("community/one","Xuân","","",emptyList())
+        val renamed=first.copy(name="Tết")
+        val other=first.copy(id="two")
+        val ids=emptySet<String>().toggledFrame(first).toggledFrame(other)
+        assertEquals(setOf(first.id,other.id),ids)
+        assertEquals(listOf(renamed),listOf(renamed).favoriteFrames(ids))
+        assertTrue(emptyList<CameraFrame>().favoriteFrames(ids).isEmpty())
+        assertEquals(setOf(other.id),ids.toggledFrame(renamed))
+        assertTrue(ids.toggledFrame(other).toggledFrame(renamed).isEmpty())
+    }
 }

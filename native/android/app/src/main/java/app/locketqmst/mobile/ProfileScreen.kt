@@ -38,10 +38,10 @@ internal val CompactProfile:Boolean @Composable get()=LocalConfiguration.current
 
 @Composable internal fun Profile(s:MobileState) {
     val me=s.user ?: return
-    val ctx=LocalContext.current as MainActivity
+    val ctx=LocalContext.current
     var leave by remember { mutableStateOf(false) }
     var story by remember(s.session,me.id) { mutableStateOf(false) }
-    var recapDemo by remember { mutableStateOf(false) }
+    var recap by remember { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(AlbumFilter.ALL) }
     var selectedDay by rememberSaveable { mutableStateOf<String?>(null) }
     val preferences=remember(ctx) { ctx.getSharedPreferences("profile_pins",Context.MODE_PRIVATE) }
@@ -68,14 +68,12 @@ internal val CompactProfile:Boolean @Composable get()=LocalConfiguration.current
         }
     }
     if(story) StoryEditor(s) { story=false }
-    if(recapDemo) Confirm("QMST Recap","Đăng nhập để ghép kỷ niệm thành video. Bạn cũng có thể tạo Story bằng ảnh mẫu ngay trên máy.","Tạo Story",{ recapDemo=false }) {
-        recapDemo=false; story=true
-    }
+    if(recap) StoryEditor(s,recap=true) { recap=false }
     Screen(s,Tab.PROFILE) {
         item("profile-heading") { ProfileHeader(s) }
         item("profile-card") {
             ProfileCard(s,me,count,s.demo || (enabled && s.showBadge)) {
-                if(s.demo) recapDemo=true else ctx.studio("recap")
+                if(s.demo || s.profileAccess.valid()) recap=true else s.notice="QMST Recap dành cho tài khoản Gold còn hiệu lực."
             }
         }
         item("album-controls") {
@@ -94,7 +92,7 @@ internal val CompactProfile:Boolean @Composable get()=LocalConfiguration.current
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                 for(m in row) key(m.id) {
                     Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(16.dp))) {
-                        Photo(s,m,Modifier.fillMaxSize().clickable(role=Role.Button,onClickLabel="Xem ảnh") { s.push(Panel.ViewPhoto(m)) })
+                        Photo(s,m,Modifier.fillMaxSize().clickable(role=Role.Button,onClickLabel="Xem ảnh") { s.push(Panel.ViewPhoto(m,photos)) })
                         if(enabled) {
                             val pinned=m.id in pins
                             IconButton(onClick={

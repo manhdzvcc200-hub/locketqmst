@@ -42,15 +42,22 @@ import java.util.UUID
     }
 }
 @Composable internal fun Tools(s:MobileState) {
-    val ctx=LocalContext.current as MainActivity
     val settings=s.panels.lastOrNull()==Panel.Settings
     var story by remember(s.session) { mutableStateOf(false) }
+    var recap by remember(s.session) { mutableStateOf(false) }
     if(story) StoryEditor(s) { story=false }
+    if(recap) StoryEditor(s,recap=true) { recap=false }
     Column(Modifier.fillMaxSize()) {
         Toolbar(s,if(settings) "Cài đặt" else "Tiện ích")
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(!settings) Entry(Icons.Rounded.AutoAwesome,"Story QMST","Ghép tối đa 4 ảnh") { story=true }
             AppearanceMenu()
+            if(settings && !s.demo && s.profileAccess.valid()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("Hiện huy hiệu Gold",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                    Switch(checked=s.showBadge,onCheckedChange=s::setBadge,enabled=!s.writing && "profile-preferences" !in s.loading)
+                }
+            }
             Entry(Icons.Rounded.Person,"Chỉnh sửa hồ sơ") { s.push(Panel.EditProfile) }
             Entry(Icons.Rounded.LocalFireDepartment,"Chuỗi và thành tích") { s.push(Panel.Streak) }
             Entry(Icons.Rounded.DateRange,"Rollcall","Album theo tuần") { s.push(Panel.Rollcall) }
@@ -58,13 +65,13 @@ import java.util.UUID
             if(s.demo) Hint("Bản thử chỉ dùng dữ liệu trên máy. Đăng nhập để đồng bộ với bạn bè và sử dụng thêm công cụ.")
             else {
                 if(s.gold) Entry(Icons.Rounded.EventAvailable,"Lịch đăng ảnh") { s.push(Panel.Schedule) }
-                Head("Studio mở rộng")
-                Hint("Các công cụ sau mở trang LocketQMST trong ứng dụng và cần kết nối mạng.")
-                Entry(Icons.Rounded.Movie,"QMST Recap") {ctx.studio("recap")}
-                Entry(Icons.Rounded.PhotoLibrary,"Khung PTB và chụp tự động") {ctx.studio("booth")}
-                Entry(Icons.Rounded.VideoCameraBack,"Video và Photobooth Live") {ctx.studio("camera")}
-                Entry(Icons.Rounded.Collections,"Kỷ niệm và album") {ctx.studio("profile")}
-                Entry(Icons.Rounded.Settings,"Cài đặt tài khoản") {ctx.studio("settings")}
+            }
+            if(!settings) {
+                Entry(Icons.Rounded.Movie,"QMST Recap","Ghép ảnh thành video") {
+                    if(s.demo || s.profileAccess.valid()) recap=true else s.notice="QMST Recap dành cho tài khoản Gold còn hiệu lực."
+                }
+                Entry(Icons.Rounded.PhotoLibrary,"Camera và Photobooth","Chọn khung, chụp từng ô hoặc chụp tự động") { s.panels.clear(); s.switch(Tab.CAMERA) }
+                Entry(Icons.Rounded.Collections,"Kỷ niệm và album","Xem lại ảnh bạn đã đăng") { s.panels.clear();s.mine=true;s.switch(Tab.HOME) }
             }
             Text("LocketQMST · "+BuildConfig.VERSION_NAME,Modifier.fillMaxWidth().padding(vertical=16.dp),color=Muted,textAlign=TextAlign.Center,fontSize=13.sp)
         }
@@ -137,7 +144,6 @@ import java.util.UUID
     }
 }
 @Composable internal fun Streak(s:MobileState) {
-    val ctx=LocalContext.current as MainActivity
     val count=s.streak;val next=listOf(3,7,14,30,100,365).firstOrNull {it>count} ?: ((count/365)+1)*365
     Column(Modifier.fillMaxSize()) {
         Toolbar(s,"Chuỗi ngày đăng")
@@ -155,9 +161,45 @@ import java.util.UUID
                 } }
             }
             Primary("Chụp khoảnh khắc",icon=Icons.Rounded.PhotoCamera) {s.panels.clear();s.switch(Tab.CAMERA)}
-            if(!s.demo) Entry(Icons.Rounded.PeopleAlt,"Chuỗi đôi và khiên bảo vệ","Mở trong Studio") {ctx.studio("streak")}
+            PairStreak(s)
         }
     }
+}
+@Composable private fun PairStreak(s:MobileState) {
+    var confirm by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(s.session) { s.load("friends"); s.load("history"); s.load("feed") }
+    if(!s.demo && s.profileAccess.valid() && (s.shields ?: 0)>0) {
+        TextButton(onClick={confirm=true},enabled=!s.writing) { Text("Bảo vệ ngày hôm qua") }
+        if(confirm) Confirm("Dùng một khiên?","QMST sẽ kiểm tra hôm qua có bị ngắt chuỗi hay không. Khiên chỉ áp dụng cho chuỗi cá nhân trên QMST.","Dùng khiên",{confirm=false}) {
+            confirm=false; s.protectYesterday()
+        }
+    }
+    HorizontalDivider()
+    Head("Chuỗi đôi")
+    val peer=s.friends.firstOrNull { it.id==selected } ?: s.friends.firstOrNull()
+    if(peer!=null) {
+        Box {
+            TextButton(onClick={picker=true}) { Text(peer.name); Icon(Icons.Rounded.ArrowDropDown,"Chọn bạn") }
+            DropdownMenu(expanded=picker,onDismissRequest={picker=false}) {
+                for(p in s.friends) DropdownMenuItem(text={Text(p.name)},onClick={selected=p.id;picker=false})
+            }
+        }
+        val today=LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))
+        val count=remember(s.history.items,s.feed.items,peer.id,today) {
+            pairedDays(s.history.items+s.feed.items,s.user?.id.orEmpty(),peer.id,today)
+        }
+        Text("$count ngày liên tiếp",fontWeight=FontWeight.Bold,color=Honey)
+        Hint("Chỉ tính những ngày cả hai cùng đăng trong phần ảnh đã tải, theo giờ Việt Nam.",center=true)
+        if(s.hasMore("feed") || s.hasMore("history")) TextButton(onClick={
+            if(s.hasMore("feed")) s.refresh("feed",true)
+            if(s.hasMore("history")) s.refresh("history",true)
+        },enabled="feed" !in s.loading && "history" !in s.loading) { Text("Tải thêm kỷ niệm") }
+    } else if("friends" in s.complete) Hint("Chưa có bạn để tạo chuỗi đôi.")
+    Loading(s,"friends")
+    Loading(s,"feed")
+    Loading(s,"history")
 }
 @Composable internal fun Rollcall(s:MobileState) {
     var offset by rememberSaveable {mutableIntStateOf(0)}
@@ -182,7 +224,7 @@ import java.util.UUID
         key(offset) {LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             if(loading) item {Progress()} else if(issue.isNotBlank()) item {Hint(issue,warning=true);TextButton(onClick={retry++}) {Text("Thử lại")}}
             else if(page.isEmpty()) item {Empty(Icons.Rounded.DateRange,"Chưa có ảnh","Tuần này chưa có ảnh trong Rollcall.")}
-            items(page,key={it.id}) {MomentRow(s,it)}
+            items(page,key={it.id}) {MomentRow(s,it,photos=page)}
         } }
     }
 }
@@ -224,25 +266,11 @@ import java.util.UUID
 
 @Composable internal fun ActivityList(s:MobileState,standalone:Boolean=false) {
     var current by remember {mutableStateOf<Moment?>(null)}
-    var report by remember {mutableStateOf<JSONObject?>(null)}
-    var busy by remember {mutableStateOf(false)};var retry by remember {mutableIntStateOf(0)}
-    var issue by remember {mutableStateOf("")}
+    current?.let { m -> PhotoActivitySheet(s,m) { current = null } }
     LaunchedEffect(Unit) {
         s.load("history"); s.load("friend-requests",force=true); s.load("conversations",force=true); s.load("friends")
     }
     LaunchedEffect(Unit) { s.refreshBanner() }
-    LaunchedEffect(current,retry) {
-        val m=current ?:return@LaunchedEffect
-        report=null;busy=true;issue=""
-        try {
-            if(!s.demo) {
-                val data=s.request("moment-activity?momentId="+encode(m.id))
-                if(data.str("momentId")!=m.id) throw AppError("Không xác nhận được khoảnh khắc.")
-                report=data
-            }
-        } catch(e:Exception) {if(e !is CancellationException) { if((e as? AppError)?.expired==true) s.handle(e) else issue=(e as? AppError)?.message ?: "Chưa xem được lượt tương tác." } }
-        finally {busy=false}
-    }
     Column(Modifier.fillMaxSize()) {
         if(!standalone) Toolbar(s,"Thông báo")
         val list=rememberLazyListState()
@@ -273,15 +301,7 @@ import java.util.UUID
                 items(s.history.items,key={it.id}) {m->Photo(s,m,Modifier.size(96.dp).clip(RoundedCornerShape(18.dp)).then(if(m==current) Modifier.border(3.dp,Honey,RoundedCornerShape(18.dp)) else Modifier).clickable {current=m})}
                 if(s.history.cursor!=null) item {Action(Icons.Rounded.Add,"Tải ảnh cũ") {s.refresh("history",true)}}
             } }
-            if(busy) item {Progress()} else if(issue.isNotBlank()) item { Hint(issue,warning=true);TextButton(onClick={retry++}) {Text("Thử lại")} }
-            else if(s.demo) item {Hint("Ảnh thử không có lượt xem thật.")}
-            else report?.let {raw->
-                item {Head("Lượt xem · "+raw.optInt("viewCount"));if(raw.optBoolean("viewersLocked")) Hint("Danh sách người xem dành cho Gold.")}
-                if(!raw.optBoolean("viewersLocked")) items(raw.rows("viewers")) {v -> PersonRow(s.person(v.str("uid"),Person(v)),detail=relative(v.str("viewedAt"))) }
-                val reactions=raw.rows("reactions")
-                item {Head("Cảm xúc · "+reactions.size); raw.rows("warnings").forEach {Hint(it.str("message"),warning=true)} }
-                items(reactions) {r ->Row(verticalAlignment=Alignment.CenterVertically) {PersonRow(s.person(r.str("userId")),Modifier.weight(1f),relative(r.str("createdAt")));Text(r.str("reaction"),fontSize=26.sp)} }
-            }
+
         }
     }
 }

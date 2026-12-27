@@ -147,10 +147,41 @@ struct StreakDetails:View {
                 }
             }
             Button("Chụp khoảnh khắc") { dismiss(); s.tab = .camera }.buttonStyle(Press(primary:true))
-            if !s.isDemo { Button("Chuỗi đôi và khiên trong Studio") {
-                dismiss();DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { if s.user != nil && !s.isDemo {s.studio = StudioRoute(id:"streak")} }
-            }.frame(minHeight:44) }
+            PairStreak()
         }.padding(.top,14)
+    }
+}
+private struct PairStreak:View {
+    @EnvironmentObject private var s:MobileStore
+    @State private var confirm = false
+    @State private var selected = ""
+    var body:some View {
+        VStack(spacing:12) {
+            if !s.isDemo && s.profileAccess.valid() && (s.shields ?? 0) > 0 {
+                Button("Bảo vệ ngày hôm qua") { confirm = true }.disabled(s.writing).frame(minHeight:44)
+                    .confirmationDialog("Dùng một khiên?",isPresented:$confirm,titleVisibility:.visible) {
+                        Button("Dùng khiên") { Task { await s.protectYesterday() } }
+                        Button("Hủy",role:.cancel) {}
+                    } message: { Text("QMST sẽ kiểm tra hôm qua có bị ngắt chuỗi hay không. Khiên chỉ áp dụng cho chuỗi cá nhân trên QMST.") }
+            }
+            Divider()
+            Text("Chuỗi đôi").font(.headline)
+            if let peer = s.friends.first(where:{ $0.id == selected }) ?? s.friends.first {
+                Menu {
+                    ForEach(s.friends) { person in Button(person.name) { selected = person.id } }
+                } label: { Label(peer.name,systemImage:"chevron.down").frame(minHeight:44) }
+                let count = pairedDays(s.history.items+s.feed.items,owner:s.user?.id ?? "",peer:peer.id)
+                Text("\(count) ngày liên tiếp").font(.headline).foregroundColor(.gold)
+                Text("Chỉ tính những ngày cả hai cùng đăng trong phần ảnh đã tải, theo giờ Việt Nam.").font(.subheadline).foregroundColor(.muted).multilineTextAlignment(.center)
+                if s.feed.nextFeedPage != nil || s.history.cursor != nil {
+                    Button("Tải thêm kỷ niệm") { Task {
+                        if s.feed.nextFeedPage != nil { await s.load("feed",more:true) }
+                        if s.history.cursor != nil { await s.load("history",more:true) }
+                    } }.disabled(s.loading.contains("feed") || s.loading.contains("history")).frame(minHeight:44)
+                }
+            } else if s.completed.contains("friends") { Text("Chưa có bạn để tạo chuỗi đôi.").foregroundColor(.muted) }
+            LoadState(key:"friends"); LoadState(key:"feed"); LoadState(key:"history")
+        }.task { await s.load("friends"); await s.load("history"); await s.load("feed") }
     }
 }
 struct WeeklyAlbum:View {
@@ -202,39 +233,122 @@ struct WeeklyAlbum:View {
     }
 }
 
+struct ActivityButton: View {
+    let photo: Moment
+    @EnvironmentObject private var s: MobileStore
+    @State private var showing = false
+    var body: some View {
+        if photo.userId == s.user?.id {
+            Button { showing = true } label: {
+                HStack(spacing:10) {
+                    Image(systemName:"eye").foregroundColor(.gold)
+                    Text("Lượt xem và cảm xúc").font(.subheadline.bold())
+                    Spacer()
+                    Image(systemName:"chevron.right").font(.footnote).foregroundColor(.muted)
+                }.padding(.horizontal,16).frame(minHeight:48).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
+            }.buttonStyle(.plain)
+            .sheet(isPresented:$showing) {
+                NavigationView {
+                    ScrollView {
+                        LazyVStack(alignment:.leading,spacing:16) {
+                            HStack(spacing:14) {
+                                Photo(moment:photo).frame(width:76,height:76).clipShape(RoundedRectangle(cornerRadius:16))
+                                VStack(alignment:.leading,spacing:6) {
+                                    Text(photo.caption.nonempty ?? "Ảnh của bạn").font(.headline).lineLimit(3)
+                                    Text(photo.date.relative).foregroundColor(.muted).font(.footnote)
+                                }
+                            }
+                            ActivityDetails(photo:photo)
+                        }.padding(18).frame(maxWidth:560)
+                    }.background(Color.ink.ignoresSafeArea()).navigationTitle("Lượt xem và cảm xúc").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { showing = false } } }
+                }.navigationViewStyle(.stack).foregroundColor(.pageText).tint(.gold).notices(s).environmentObject(s)
+            }
+        }
+    }
+}
+
+private struct ActivityDetails: View {
+    let photo: Moment
+    @EnvironmentObject private var s: MobileStore
+    @State private var report: MomentReport?
+    @State private var problem = ""
+    @State private var revision = 0
+    private func load() async {
+        guard !s.isDemo, !s.signingOut, let owner = s.user?.id, !owner.isEmpty, owner == photo.userId else { return }
+        let session = s.sessionNumber
+        report = nil; problem = ""
+        do {
+            let raw = try await s.request("moment-activity",query:["momentId":photo.id])
+            guard !Task.isCancelled, session == s.sessionNumber, owner == s.user?.id else { return }
+            guard let result = MomentReport(raw,photo:photo,owner:owner,canReadViewers:s.canReadViewers) else {
+                throw MobileFailure("Chưa đọc được lượt xem và cảm xúc của ảnh này.")
+            }
+            report = result
+        } catch {
+            guard !Task.isCancelled, session == s.sessionNumber else { return }
+            if (error as? MobileFailure)?.expired == true { s.handle(error) }
+            else { problem = error.localizedDescription }
+        }
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            if s.isDemo { Text("Ảnh thử không có lượt xem thật.").foregroundColor(.muted) }
+            else if photo.userId == s.user?.id && !s.signingOut {
+                if let data = report {
+                    viewers(data)
+                    Divider()
+                    reactions(data)
+                } else if !problem.isEmpty { Text(problem).foregroundColor(.warningText) }
+                else { ProgressView().tint(.gold).frame(maxWidth:.infinity) }
+                if report != nil || !problem.isEmpty {
+                    Button(problem.isEmpty ? "Cập nhật" : "Thử lại") { revision += 1 }.frame(minHeight:44)
+                }
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading)
+        .task(id:revision) { await load() }
+        .task { await s.load("friends") }
+        .task(id:s.profileAccess) {
+            guard let until = s.profileAccess.until, s.canReadViewers else { return }
+            while until.timeIntervalSinceNow > 0 {
+                let wait = min(86400,max(0,until.timeIntervalSinceNow))
+                do { try await Task.sleep(nanoseconds:UInt64(wait * 1_000_000_000)) } catch { return }
+            }
+            if !Task.isCancelled { report = nil; revision += 1 }
+        }
+    }
+    @ViewBuilder private func viewers(_ data: MomentReport) -> some View {
+        Text("Người đã xem · \(data.count)").font(.headline)
+        if s.canReadViewers, let people = data.viewers {
+            ForEach(people.indices,id:\.self) { index in
+                let entry = people[index]
+                PersonLine(person:s.person(entry.person.id,fallback:entry.person),subtitle:entry.date.relative)
+            }
+            if data.count == 0 { Text("Chưa có ai xem ảnh này.").foregroundColor(.muted) }
+            else if people.count < data.count { Text("Locket chưa trả đủ danh sách người xem.").foregroundColor(.muted) }
+        } else {
+            Label(s.canReadViewers ? "Locket chưa cho phép xem danh sách này." : "Danh sách người xem dành cho Gold.",systemImage:"lock").foregroundColor(.muted)
+        }
+    }
+    @ViewBuilder private func reactions(_ data: MomentReport) -> some View {
+        Text(data.warning == nil ? "Cảm xúc · \(data.reactions.count)" : "Cảm xúc").font(.headline)
+        if let warning = data.warning { Text(warning).foregroundColor(.warningText) }
+        else if data.reactions.isEmpty { Text("Chưa có ai thả cảm xúc.").foregroundColor(.muted) }
+        ForEach(data.reactions.indices,id:\.self) { index in
+            let entry = data.reactions[index]
+            let viewer = s.canReadViewers ? data.viewers?.first(where:{ $0.person.id == entry.person.id })?.person : nil
+            HStack {
+                PersonLine(person:s.person(entry.person.id,fallback:viewer ?? entry.person),subtitle:entry.date.relative)
+                Text(entry.emoji).font(.title2).lineLimit(1)
+            }
+        }
+    }
+}
+
 struct PhotoActivity:View {
     var standalone = false
     @EnvironmentObject private var s:MobileStore
     @State private var current:Moment?
-    @State private var data:Object?
-    @State private var problem = ""
-    @State private var busy = false
-    private func load(_ photo:Moment) async {
-        guard !s.isDemo, !busy else { return };busy = true;data = nil;problem = "";defer {busy = false}
-        do {
-            let raw = try await s.request("moment-activity",query:["momentId":photo.id])
-            guard raw.text("momentId") == photo.id else { throw MobileFailure("Không xác nhận được khoảnh khắc.") }
-            data = raw
-        } catch { if (error as? MobileFailure)?.expired == true {s.handle(error)} else {problem = error.localizedDescription} }
-    }
-    @ViewBuilder private func detail(_ report:Object) -> some View {
-        Text("Lượt xem · \(report.int("viewCount"))").font(.headline)
-        if report.flag("viewersLocked") { Text("Danh sách người xem dành cho Gold.").foregroundColor(.muted) }
-        else {
-            let viewers = report.rows("viewers")
-            ForEach(viewers.indices,id:\.self) { index in
-                let raw = viewers[index]
-                PersonLine(person:s.person(raw.text("uid"),fallback:Person(raw)),subtitle:raw.text("viewedAt").relative)
-            }
-        }
-        let reactions = report.rows("reactions")
-        Text("Cảm xúc · \(reactions.count)").font(.headline)
-        if let message = report.rows("warnings").first?.text("message") { Text(message).foregroundColor(.warningText) }
-        ForEach(reactions.indices,id:\.self) { index in
-            let raw = reactions[index]
-            HStack { PersonLine(person:s.person(raw.text("userId")),subtitle:raw.text("createdAt").relative); Text(raw.text("reaction")).font(.title) }
-        }
-    }
     var body:some View {
         LazyVStack(alignment:.leading,spacing:14) {
             if s.isDemo {
@@ -264,18 +378,17 @@ struct PhotoActivity:View {
             ScrollView(.horizontal,showsIndicators:false) {
                 LazyHStack(spacing:10) {
                     ForEach(s.history.items) { photo in
-                        Button { current = photo; Task {await load(photo)} } label: {
+                        Button { current = photo } label: {
                             Photo(moment:photo).frame(width:94,height:94).clipShape(RoundedRectangle(cornerRadius:18))
                                 .overlay(RoundedRectangle(cornerRadius:18).stroke(current?.id == photo.id ? Color.gold:.clear,lineWidth:3))
-                        }.buttonStyle(.plain).disabled(busy)
+                        }.buttonStyle(.plain)
                     }
                     if s.history.cursor != nil { RoundAction(symbol:"plus",label:"Tải ảnh cũ") {Task {await s.load("history",more:true)}} }
                 }.padding(3)
             }.frame(height:102)
-            if busy {ProgressView().tint(.gold)}
-            if !problem.isEmpty, let item = current {Text(problem).foregroundColor(.warningText);Button("Thử lại") {Task {await load(item)}}}
-            if s.isDemo {Text("Ảnh thử không có lượt xem thật.").foregroundColor(.muted)}
-            if let report = data { detail(report) }
+            if let photo = current, s.history.items.contains(where:{ $0.id == photo.id }) {
+                ActivityDetails(photo:photo).id(photo.id)
+            }
         }.task { if !standalone { await s.openTab(.notifications) } }
     }
 }

@@ -18,7 +18,7 @@ if [ -d "$package_directory/Payload/LocketQMST.app" ]; then
   /bin/rm -rf "$package_directory/Payload/LocketQMST.app"
 fi
 /usr/bin/ditto "$app_directory" "$package_directory/Payload/LocketQMST.app"
-ipa_path="$output_directory/LocketQMST-2.1.0-unsigned.ipa"
+ipa_path="$output_directory/LocketQMST-2.2.0-unsigned.ipa"
 /usr/bin/ditto -c -k --keepParent "$package_directory/Payload" "$ipa_path"
 unzip -t "$ipa_path"
 python3 - "$ipa_path" <<'PY'
@@ -26,9 +26,9 @@ import json, plistlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
     info = plistlib.loads(archive.read('Payload/LocketQMST.app/Info.plist'))
     assert info['CFBundleIdentifier'] == 'app.locketqmst.mobile'
-    assert info['CFBundleShortVersionString'] == '2.1.0'
-    assert info['CFBundleVersion'] == '3'
-    assert 'Payload/LocketQMST.app/native-bridge.js' in archive.namelist()
+    assert info['CFBundleShortVersionString'] == '2.2.0'
+    assert info['CFBundleVersion'] == '4'
+    assert not any(path.endswith(('.html','.js')) for path in archive.namelist())
     captions = json.loads(archive.read('Payload/LocketQMST.app/captions.json'))
     frames = json.loads(archive.read('Payload/LocketQMST.app/frames.json'))
     assert len({row['id'] for row in captions}) == 401 and sum(row['basic'] for row in captions) == 128

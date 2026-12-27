@@ -106,11 +106,11 @@ private struct StoryThumbnail: View {
 }
 
 @MainActor struct StoryEditor: View {
-    struct Owner: Identifiable { let id: String; let session: Int }
+    struct Owner: Identifiable { let id: String; let session: Int; var recap = false }
     private struct Request: Equatable { let photos: [StoryPhoto]; let attempt: Int }
     private struct Frame { let photo: StoryPhoto; let image: UIImage }
     private struct Draft: Equatable { let photos: [StoryPhoto]; let title: String; let theme: StoryTheme }
-    private struct Preview: Identifiable { let id = UUID(); let draft: Draft; let image: UIImage }
+    private struct Preview: Identifiable { let id = UUID(); let draft: Draft; let image: UIImage; var video: URL? }
 
     let owner: Owner
     @EnvironmentObject private var s: MobileStore
@@ -126,9 +126,12 @@ private struct StoryThumbnail: View {
     @State private var title = ""
     @State private var preview: Preview?
     @State private var share: Preview?
+    @State private var exporting: Task<Void,Never>?
+    @State private var exportError = false
 
     private var active: Bool {
         !owner.id.isEmpty && s.user?.id == owner.id && s.sessionNumber == owner.session && !s.signingOut
+            && (!owner.recap || s.isDemo || s.profileAccess.valid())
     }
 
     private var available: [StoryPhoto] {
@@ -151,10 +154,10 @@ private struct StoryThumbnail: View {
         let current = ready && preview?.draft == draft ? preview : nil
         VStack(spacing:0) {
             HStack {
-                (Text("Story ") + Text("QMST").foregroundColor(.gold))
+                (Text(owner.recap ? "Recap " : "Story ") + Text("QMST").foregroundColor(.gold))
                     .font(.system(.title2,design:.rounded).weight(.black)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                RoundAction(symbol:"xmark",label:"Đóng Story QMST") { dismiss() }
+                RoundAction(symbol:"xmark",label:owner.recap ? "Đóng Recap" : "Đóng Story QMST") { exporting?.cancel(); dismiss() }
             }.padding(.horizontal,18).padding(.vertical,6)
             GeometryReader { geometry in
                 ScrollView(showsIndicators:false) {
@@ -165,28 +168,58 @@ private struct StoryThumbnail: View {
                         titleField
                     }.padding(.horizontal,18).padding(.vertical,12)
                 }
-            }
-            Button {
-                typing = false
-                if active, let result = current { share = result }
-            } label: { Label("Chia sẻ ảnh",systemImage:"square.and.arrow.up") }
-                .buttonStyle(Press(primary:true)).disabled(current == nil).opacity(current == nil ? 0.45 : 1)
-                .padding(.horizontal,18).padding(.vertical,10)
+            }.disabled(exporting != nil)
+            shareButton(current)
         }.frame(maxWidth:580).frame(maxWidth:.infinity)
             .background(Color.ink.ignoresSafeArea()).foregroundColor(.pageText).tint(.gold)
-            .sheet(item:$share) { result in if active { SharePhoto(image:result.image) } }
+            .sheet(item:$share) { result in
+                if active {
+                    if let file = result.video {
+                        ShareRecap(file:file).onDisappear { try? FileManager.default.removeItem(at:file) }
+                    } else { SharePhoto(image:result.image) }
+                }
+            }
+            .onDisappear { exporting?.cancel() }
             .onAppear { reconcile(photos) }
             .onChange(of:photos,perform:reconcile)
-            .onChange(of:active) { valid in if !valid { share = nil; dismiss() } }
+            .onChange(of:active) { valid in if !valid { exporting?.cancel(); share = nil; dismiss() } }
             .task { if active { await s.load("history") } }
             .task(id:Request(photos:picked, attempt:attempt)) { await prepare(picked) }
-            .task(id:ready ? draft : nil) { if ready { await compose(draft) } }
+            .task(id:ready ? draft : nil) { exportError = false; if ready { await compose(draft) } }
+    }
+
+    private func shareButton(_ current:Preview?) -> some View {
+        VStack(spacing:4) {
+            if exportError { Text("Chưa tạo được video. Hãy thử lại.").font(.footnote).foregroundColor(.warningText) }
+            Button {
+                typing = false
+                guard active, let result = current, exporting == nil else { return }
+                if !owner.recap { share = result; return }
+                let images = frames.map(\.image)
+                exportError = false
+                exporting = Task { @MainActor in
+                    defer { exporting = nil }
+                    do {
+                        let draft = result.draft
+                        let file = try await RecapVideo.make(images:images,title:draft.title,theme:draft.theme)
+                        guard !Task.isCancelled, active, chosen == draft.photos.map(\.id), draft.photos.allSatisfy(available.contains) else {
+                            try? FileManager.default.removeItem(at:file)
+                            return
+                        }
+                        share = Preview(draft:draft,image:result.image,video:file)
+                    } catch { if !Task.isCancelled { exportError = true } }
+                }
+            } label: {
+                if exporting != nil { ProgressView("Đang tạo video…").tint(.onGold) }
+                else { Label(owner.recap ? "Chia sẻ video" : "Chia sẻ ảnh",systemImage:"square.and.arrow.up") }
+            }.buttonStyle(Press(primary:true)).disabled(current == nil || exporting != nil).opacity(current == nil ? 0.45 : 1)
+        }.padding(.horizontal,18).padding(.vertical,10)
     }
 
     private func reconcile(_ photos: [StoryPhoto]) {
         chosen.removeAll { id in !photos.contains { $0.id == id } }
         if !choseDefault, let first = photos.first {
-            chosen = [first.id]
+            chosen = owner.recap ? photos.prefix(4).map(\.id) : [first.id]
             choseDefault = true
         }
         if let result = share, !result.draft.photos.allSatisfy(photos.contains) { share = nil }
@@ -221,10 +254,17 @@ private struct StoryThumbnail: View {
         do {
             try await Task.sleep(nanoseconds:120_000_000)
             guard active, frames.map(\.photo) == draft.photos else { return }
-            let image = try await media.render(frames.map(\.image), title:draft.title, theme:draft.theme)
-            guard !Task.isCancelled, active, title.clean == draft.title, theme == draft.theme,
-                  chosen == draft.photos.map(\.id) else { return }
-            preview = Preview(draft:draft, image:image)
+            let sources = frames.map(\.image)
+            var index = 0
+            repeat {
+                let image = try await media.render(owner.recap ? [sources[index]] : sources, title:draft.title, theme:draft.theme)
+                guard !Task.isCancelled, active, title.clean == draft.title, theme == draft.theme,
+                      chosen == draft.photos.map(\.id) else { return }
+                preview = Preview(draft:draft, image:image)
+                guard owner.recap && sources.count > 1 else { return }
+                index = (index + 1) % sources.count
+                try await Task.sleep(nanoseconds:UInt64(RecapVideo.secondsPerPhoto)*1_000_000_000)
+            } while !Task.isCancelled
         } catch { /* SwiftUI cancels obsolete drafts after each edit. */ }
     }
 
@@ -234,7 +274,7 @@ private struct StoryThumbnail: View {
             if let result = preview, result.draft.photos == draft.photos {
                 Image(uiImage:result.image).resizable().scaledToFit()
                     .shadow(color:.black.opacity(0.35),radius:10,y:6)
-                    .accessibilityLabel(Text("Story, \(result.draft.photos.count) ảnh, \(result.draft.title.nonempty ?? "Ngày của mình"), màu \(result.draft.theme.title)"))
+                    .accessibilityLabel(Text("\(owner.recap ? "Recap" : "Story"), \(result.draft.photos.count) ảnh, \(result.draft.title.nonempty ?? "Ngày của mình"), màu \(result.draft.theme.title)"))
             } else if let id = failedID, let index = chosen.firstIndex(of:id) {
                 VStack(spacing:12) {
                     Image(systemName:"photo").font(.largeTitle).foregroundColor(.muted)
@@ -246,10 +286,10 @@ private struct StoryThumbnail: View {
                 }
             } else if draft.photos.isEmpty && !s.loading.contains("history") {
                 let empty = available.isEmpty
-                EmptyPanel(icon:"photo.on.rectangle.angled",title:empty ? "Chưa có ảnh phù hợp" : "Chọn ảnh cho story",
+                EmptyPanel(icon:"photo.on.rectangle.angled",title:empty ? "Chưa có ảnh phù hợp" : "Chọn ảnh",
                            detail:empty ? "Chỉ ảnh bạn đã đăng mới xuất hiện ở đây." : "Chạm vào 1 đến 4 ảnh bên dưới.")
             } else {
-                ProgressView("Đang tạo story…").tint(.gold).foregroundColor(.muted).font(.subheadline)
+                ProgressView("Đang tạo bản xem trước…").tint(.gold).foregroundColor(.muted).font(.subheadline)
             }
         }.frame(maxWidth:.infinity).onTapGesture { typing = false }
     }
@@ -278,7 +318,7 @@ private struct StoryThumbnail: View {
                         .overlay(Capsule().strokeBorder(selected ? tint : Color.clear,lineWidth:1.5))
                 }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityElement(children:.contain).accessibilityLabel("Màu story")
+        }.dynamicTypeSize(...DynamicTypeSize.xxxLarge).accessibilityElement(children:.contain).accessibilityLabel("Màu chủ đề")
     }
 
     private func photoPicker(_ photos: [StoryPhoto]) -> some View {
@@ -308,6 +348,9 @@ private struct StoryThumbnail: View {
             else if let error = s.errors["history"] {
                 Text(error).font(.footnote).foregroundColor(.warningText)
                 Button("Tải lại ảnh") { loadNextPage() }.frame(minHeight:44).foregroundColor(.gold)
+            } else if owner.recap && !photos.isEmpty {
+                Text("Video MP4 không tiếng · \(chosen.count * RecapVideo.secondsPerPhoto) giây. Ảnh hiện theo thứ tự bạn chọn, mỗi ảnh 2 giây.")
+                    .font(.footnote).foregroundColor(.muted)
             } else if photos.count > 1 {
                 Text(chosen.count == 4 ? "Bỏ chọn một ảnh để thay ảnh khác." : "Story ghép ảnh theo thứ tự bạn chọn.")
                     .font(.footnote).foregroundColor(.muted)

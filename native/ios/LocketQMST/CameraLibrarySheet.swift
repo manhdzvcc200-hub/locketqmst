@@ -119,7 +119,8 @@ struct CameraLibrarySheet:View {
     let tool:CameraTool
     @ObservedObject var editor:PhotoEditor
     let chooseBooth:(LoadedFrame)->Void
-    let openStudio:()->Void
+    @State private var favorites=Set<String>()
+    @State private var loadedKey:String?
     @State private var frames=[CameraFrame]()
     @State private var captions=[CaptionPreset]()
     @State private var group="Tất cả"
@@ -132,6 +133,16 @@ struct CameraLibrarySheet:View {
     @State private var operation:Task<Void,Never>?
     private var booth:Bool {tool == .booth}
     private var caption:Bool {tool == .caption}
+    private var favoriteKey:String? {
+        guard !caption, s.isDemo || s.mayFrame else { return nil }
+        return FrameFavorites.key(userID:s.user?.id,demo:s.isDemo,booth:booth)
+    }
+    private var saved:Set<String> { loadedKey != nil && loadedKey == favoriteKey ? favorites:[] }
+    private var likedFrames:[CameraFrame] { FrameFavorites.inCatalog(frames,ids:saved) }
+    private func toggleFavorite(_ frame:CameraFrame) {
+        guard let key=favoriteKey, key==loadedKey, !s.signingOut, busyID.isEmpty else { return }
+        favorites=FrameFavorites.toggle(frame,key:key)
+    }
     private var groups:[String] {
         if caption {var seen=Set<String>();return captions.map(\.group).filter {seen.insert($0).inserted}}
         if booth {return Set(frames.map { $0.slots.count }).sorted().map {"\($0) ô"}}
@@ -142,8 +153,15 @@ struct CameraLibrarySheet:View {
         return captions.filter { (group=="Tất cả" || $0.group==group) && (search.isEmpty || ($0.label+" "+$0.group).cameraQuery.contains(search)) }
     }
     private var visibleFrames:[CameraFrame] {
+        guard favoriteKey != nil else { return [] }
         let search=query.cameraQuery
-        return frames.filter { (group=="Tất cả" || "\($0.slots.count) ô"==group) && (search.isEmpty || ($0.name+" "+$0.category).cameraQuery.contains(search)) }
+        let source:[CameraFrame]
+        switch group {
+        case "Tất cả": source=frames
+        case "Yêu thích": source=likedFrames
+        default: source=frames.filter { "\($0.slots.count) ô"==group }
+        }
+        return search.isEmpty ? source:source.filter { ($0.name+" "+$0.category).cameraQuery.contains(search) }
     }
     private var activeID:String? { (booth ? editor.boothFrame:editor.selectedFrame)?.item.id }
     var body:some View {
@@ -151,7 +169,7 @@ struct CameraLibrarySheet:View {
             HStack {
                 Text(tool.rawValue).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                if edit==nil {Text(String(caption ? captions.count:frames.count)).font(.headline).foregroundColor(.gold)}
+                if edit==nil && (caption || favoriteKey != nil) {Text(String(caption ? captions.count:frames.count)).font(.headline).foregroundColor(.gold)}
                 RoundAction(symbol:"xmark",label:"Đóng thư viện") { dismiss() }
             }.padding(.top,10)
             if let current=edit { CaptionTool(item:current,back:{edit=nil},apply:use) }
@@ -159,6 +177,10 @@ struct CameraLibrarySheet:View {
             else { library }
         }.padding(.horizontal,16).frame(maxWidth:600).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.top)
             .foregroundColor(.pageText).background(Color.ink.ignoresSafeArea()).tint(.gold)
+            .task(id:favoriteKey) {
+                loadedKey=favoriteKey
+                favorites=loadedKey.map {FrameFavorites.load($0)} ?? []
+            }
             .task(id:retry) {await load()}.onDisappear {operation?.cancel()}
     }
     private var locked:some View {
@@ -175,7 +197,12 @@ struct CameraLibrarySheet:View {
     private var library:some View {
         VStack(spacing:10) {
             TextField(caption ? "Tìm caption, cảm xúc…":"Tìm tên khung…",text:$query).fieldSkin()
-            if !groups.isEmpty { LibraryChoices(choices:["Tất cả"]+groups,active:group) {group=$0} }
+            if !caption {
+                let title="Yêu thích (\(likedFrames.count))"
+                LibraryChoices(choices:["Tất cả",title]+groups,active:group=="Yêu thích" ? title:group) {
+                    group=$0==title ? "Yêu thích":$0
+                }
+            } else if !groups.isEmpty { LibraryChoices(choices:["Tất cả"]+groups,active:group) {group=$0} }
             if !issue.isEmpty {HStack { Text(issue).foregroundColor(.warningText).font(.footnote);Spacer();Button("Thử lại"){retry+=1} }}
             if loading || !busyID.isEmpty { ProgressView().tint(.gold) }
             ScrollView(showsIndicators:false) {
@@ -183,10 +210,12 @@ struct CameraLibrarySheet:View {
                     if s.isDemo && !caption {
                         Text(booth ? "Khung mẫu · Chọn một khung rồi chụp từng ô. Đăng nhập Gold để mở kho PTB.":"Khung mẫu · Đăng nhập Gold để mở kho khung ảnh.").font(.footnote).foregroundColor(.muted)
                     }
-                    if booth && !s.isDemo {Button("Chụp tự động và PTB Live trong Studio  ↗") {openStudio();dismiss()}.frame(minHeight:44).foregroundColor(.gold)}
                     if caption && s.draftPreset != nil { Button("Dùng chữ thường, giữ nội dung") {s.draftPreset=nil;dismiss()}.frame(minHeight:44).foregroundColor(.gold) }
                     if tool == .frame && editor.selectedFrame != nil { Button("Gỡ khung") {editor.selectedFrame=nil;dismiss()}.frame(minHeight:44).foregroundColor(.gold) }
-                    if !loading && issue.isEmpty && visibleCaptions.isEmpty && visibleFrames.isEmpty {Text("Không tìm thấy mẫu phù hợp.").foregroundColor(.muted)}
+                    if !loading && issue.isEmpty && visibleCaptions.isEmpty && visibleFrames.isEmpty {
+                        Text(!caption && group=="Yêu thích" && likedFrames.isEmpty
+                            ? "Chạm vào tim trên khung để lưu vào mục Yêu thích.":"Không tìm thấy mẫu phù hợp.").foregroundColor(.muted)
+                    }
                     if caption { captionList } else { frameGrid }
                 }.padding(.bottom,25)
             }.id(group+"/"+query)
@@ -210,11 +239,23 @@ struct CameraLibrarySheet:View {
     private var frameGrid:some View {
         LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],alignment:.center,spacing:12) {
             ForEach(visibleFrames) {frame in
-                Button {pick(frame)} label: {
-                    CameraFrameTile(item:frame,selected:activeID==frame.id,busy:busyID==frame.id,retry:retry)
+                ZStack(alignment:.topTrailing) {
+                    Button {pick(frame)} label: {
+                        CameraFrameTile(item:frame,selected:activeID==frame.id,busy:busyID==frame.id,retry:retry)
+                    }
+                    favoriteButton(frame).padding(8)
                 }.buttonStyle(.plain).disabled(!busyID.isEmpty)
             }
         }
+    }
+    private func favoriteButton(_ frame:CameraFrame) -> some View {
+        let liked=saved.contains(frame.id)
+        return Button { toggleFavorite(frame) } label: {
+            Image(systemName:liked ? "heart.fill":"heart").font(.system(size:17,weight:.semibold))
+                .foregroundColor(liked ? .berry:.pageText).frame(width:32,height:32)
+                .background(Color.ink.opacity(0.94),in:Circle()).frame(width:44,height:44).contentShape(Rectangle())
+        }.accessibilityLabel(Text((liked ? "Bỏ yêu thích ":"Yêu thích ")+frame.name))
+            .accessibilityAddTraits(liked ? .isSelected:[])
     }
     private func use(_ item:CaptionPreset,_ label:String) {
         guard item.basic || s.mayStyle else {edit=nil;issue="Chọn lại caption phù hợp với tài khoản.";return}

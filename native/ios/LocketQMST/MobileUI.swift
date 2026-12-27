@@ -1,6 +1,5 @@
 import SwiftUI
 import AVKit
-import WebKit
 
 enum AppAppearance: String, CaseIterable, Identifiable {
     case system, light, dark
@@ -169,7 +168,7 @@ struct NativeRoot: View {
             Color.ink.ignoresSafeArea()
             if store.launching { VStack(spacing:24) { Brand(); ProgressView().tint(.gold) } }
             else if store.user != nil {
-                Tabs().id(store.sessionNumber).notices(store,visible:store.extra == nil && store.chat == nil && store.preview == nil && store.studio == nil)
+                Tabs().id(store.sessionNumber).notices(store,visible:store.extra == nil && store.chat == nil && store.preview == nil)
             }
             else { Welcome() }
         }.foregroundColor(.pageText).tint(.gold)
@@ -181,12 +180,8 @@ struct NativeRoot: View {
         .sheet(isPresented:$store.showLogin) { SignIn().environmentObject(store) }
         .sheet(item:$store.extra) { page in ExtraScreen(page:page).notices(store).environmentObject(store) }
         .sheet(item:$store.chat) { route in Conversation(route:route).notices(store).environmentObject(store) }
-        .fullScreenCover(item:$store.preview) { moment in PhotoViewer(moment:moment).notices(store).environmentObject(store) }
-        .fullScreenCover(item:$store.studio,onDismiss:{
-            guard store.user != nil, !store.isDemo else { return }
-            store.completed.remove("profile-preferences")
-            Task { await store.restore(); await store.openTab(store.tab,force:store.tab == .friends || store.tab == .inbox) }
-        }) { route in StudioPanel(route:route).notices(store) }
+        .fullScreenCover(item:$store.preview) { moment in PhotoViewer(moment:moment,browseHome:store.tab == .home).notices(store).environmentObject(store) }
+
     }
 }
 struct Welcome: View {
@@ -344,22 +339,4 @@ struct Tabs: View {
                 .background(current && tab != .camera ? Color.gold.opacity(0.11) : Color.clear,in:Capsule()).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(Text(tab.title)).accessibilityAddTraits(current ? .isSelected : [])
     }
-}
-struct StudioPanel: View {
-    var route: StudioRoute
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(spacing:0) {
-            HStack { Button { dismiss() } label: { Label("Trở về",systemImage:"chevron.left").frame(minHeight:44) }; Spacer(); Text("Công cụ mở rộng").font(.headline) }
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge).padding(.horizontal,18)
-            StudioBridge(page:route.id)
-        }.background(Color.ink.ignoresSafeArea()).tint(.gold)
-    }
-}
-struct StudioBridge: UIViewControllerRepresentable {
-    var page: String
-    func makeUIViewController(context: Context) -> WebViewController {
-        let controller = WebViewController(); controller.startPage = page; return controller
-    }
-    func updateUIViewController(_ controller: WebViewController, context: Context) {}
 }

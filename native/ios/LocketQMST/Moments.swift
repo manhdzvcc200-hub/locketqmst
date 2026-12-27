@@ -78,6 +78,10 @@ struct ScreenList<Content: View>: View {
             .onReceive(NotificationCenter.default.publisher(for:.init("qmst.scroll"))) { event in
                 if event.object as? Int == tab.rawValue { withAnimation(reduce ? nil : .easeOut(duration:0.24)) { proxy.scrollTo("top",anchor:.top) } }
             }
+            .onReceive(NotificationCenter.default.publisher(for:.init("qmst.showMoment"))) { event in
+                guard tab == .home, s.tab == .home, let id = event.object as? String else { return }
+                withAnimation(reduce ? nil : .easeOut(duration:0.24)) { proxy.scrollTo("photo-" + id,anchor:.top) }
+            }
         }
     }
 }
@@ -105,15 +109,20 @@ struct Timeline: View {
                 Text("Của mình").tag(TimelineFilter.mine)
             }.pickerStyle(.segmented)
                 .onChange(of:s.timelineFilter) { _ in Task { await s.openTab(.home) } }
-            let page = s.timelineFilter == .mine ? s.history : s.feed
+            let page = s.timeline
             let key = s.timelineFilter.rawValue
-            if page.loaded && page.items.isEmpty && !s.loading.contains(key) && s.errors[key] == nil {
+            if page.loaded && page.items.isEmpty && !s.hasMoreMoments && !s.loading.contains(key) && s.errors[key] == nil {
                 EmptyPanel(icon:"photo.on.rectangle.angled",title:"Chưa có khoảnh khắc",detail:"Thử chụp một tấm để mở đầu ngày mới nhé.")
                 Button("Mở camera") { s.tab = .camera }.buttonStyle(Press(primary:true))
             }
-            ForEach(page.items) { m in MomentCell(moment:m).padding(.bottom,10) }
-            LoadState(key:key)
-            if page.cursor != nil && !s.loading.contains(key) { Button("Xem thêm ảnh") { Task { await s.load(key,more:true) } }.buttonStyle(Press()) }
+            ForEach(page.items) { m in
+                MomentCell(moment:m).padding(.bottom,10).id("photo-" + m.id)
+                    .onAppear { Task { await s.prefetchMoments(near:m.id) } }
+            }
+            if s.hasMoreMoments && !s.loading.contains(key) {
+                if let error = s.errors[key] { Text(error).foregroundColor(.warningText) }
+                Button(s.errors[key] == nil ? "Xem thêm ảnh" : "Thử tải tiếp") { Task { await s.load(key,more:true) } }.buttonStyle(Press())
+            } else { LoadState(key:key) }
         }.sheet(isPresented:$tools) { Tools().notices(s).environmentObject(s) }
     }
 }
@@ -139,8 +148,18 @@ struct MomentCell: View {
                 .clipShape(RoundedRectangle(cornerRadius:30,style:.continuous))
                 .contentShape(Rectangle()).onTapGesture(count:2) { if !own { Task { await s.react(moment) } } }
                 .onTapGesture { s.preview = moment }.accessibilityAddTraits(.isButton)
+                .simultaneousGesture(DragGesture(minimumDistance:26).onEnded { drag in
+                    let distance = drag.translation
+                    guard abs(distance.width) > max(54,abs(distance.height) * 1.4) else { return }
+                    Task {
+                        if let next = await s.adjacentMoment(to:moment.id,step:distance.width < 0 ? 1 : -1) {
+                            NotificationCenter.default.post(name:.init("qmst.showMoment"),object:next.id)
+                        }
+                    }
+                })
             if !moment.caption.isEmpty { Text(moment.caption).font(.body.weight(.medium)).padding(.horizontal,4).fixedSize(horizontal:false,vertical:true) }
-            if !own {
+            if own { ActivityButton(photo:moment) }
+            else {
                 HStack(spacing:10) {
                     Button { s.openChat(author,reply:moment) } label: {
                         HStack { Image(systemName:"arrowshape.turn.up.left"); Text("Trả lời"); Spacer(); Image(systemName:"paperplane") }
@@ -155,6 +174,37 @@ struct MomentCell: View {
 }
 struct PhotoViewer: View {
     var moment: Moment
+    var browseHome = false
+    @EnvironmentObject private var s: MobileStore
+    @State private var selected: Moment?
+    @State private var advancing = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        let photo = selected ?? moment
+        ViewerPage(moment:photo,browseHome:browseHome,move:move)
+            .id(photo.id)
+            .onAppear { if browseHome { Task { await s.prefetchMoments(near:photo.id) } } }
+            .onDisappear {
+                if browseHome, s.preview == nil, let target = selected?.id {
+                    NotificationCenter.default.post(name:.init("qmst.showMoment"),object:target)
+                }
+            }
+    }
+    private func move(_ step: Int) {
+        guard browseHome, !advancing else { return }
+        advancing = true
+        Task {
+            defer { advancing = false }
+            guard let next = await s.adjacentMoment(to:(selected ?? moment).id,step:step), s.preview?.id == moment.id else { return }
+            withAnimation(reduce ? nil : .easeInOut(duration:0.16)) { selected = next }
+        }
+    }
+}
+
+private struct ViewerPage: View {
+    let moment: Moment
+    let browseHome: Bool
+    let move: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var s: MobileStore
     @State private var zoom: CGFloat = 1
@@ -166,12 +216,12 @@ struct PhotoViewer: View {
     @State private var preparing = false
     var body: some View {
         VStack(spacing:12) {
-            HStack { RoundAction(symbol:"xmark",label:"Đóng ảnh") { dismiss() }; Spacer(); Text(moment.name).font(.headline); Spacer()
+            HStack { RoundAction(symbol:"xmark",label:"Đóng ảnh") { dismiss() }; Spacer(); Text(s.person(moment.userId,fallback:moment.author).name).font(.headline).lineLimit(1); Spacer()
                 if video == nil { RoundAction(symbol:"square.and.arrow.up",label:"Chia sẻ ảnh") { prepareShare() }.disabled(preparing) }
                 else { Color.clear.frame(width:46,height:46) }
             }.padding(.horizontal,16)
             Spacer()
-            if let player = video { VideoPlayer(player:player) }
+            if let player = video { VideoPlayer(player:player).simultaneousGesture(DragGesture(minimumDistance:36).onEnded { swipe($0.translation) }) }
             else {
                 zoomableImage
             }
@@ -179,10 +229,32 @@ struct PhotoViewer: View {
             if preparing { ProgressView() }
             if shareError { Text("Chưa tải được ảnh để chia sẻ.").foregroundColor(.warningText) }
             if !moment.caption.isEmpty { Text(moment.caption).lineLimit(4).multilineTextAlignment(.center).padding(.horizontal) }
-            Text(moment.date.relative).font(.footnote).foregroundColor(.muted).padding(.bottom,16)
+            Text(moment.date.relative).font(.footnote).foregroundColor(.muted)
+            ActivityButton(photo:moment).padding(.horizontal,16)
+            if browseHome, let index = s.timeline.items.firstIndex(where:{ $0.id == moment.id }) {
+                paging(index)
+            }
         }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color.ink.ignoresSafeArea())
         .onAppear { if let url = moment.video.https { video = AVPlayer(url:url); video?.play() } }.onDisappear { video?.pause() }
         .sheet(isPresented:Binding(get:{share != nil},set:{ if !$0 { share = nil } })) { if let img = share { SharePhoto(image:img) } }
+    }
+    private func paging(_ index: Int) -> some View {
+        let key = s.timelineFilter.rawValue
+        let atEnd = index == s.timeline.items.count - 1
+        return HStack(spacing:20) {
+            RoundAction(symbol:"chevron.left",label:"Ảnh trước") { move(-1) }.disabled(index == 0).opacity(index == 0 ? 0.35 : 1)
+            if atEnd && s.loading.contains(key) { ProgressView().tint(.gold) }
+            else if atEnd && s.errors[key] != nil { Button("Thử tải tiếp") { move(1) } }
+            else { Text("\(index + 1) / \(s.timeline.items.count)" + (s.hasMoreMoments ? "+" : "")).font(.footnote.monospacedDigit()).foregroundColor(.muted) }
+            RoundAction(symbol:"chevron.right",label:"Ảnh tiếp theo") { move(1) }
+                .disabled(atEnd && (!s.hasMoreMoments || s.loading.contains(key))).opacity(atEnd && !s.hasMoreMoments ? 0.35 : 1)
+        }.padding(.bottom,8)
+    }
+    private func swipe(_ distance:CGSize) {
+        guard zoom == 1 else { return }
+        if abs(distance.width) > max(54,abs(distance.height) * 1.2) { move(distance.width < 0 ? 1 : -1) }
+        else if distance.height > 100 { dismiss() }
+        else if distance.height < -90 { move(1) }
     }
     private var zoomableImage: some View {
                 Color.black.aspectRatio(1,contentMode:.fit).overlay {
@@ -191,7 +263,7 @@ struct PhotoViewer: View {
                         .simultaneousGesture(DragGesture().onChanged { value in
                             if zoom > 1 { offset = CGSize(width:saved.width + value.translation.width,height:saved.height + value.translation.height) }
                         }.onEnded { value in
-                            if zoom == 1 && value.translation.height > 100 { dismiss() }; saved = offset
+                            swipe(value.translation); saved = offset
                         }).onTapGesture(count:2) { zoom = zoom == 1 ? 2 : 1; offset = .zero; saved = .zero }
                 }.clipped()
     }
@@ -231,6 +303,12 @@ struct Tools: View {
                     }
                 }
                 AppearanceMenu()
+                if settings && !s.isDemo && s.profileAccess.valid() {
+                    Toggle("Hiện huy hiệu Gold",isOn:Binding(get:{ s.showBadge },set:{ visible in
+                        Task { await s.saveBadge(visible) }
+                    })).padding(16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
+                    .disabled(s.writing || s.loading.contains("profile-preferences"))
+                }
                 ForEach(ExtraPage.allCases) { page in
                     if page != .schedule || (s.gold && !s.isDemo) {
                         Button {
@@ -242,26 +320,25 @@ struct Tools: View {
                         }
                     }
                 }
-                if s.isDemo { Section { Text("Bản thử chỉ dùng ảnh trên máy. Hãy đăng nhập để đồng bộ với bạn bè và dùng bộ công cụ mở rộng.") } }
-                else {
-                    Section(header:Text("Công cụ mở rộng"),footer:Text("Các công cụ này mở phiên bản web trong ứng dụng và cần kết nối mạng.")) {
-                        tool("booth","rectangle.grid.2x2","Khung PTB và chụp tự động")
-                        tool("camera","camera.filters","Studio, video & Photobooth")
-                        tool("recap","film","QMST Recap")
-                        tool("streak","flame","Chuỗi đôi và khiên")
-                        tool("profile","person.crop.circle","Hồ sơ và kỷ niệm")
-                        tool("settings","gearshape","Cài đặt tài khoản")
+                if !settings, let me = s.user {
+                    tool("film","QMST Recap") {
+                        guard s.isDemo || s.profileAccess.valid() else { s.notice("QMST Recap dành cho tài khoản Gold còn hiệu lực."); return }
+                        story = StoryEditor.Owner(id:me.id,session:s.sessionNumber,recap:true)
                     }
+                    tool("camera.fill","Camera và Photobooth") { dismiss(); s.tab = .camera }
+                    tool("photo.on.rectangle","Kỷ niệm và album") { dismiss(); s.timelineFilter = .mine; s.tab = .home }
                 }
-                Section { Text("LocketQMST · 2.1.0").font(.footnote).foregroundColor(.muted) }
+                if s.isDemo { Text("Bản thử chỉ dùng ảnh trên máy. Đăng nhập để đồng bộ với bạn bè.").foregroundColor(.muted) }
+                Text("LocketQMST · 2.2.0").font(.footnote).foregroundColor(.muted)
               }.padding(18)
             }.background(Color.ink.ignoresSafeArea()).navigationTitle(settings ? "Cài đặt" : "Tiện ích").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
         }.navigationViewStyle(.stack).tint(.gold)
         .fullScreenCover(item:$story) { owner in StoryEditor(owner:owner).notices(s).environmentObject(s) }
     }
-    func tool(_ key:String,_ symbol:String,_ label:String) -> some View {
-        Button { dismiss(); DispatchQueue.main.asyncAfter(deadline:.now()+0.38) { if s.user != nil && !s.isDemo { s.studio = StudioRoute(id:key) } } } label: {
-            HStack { Label(label,systemImage:symbol); Spacer(); Image(systemName:"chevron.right").foregroundColor(.muted) }.frame(minHeight:44)
+    private func tool(_ symbol:String,_ label:String,action:@escaping () -> Void) -> some View {
+        Button(action:action) {
+            HStack { Label(label,systemImage:symbol); Spacer(); Image(systemName:"chevron.right").foregroundColor(.muted) }
+                .padding(16).background(Color.panel,in:RoundedRectangle(cornerRadius:18))
         }
     }
 }

@@ -61,10 +61,11 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
     (result.drawable as? BitmapDrawable)?.bitmap ?: error("Không mở được ảnh này.")
 }
 
-@Composable internal fun StoryEditor(s:MobileState, close:()->Unit) {
+@Composable internal fun StoryEditor(s:MobileState, recap:Boolean=false, close:()->Unit) {
     val owner=remember { s.user?.id.orEmpty() }
     val session=remember { s.session }
-    fun active()=owner.isNotBlank() && s.user?.id==owner && s.session==session && !s.authBusy
+    fun active()=owner.isNotBlank() && s.user?.id==owner && s.session==session && !s.authBusy &&
+        (!recap || s.demo || s.profileAccess.valid())
     if (!active()) { LaunchedEffect(Unit) { close() }; return }
     val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -79,10 +80,11 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
     var preview by remember { mutableStateOf<Preview?>(null) }
     val frames=remember { mutableStateMapOf<StoryPhoto,Bitmap>() }
     val renderer=remember { Mutex() }
-    val picked=ids?.mapNotNull { id -> photos.firstOrNull { it.id==id } } ?: photos.take(1)
+    val picked=ids?.mapNotNull { id -> photos.firstOrNull { it.id==id } } ?: photos.take(if(recap) 4 else 1)
     val draft=Draft(picked,title.trim(),theme)
     val ready=picked.isNotEmpty() && picked.all { it in frames }
     val exact=preview?.takeIf { ready && it.draft==draft && problem.isEmpty() }
+    LaunchedEffect(session) { if(active()) s.load("history") }
     LaunchedEffect(photos) {
         if (ids!=null || photos.isNotEmpty()) ids=picked.map { it.id }
     }
@@ -108,10 +110,17 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
         val sources=picked.map { frames.getValue(it) }
         delay(140)
         try {
-            val rendered=renderer.withLock { withContext(Dispatchers.Default) {
-                StoryRenderer.render(sources,draft.title,draft.theme)
-            } }
-            if (active()) preview=Preview(draft,rendered)
+            var index=0
+            do {
+                val rendered=renderer.withLock { withContext(Dispatchers.Default) {
+                    StoryRenderer.render(if(recap) listOf(sources[index]) else sources,draft.title,draft.theme)
+                } }
+                if(!active()) return@LaunchedEffect
+                preview=Preview(draft,rendered)
+                if(!recap || sources.size==1) break
+                index=(index+1)%sources.size
+                delay(RecapVideo.SECONDS_PER_PHOTO*1_000L)
+            } while(isActive)
         } catch(e:CancellationException) { throw e }
         catch(_:Exception) { problem="Chưa ghép được ảnh. Hãy thử lại." }
     }
@@ -122,9 +131,9 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
         Box(Modifier.fillMaxSize().background(PageColor).safeDrawingPadding().imePadding(),contentAlignment=Alignment.TopCenter) {
             Column(Modifier.widthIn(max=580.dp).fillMaxSize().padding(horizontal=18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("Story ",fontSize=23.sp,fontWeight=FontWeight.Black)
+                    Text(if(recap) "Recap " else "Story ",fontSize=23.sp,fontWeight=FontWeight.Black)
                     Text("QMST",color=Honey,fontSize=23.sp,fontWeight=FontWeight.Black,modifier=Modifier.weight(1f))
-                    Action(Icons.Rounded.Close,"Đóng Story QMST",click=close)
+                    Action(Icons.Rounded.Close,if(recap) "Đóng Recap" else "Đóng Story QMST",click=close)
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(vertical=10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     item {
@@ -134,7 +143,7 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
                                 problem.isNotEmpty() -> Column(horizontalAlignment=Alignment.CenterHorizontally) {
                                     Hint(problem,center=true,warning=true); TextButton(onClick={retry++}) { Text("Thử lại") }
                                 }
-                                visible!=null -> Image(visible.image.asImageBitmap(),"Xem trước Story, "+theme.title,Modifier.fillMaxHeight().aspectRatio(9f/16f).shadow(10.dp))
+                                visible!=null -> Image(visible.image.asImageBitmap(),(if(recap) "Xem trước Recap, " else "Xem trước Story, ")+theme.title,Modifier.fillMaxHeight().aspectRatio(9f/16f).shadow(10.dp))
                                 picked.isEmpty() && "history" !in s.loading -> if (photos.isEmpty())
                                     Empty(Icons.Rounded.Image,"Chưa có ảnh phù hợp","Chỉ ảnh bạn đã đăng mới xuất hiện ở đây.")
                                 else Hint("Chọn từ 1 đến 4 ảnh bên dưới.",center=true)
@@ -178,7 +187,10 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
                             Hint(s.errors["history"].orEmpty(),warning=true)
                             TextButton(onClick={s.refresh("history",s.history.cursor!=null)}) { Text("Tải lại ảnh") }
                         } else if ("history" in s.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else if (photos.size>1) {
+                        else if (recap && photos.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Hint("Video MP4 không tiếng · "+picked.size*RecapVideo.SECONDS_PER_PHOTO+" giây. Ảnh hiện theo thứ tự bạn chọn, mỗi ảnh 2 giây.")
+                        } else if (photos.size>1) {
                             Spacer(Modifier.height(8.dp))
                             Hint(if(picked.size==4) "Bỏ chọn một ảnh để thay ảnh khác." else "Story ghép ảnh theo thứ tự bạn chọn.")
                         }
@@ -193,13 +205,18 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
                     }
                 }
                 Hint(shareError,warning=true)
-                Primary("Chia sẻ ảnh",enabled=exact!=null,busy=sharing,icon=Icons.Rounded.Share) {
+                Primary(if(recap) "Chia sẻ video" else "Chia sẻ ảnh",enabled=exact!=null,busy=sharing,icon=Icons.Rounded.Share) {
                     if(exact!=null && !sharing && active()) {
                         focus.clearFocus(); sharing=true; shareError=""
                         scope.launch {
-                            try { if (active() && storyPhotos(owner,s.history.items,s.demo,s.localPhotos).containsAll(picked)) shareBitmap(ctx,exact.image) }
+                            fun valid()=active() && storyPhotos(owner,s.history.items,s.demo,s.localPhotos).containsAll(picked)
+                            try {
+                                if(!valid()) return@launch
+                                if(recap) RecapVideo.share(ctx,picked.map { frames.getValue(it) },draft.title,draft.theme,::valid)
+                                else shareBitmap(ctx,exact.image)
+                            }
                             catch(e:CancellationException) { throw e }
-                            catch(_:Exception) { shareError="Chưa thể chia sẻ ảnh. Hãy thử lại." }
+                            catch(_:Exception) { shareError=if(recap) "Chưa thể chia sẻ video. Hãy thử lại." else "Chưa thể chia sẻ ảnh. Hãy thử lại." }
                             finally { sharing=false }
                         }
                     }

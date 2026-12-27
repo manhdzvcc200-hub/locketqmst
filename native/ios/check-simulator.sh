@@ -15,11 +15,11 @@ xcrun simctl bootstatus "$sim" -b
 xcrun simctl install "$sim" "$app"
 xcrun simctl ui "$sim" appearance dark
 xcrun simctl ui "$sim" content_size large
-for view in verify welcome 0 1 2 3 4 5 login ptb ptb-preview ptb-result frames captions editor recipients chat viewer streak rollcall activity profile mine story visits pinned byday profile-tools notice notice-sheet banner; do
+for view in verify welcome 0 1 2 3 4 5 login ptb ptb-preview ptb-result frames captions editor recipients chat viewer streak rollcall activity profile mine story recap visits pinned byday profile-tools notice notice-sheet banner; do
     SIMCTL_CHILD_QMST_SCREEN="$view" xcrun simctl launch --terminate-running-process "$sim" app.locketqmst.mobile
     if [[ "$view" == verify ]]; then
         container="$(xcrun simctl get_app_container "$sim" app.locketqmst.mobile data)"
-        for n in {1..30}; do
+        for n in {1..70}; do
             if [[ -s "$container/tmp/qmst-results.txt" ]]; then break; fi
             sleep 1
         done

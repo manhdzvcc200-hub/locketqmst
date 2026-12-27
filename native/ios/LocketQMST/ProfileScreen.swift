@@ -6,7 +6,6 @@ struct ProfileScreen: View {
     @State private var settings = false
     @State private var signOut = false
     @State private var visits = false
-    @State private var recapDemo = false
     @State private var story:StoryEditor.Owner?
     @State private var filter:AlbumFilter = .all
     @State private var album = ProfileAlbum([],owner:"")
@@ -24,7 +23,9 @@ struct ProfileScreen: View {
     }
     private func rebuildAlbum() { album = ProfileAlbum(s.history.items,owner:s.user?.id ?? "") }
     private func openRecap() {
-        if s.isDemo { recapDemo = true } else { s.studio = StudioRoute(id:"recap") }
+        guard let me = s.user, !s.signingOut else { return }
+        guard s.isDemo || s.profileAccess.valid() else { s.notice("QMST Recap dành cho tài khoản Gold còn hiệu lực."); return }
+        story = StoryEditor.Owner(id:me.id,session:s.sessionNumber,recap:true)
     }
     private func openTools(_ forSettings:Bool) { settings = forSettings; tools = true }
     var body:some View {
@@ -68,6 +69,7 @@ struct ProfileScreen: View {
             guard s.isDemo else { return }
             switch ProcessInfo.processInfo.environment["QMST_SCREEN"] {
             case "story": openStory()
+            case "recap": openRecap()
             case "visits": visits = true
             case "profile-tools": openTools(false)
             case "pinned": filter = .pinned
@@ -80,9 +82,7 @@ struct ProfileScreen: View {
         .confirmationDialog(s.isDemo ? "Rời bản thử? Ảnh thử sẽ được xóa khỏi bộ nhớ.":"Đăng xuất trên máy này?",isPresented:$signOut,titleVisibility:.visible) {
             Button(s.isDemo ? "Rời bản thử":"Đăng xuất",role:.destructive) { Task { await s.signOut() } }; Button("Hủy", role:.cancel) {}
         }
-        .alert("QMST Recap",isPresented:$recapDemo) {
-            Button("Tạo Story") { openStory() }; Button("Đóng",role:.cancel) {}
-        } message: { Text("Đăng nhập để ghép kỷ niệm thành video. Bạn cũng có thể tạo Story bằng ảnh mẫu ngay trên máy.") }
+
     }
 
     @ViewBuilder private var gallery:some View {

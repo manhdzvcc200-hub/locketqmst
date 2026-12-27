@@ -62,3 +62,13 @@ internal class ProfileAlbum(items:List<Moment>,owner:String,private val pins:Lis
         AlbumFilter.DATE -> day?.let { byDay[it] }.orEmpty()
     }
 }
+
+internal fun pairedDays(items:List<Moment>,owner:String,peer:String,today:java.time.LocalDate):Int {
+    if(owner.isBlank() || peer.isBlank() || owner==peer) return 0
+    fun days(id:String)=items.filter { it.author.id==id }.mapNotNull { it.profileDay() }.toSet()
+    val both=days(owner).intersect(days(peer))
+    var day=if(today.toString() in both) today else today.minusDays(1)
+    var count=0
+    while(day.toString() in both) { count++;day=day.minusDays(1) }
+    return count
+}

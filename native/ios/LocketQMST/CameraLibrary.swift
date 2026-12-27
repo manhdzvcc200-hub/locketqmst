@@ -124,6 +124,26 @@ struct CameraFrame: Identifiable {
         slots=boxes
     }
 }
+// Persist IDs, not artwork or cache keys. Admin edits can change either
+// without changing a frame's identity. Only the current catalog is shown.
+enum FrameFavorites {
+    static func key(userID:String?,demo:Bool,booth:Bool) -> String? {
+        guard let id=userID,!id.clean.isEmpty else {return nil}
+        let owner=demo ? "demo":"user/"+id
+        return "qmst.camera.favorites/"+(booth ? "booth/":"frame/")+owner
+    }
+    static func load(_ key:String,defaults:UserDefaults = .standard) -> Set<String> {
+        Set(defaults.stringArray(forKey:key) ?? [])
+    }
+    static func toggle(_ frame:CameraFrame,key:String,defaults:UserDefaults = .standard) -> Set<String> {
+        let ids=load(key,defaults:defaults).symmetricDifference([frame.id])
+        defaults.set(ids.sorted(),forKey:key)
+        return ids
+    }
+    static func inCatalog(_ frames:[CameraFrame],ids:Set<String>) -> [CameraFrame] {
+        frames.filter {ids.contains($0.id)}
+    }
+}
 enum CameraAssets {
     static func load(_ file:String) -> [Object] {
         guard let url=Bundle.main.url(forResource:file,withExtension:"json"),let data=try? Data(contentsOf:url) else {return []}

@@ -163,16 +163,31 @@ struct CaptureScreen: View {
     @State private var tool:CameraTool?
     @State private var pendingFrame:LoadedFrame?
     @State private var confirmFrame = false
-    @State private var showStudio = false
+    @State private var videoPresented = false
+    @State private var timerSeconds = 0
+    @State private var counting = 0
+    @State private var sequence = false
     @State private var pickerSession = 0
+    private func cancelTimer() { counting = 0; sequence = false }
+    private func captureNow() {
+        guard !videoPresented, camera.active, !camera.busy, phase == .active, s.tab == .camera,
+              tool == nil, !picker, !discard, !confirmFrame, s.draft == nil else { cancelTimer(); return }
+        UIImpactFeedbackGenerator(style:.medium).impactOccurred()
+        let orientation = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first(where:{$0.activationState == .foregroundActive})?.interfaceOrientation ?? .portrait
+        camera.shoot(orientation:orientation)
+    }
+    private var timerButton: some View {
+        RoundAction(symbol:"timer",label:timerSeconds == 0 ? "Hẹn giờ chụp":"Hẹn giờ \(timerSeconds) giây",color:timerSeconds == 0 ? .pageText:.gold) {
+            timerSeconds = timerSeconds == 0 ? 3 : (timerSeconds == 3 ? 5 : 0)
+        }.disabled(camera.busy || counting > 0)
+    }
     private func chooseImage() { camera.stop(); pickerSession = s.sessionNumber; picker = true }
     private func openLibrary(_ item:CameraTool) { camera.stop(); tool = item }
     private func resumeCamera() {
-        guard phase == .active, s.tab == .camera, s.draft == nil, !picker, tool == nil, s.studio == nil, !confirmFrame else { return }
+        guard phase == .active, s.tab == .camera, s.draft == nil, !picker, !videoPresented, tool == nil, !confirmFrame else { return }
         camera.begin(request:false)
     }
     private func closeLibrary() {
-        if showStudio { showStudio = false; s.studio = StudioRoute(id:"booth"); return }
         if let frame = pendingFrame {
             if !editor.frames.isEmpty { confirmFrame = true; return }
             editor.startBooth(frame); pendingFrame = nil
@@ -191,31 +206,37 @@ struct CaptureScreen: View {
                             .font(.headline).lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.accessibility1)
                         Spacer(minLength:2)
                         if s.draft != nil { RoundAction(symbol:"rotate.right",label:"Xoay 90 độ") { editor.transform(mirror:false) }.disabled(editor.processing) }
-                        else if !s.isDemo { RoundAction(symbol:"wand.and.stars",label:"Studio mở rộng") { camera.stop(); s.studio = StudioRoute(id:"camera") } }
-                        else { RoundAction(symbol:"photo.stack",label:"Dùng ảnh mẫu") {
-                            if let image = UIImage(named:["highland","afterglow","mooncamp"][editor.frames.count%3]) { setDraft(image) }
-                        }.disabled(camera.busy) }
+                        else {
+                            if s.isDemo { RoundAction(symbol:"photo.stack",label:"Dùng ảnh mẫu") {
+                                if let image = UIImage(named:["highland","afterglow","mooncamp"][editor.frames.count%3]) { setDraft(image) }
+                            }.disabled(camera.busy || counting > 0) }
+                            timerButton
+                        }
                     }
-                    viewfinder(width:g.size.width)
+                    viewfinder(width:g.size.width).overlay {
+                        if counting > 0 { Text(String(counting)).font(.largeTitle.bold()).foregroundColor(.white).padding(22).background(Color.black.opacity(0.58),in:Circle()) }
+                    }
                     if s.draft != nil {
                         editorControls
                     } else {
                         HStack {
-                            RoundAction(symbol:"photo.on.rectangle",label:"Chọn ảnh") { chooseImage() }.disabled(camera.busy)
+                            RoundAction(symbol:"photo.on.rectangle",label:"Chọn ảnh") { chooseImage() }.disabled(camera.busy || counting > 0)
                             Spacer()
                             Button {
-                                if camera.active {
-                                    UIImpactFeedbackGenerator(style:.medium).impactOccurred()
-                                    let orientation = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first(where:{$0.activationState == .foregroundActive})?.interfaceOrientation ?? .portrait
-                                    camera.shoot(orientation:orientation)
-                                } else { camera.begin() }
+                                if counting > 0 { cancelTimer() }
+                                else if !camera.active { camera.begin() }
+                                else if timerSeconds > 0 { sequence = editor.booth; counting = timerSeconds }
+                                else { captureNow() }
                             } label: {
-                                Circle().fill(camera.active ? Color.white:Color.muted).padding(7).frame(width:82,height:82).overlay(Circle().stroke(Color.gold,lineWidth:4))
-                            }.accessibilityLabel(camera.active ? "Chụp ảnh":"Mở camera").disabled(camera.busy)
-                            Spacer(); RoundAction(symbol:"arrow.triangle.2.circlepath.camera",label:"Đổi camera") { camera.configure(flip:true) }.disabled(!camera.active || !camera.canSwap || camera.busy).opacity(camera.canSwap ? 1:0.4)
+                                Circle().fill(counting > 0 ? Color.berry : (camera.active ? Color.white:Color.muted)).padding(7).frame(width:82,height:82).overlay(Circle().stroke(Color.gold,lineWidth:4))
+                            }.accessibilityLabel(counting > 0 ? "Dừng đếm ngược" : (camera.active ? "Chụp ảnh":"Mở camera")).disabled(camera.busy)
+                            Spacer(); RoundAction(symbol:"arrow.triangle.2.circlepath.camera",label:"Đổi camera") { camera.configure(flip:true) }.disabled(!camera.active || !camera.canSwap || camera.busy || counting > 0).opacity(camera.canSwap ? 1:0.4)
                         }.padding(.horizontal,24)
                         if !camera.message.isEmpty && camera.active { Text(camera.message).font(.footnote).foregroundColor(.warningText) }
-                        boothControls
+                        if timerSeconds > 0 {
+                            Text(counting > 0 ? "Chạm nút chụp để dừng" : (editor.booth ? "Tự chụp mỗi ô sau \(timerSeconds) giây":"Hẹn giờ \(timerSeconds) giây")).font(.footnote).foregroundColor(.muted)
+                        }
+                        boothControls.disabled(counting > 0)
                     }
                 }.frame(maxWidth:textSize.isAccessibilitySize ? 500 : min(500,max(256,g.size.height-controlsHeight))).padding(.vertical,8).padding(.horizontal,16).frame(maxWidth:.infinity)
             }
@@ -226,12 +247,28 @@ struct CaptureScreen: View {
             prepareSimulator()
             #endif
         }
-        .onDisappear { camera.stop() }
+        .task(id:counting) {
+            guard counting > 0 else { return }
+            do { try await Task.sleep(nanoseconds:1_000_000_000) } catch { return }
+            guard !Task.isCancelled, counting > 0, camera.active, !videoPresented else { cancelTimer(); return }
+            counting -= 1
+            if counting == 0 { captureNow() }
+        }
+        .onDisappear { cancelTimer(); camera.stop() }
+        .onChange(of:camera.message) { message in if !message.isEmpty { cancelTimer() } }
+        .onChange(of:videoPresented) { active in if active { cancelTimer() } }
         .onChange(of:phase) { state in
             if state == .active { resumeCamera() }
-            else if state == .background { camera.stop() }
-        }.onChange(of:s.studio?.id) { id in if id == nil { resumeCamera() } }
-        .onReceive(camera.$photo) { img in if let img = img { setDraft(img); camera.photo = nil } }
+            else { cancelTimer(); if state == .background { camera.stop() } }
+        }
+        .onReceive(camera.$photo) { img in
+            guard let img = img else { return }
+            camera.photo = nil
+            guard phase == .active, s.tab == .camera, !videoPresented else { cancelTimer(); return }
+            setDraft(img)
+            if sequence && editor.booth && s.draft == nil && editor.frames.count < editor.requiredPhotos { counting = timerSeconds }
+            else { cancelTimer() }
+        }
         .sheet(isPresented:$picker,onDismiss:resumeCamera) {
             PhotoPicker { img in
                 picker = false
@@ -240,7 +277,7 @@ struct CaptureScreen: View {
             }
         }
         .sheet(item:$tool,onDismiss:closeLibrary) { item in
-            CameraLibrarySheet(tool:item,editor:editor,chooseBooth:{ pendingFrame = $0 },openStudio:{ showStudio = true })
+            CameraLibrarySheet(tool:item,editor:editor,chooseBooth:{ pendingFrame = $0 })
                 .environmentObject(s)
         }
         .confirmationDialog("Đổi khung PTB?",isPresented:$confirmFrame,titleVisibility:.visible) {
@@ -343,9 +380,8 @@ struct CaptureScreen: View {
             Text((editor.boothFrame?.item.name ?? "Lưới 2 × 2") + " · Chụp hoặc chọn ảnh cho từng ô.")
                 .font(.footnote).foregroundColor(.muted).multilineTextAlignment(.center)
         }
-        if !s.isDemo {
-            Button("Video & Studio") { camera.stop(); s.studio = StudioRoute(id:"camera") }
-                .frame(minHeight:44).font(.subheadline.bold()).disabled(camera.busy)
+        if !s.isDemo && !editor.booth {
+            NativeVideoButton(camera:camera,presented:$videoPresented,resume:resumeCamera)
         }
     }
     func setDraft(_ image: UIImage) {

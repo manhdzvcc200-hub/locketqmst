@@ -108,6 +108,17 @@ internal data class CameraFrame(val id:String,val name:String,val image:String,v
         }
     }
 }
+// Save only IDs. A renamed or repainted admin frame keeps its heart, and a
+// removed frame cannot be displayed from the saved list alone.
+internal fun favoriteFrameKey(userId:String?,demo:Boolean,booth:Boolean):String? {
+    if(userId.isNullOrBlank()) return null
+    val owner=if(demo) "demo" else "user/$userId"
+    return (if(booth) "booth/" else "frame/")+owner
+}
+internal fun Set<String>.toggledFrame(frame:CameraFrame):Set<String> =
+    if(frame.id in this) this-frame.id else this+frame.id
+internal fun List<CameraFrame>.favoriteFrames(ids:Set<String>) = filter { it.id in ids }
+
 internal class CameraCatalog {
     var captions=listOf<CaptionPreset>()
     var samples=listOf<CameraFrame>()

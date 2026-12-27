@@ -5,6 +5,10 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
@@ -49,8 +53,7 @@ import java.io.File
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable internal fun Screen(s:MobileState,tab:Tab,content:LazyListScope.()->Unit) {
-    val list=rememberLazyListState()
+@Composable internal fun Screen(s:MobileState,tab:Tab,list:LazyListState=rememberLazyListState(),content:LazyListScope.()->Unit) {
     val tight=tab==Tab.PROFILE && CompactProfile
     val active=when(tab) {
         Tab.HOME -> if(s.mine) "history" else "feed"
@@ -63,7 +66,7 @@ import java.util.UUID
         if(last!=s.collapseCount && s.tab==tab) list.animateScrollToItem(0)
         last=s.collapseCount
     }
-    PullToRefreshBox(isRefreshing=active in s.loading,onRefresh={s.visit(tab,true)},modifier=Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing=active in s.loading && active !in s.appending,onRefresh={s.visit(tab,true)},modifier=Modifier.fillMaxSize()) {
         LazyColumn(state=list,modifier=Modifier.fillMaxSize(),contentPadding=if(tab==Tab.PROFILE) PaddingValues(horizontal=10.dp,vertical=if(tight) 4.dp else 8.dp) else PaddingValues(horizontal=18.dp,vertical=15.dp),
             verticalArrangement=Arrangement.spacedBy(if(tight) 8.dp else if(tab==Tab.PROFILE) 12.dp else 16.dp),content=content)
     }
@@ -108,7 +111,25 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
 @Composable internal fun Timeline(s:MobileState) {
     val key=if(s.mine) "history" else "feed"
     val page=if(s.mine) s.history else s.feed
-    Screen(s,Tab.HOME) {
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val first = if (s.banner.isBlank()) 2 else 3
+    val viewer = (s.panels.lastOrNull() as? Panel.ViewPhoto)?.takeIf { it.source == key }
+    LaunchedEffect(key, page.loaded, page.items.size, first) {
+        if (!page.loaded || !s.hasMore(key)) return@LaunchedEffect
+        val threshold = first + (page.items.size - 3).coerceAtLeast(0)
+        if (page.items.isNotEmpty()) snapshotFlow {
+            (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= threshold
+        }.first { it }
+        if (s.tab == Tab.HOME && s.errors[key] == null) s.refresh(key, true)
+    }
+    LaunchedEffect(viewer?.selected) {
+        if (viewer != null && viewer.selected != viewer.moment.id) {
+            val index = page.items.indexOfFirst { it.id == viewer.selected }
+            if (index >= 0) list.scrollToItem(first + index)
+        }
+    }
+    Screen(s,Tab.HOME,list) {
         item("brand") {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                 BoxWithConstraints(Modifier.weight(1f)) {
@@ -141,17 +162,39 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
                 }
             }
         }
-        if(page.loaded && page.items.isEmpty() && key !in s.loading && s.errors[key]==null) item {
+        if(page.loaded && page.items.isEmpty() && !s.hasMore(key) && key !in s.loading && s.errors[key]==null) item {
             Empty(Icons.Rounded.PhotoLibrary,"Chưa có khoảnh khắc","Thử chụp một tấm để mở đầu ngày mới nhé.")
             Primary("Mở camera") {s.switch(Tab.CAMERA)}
         }
-        items(page.items,key={ "photo-"+it.id }) { MomentRow(s,it) }
-        item { Loading(s,key) }
-        if(page.cursor!=null && key !in s.loading) item { Primary("Xem thêm ảnh",primary=false) { s.refresh(key,true) } }
+        itemsIndexed(page.items,key={ _,m -> "photo-"+m.id }) { index,m ->
+            MomentRow(s,m,photos=page.items,source=key) { step ->
+                val target = index + step
+                if (target in page.items.indices) scope.launch { list.animateScrollToItem(first + target) }
+                else if (target == page.items.size && s.hasMore(key)) s.refresh(key,true)
+            }
+        }
+        item {
+            if (key in s.failedAppend) {
+                Hint(s.errors[key].orEmpty(), warning=true)
+                Primary("Thử tải tiếp", primary=false) { s.refresh(key,true) }
+            } else Loading(s,key)
+        }
+        if(s.hasMore(key) && key !in s.loading && s.errors[key] == null) item {
+            Primary("Xem thêm ảnh",primary=false) { s.refresh(key,true) }
+        }
     }
 }
 @OptIn(ExperimentalFoundationApi::class)
-@Composable internal fun MomentRow(s:MobileState,m:Moment) {
+@Composable internal fun MomentRow(s:MobileState,m:Moment,photos:List<Moment> = listOf(m), source:String? = null,
+    swipe: ((Int) -> Unit)? = null) {
+    fun open() = s.push(Panel.ViewPhoto(m, photos, source))
+    val onSwipe by rememberUpdatedState(swipe)
+    val gesture = if (swipe == null) Modifier else Modifier.pointerInput(m.id) {
+        var distance = 0f
+        detectHorizontalDragGestures(onDragStart = { distance = 0f }, onDragEnd = {
+            if (abs(distance) >= 40.dp.toPx()) onSwipe?.invoke(if (distance < 0) 1 else -1)
+        }) { change, dx -> change.consume(); distance += dx }
+    }
     val person=s.person(m.author.id,m.author); val own=person.id==s.user?.id
     val liked=m.id in s.liked
     val haptic=LocalHapticFeedback.current
@@ -166,17 +209,18 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
                 Avatar(person,46.dp)
                 Column { Text(if(own) "Bạn" else person.name,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis);Text(relative(m.date),color=Muted,fontSize=13.sp) }
             }
-            Action(Icons.Rounded.OpenInFull,"Xem toàn màn hình") { s.push(Panel.ViewPhoto(m)) }
+            Action(Icons.Rounded.OpenInFull,"Xem toàn màn hình") { open() }
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(30.dp)).combinedClickable(
-            onClick={s.push(Panel.ViewPhoto(m))},onDoubleClick={react()},onClickLabel="Xem ảnh",role=Role.Button),contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(30.dp)).then(gesture).combinedClickable(
+            onClick={open()},onDoubleClick={react()},onClickLabel="Xem ảnh",role=Role.Button),contentAlignment=Alignment.Center) {
             Photo(s,m,Modifier.fillMaxSize())
             androidx.compose.animation.AnimatedVisibility(visible=pulse,enter=scaleIn(spring(dampingRatio=.54f))+fadeIn(),exit=fadeOut()+scaleOut()) {
                 Icon(Icons.Rounded.Favorite,null,Modifier.size(96.dp),tint=Pink)
             }
         }
         if(m.caption.isNotBlank()) Text(m.caption,Modifier.padding(horizontal=4.dp),fontWeight=FontWeight.Medium)
-        if(!own && person.id.isNotBlank()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+        if(own) PhotoActivityButton(s, m)
+        else if(person.id.isNotBlank()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(CircleShape).background(SurfaceShade).clickable { s.openChat(person,reply=m) }.heightIn(min=48.dp).padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Rounded.Reply,null,tint=Muted,modifier=Modifier.size(19.dp));Text("Trả lời",Modifier.weight(1f).padding(start=8.dp),fontWeight=FontWeight.Medium,color=Muted,fontSize=14.sp)
                 Icon(Icons.AutoMirrored.Rounded.Send,null,tint=Muted,modifier=Modifier.size(19.dp))
@@ -189,19 +233,40 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
 internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
     items(images.chunked(3)) { row ->
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            for(m in row) Photo(s,m,Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(17.dp)).clickable(role=Role.Button) { s.push(Panel.ViewPhoto(m)) })
+            for(m in row) Photo(s,m,Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(17.dp)).clickable(role=Role.Button) { s.push(Panel.ViewPhoto(m,images)) })
             repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
-@Composable internal fun Viewer(s:MobileState,m:Moment) {
-    val context=LocalContext.current; val scope=rememberCoroutineScope()
+@OptIn(ExperimentalFoundationApi::class)
+@Composable internal fun Viewer(s:MobileState, route:Panel.ViewPhoto) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val source = route.source
+    val live = when(source) { "feed" -> s.feed.items; "history" -> s.history.items; else -> route.photos }
+    val photos = remember(live,route) { live.takeIf { rows -> rows.any { it.id == route.moment.id } } ?: route.photos }
+    val initial = remember(route) { photos.indexOfFirst { it.id == route.selected }.coerceAtLeast(0) }
+    val pager = rememberPagerState(initialPage=initial) { photos.size }
+    val index = pager.currentPage.coerceIn(photos.indices)
+    val m = photos[index]
     var sharing by remember { mutableStateOf(false) }
-    var scale by remember { mutableFloatStateOf(1f) }; var offset by remember { mutableStateOf(Offset.Zero) }
-    val video=https(m.video)
+    var zoomed by remember(m.id) { mutableStateOf(false) }
+    val hasMore = source != null && s.hasMore(source)
+    val pending = source in s.loading
+    val failed = source in s.failedAppend
+    LaunchedEffect(pager.settledPage,photos.size) {
+        val selected = pager.settledPage.coerceIn(photos.indices)
+        route.selected = photos[selected].id
+        if (source != null && hasMore && !failed && selected >= photos.size - 3) s.refresh(source,true)
+    }
+    fun move(step:Int) {
+        val next = index + step
+        if (next in photos.indices) scope.launch { pager.animateScrollToPage(next) }
+        else if (next == photos.size && hasMore && source != null) s.refresh(source,true)
+    }
     Column(Modifier.fillMaxSize().background(PageColor),horizontalAlignment=Alignment.CenterHorizontally) {
         Toolbar(s,s.person(m.author.id,m.author).name) {
-            if(video==null) Action(Icons.Rounded.Share,"Chia sẻ ảnh",enabled=!sharing) {
+            if(https(m.video)==null) Action(Icons.Rounded.Share,"Chia sẻ ảnh",enabled=!sharing) {
                 sharing=true; val local=s.localPhotos[m.id]
                 scope.launch {
                     try { sharePhoto(context,m,local) }
@@ -210,21 +275,60 @@ internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
                 }
             } else Spacer(Modifier.size(48.dp))
         }
-        Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
-            if(video!=null) Player(video) else BoxWithConstraints(Modifier.aspectRatio(1f).clipToBounds()) {
-                val radius=constraints.maxWidth/2f
-                val transform=rememberTransformableState { zoom,pan,_ ->
-                    scale=(scale*zoom).coerceIn(1f,4f)
-                    val edge=(scale-1)*radius
-                    offset=Offset((offset.x+pan.x).coerceIn(-edge,edge),(offset.y+pan.y).coerceIn(-edge,edge))
+        val vertical = if (zoomed) Modifier else Modifier.pointerInput(m.id, photos.size) {
+            var distance = 0f
+            detectVerticalDragGestures(onDragStart = { distance = 0f }, onDragEnd = {
+                if (abs(distance) >= 44.dp.toPx()) move(if (distance < 0) 1 else -1)
+            }) { change, dy -> change.consume(); distance += dy }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f).then(vertical),contentAlignment=Alignment.Center) {
+            HorizontalPager(state=pager, modifier=Modifier.fillMaxSize(), key={ photos[it].id }, userScrollEnabled=!zoomed) { i ->
+                val photo = photos[i]
+                val video = https(photo.video)
+                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                    if (video != null && i == pager.settledPage) Player(video)
+                    else if (i != index) Photo(s,photo,Modifier.aspectRatio(1f))
+                    else ZoomPhoto(s,photo) { zoomed = it }
                 }
-                Photo(s,m,Modifier.fillMaxSize().transformable(transform).pointerInput(Unit) {detectTapGestures(onDoubleTap={scale=if(scale>1f) 1f else 2f;offset=Offset.Zero})}
-                    .graphicsLayer { scaleX=scale; scaleY=scale; translationX=offset.x; translationY=offset.y })
             }
             if(sharing) Progress()
         }
-        if(m.caption.isNotEmpty()) Text(m.caption,Modifier.padding(14.dp),maxLines=4,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-        Text(relative(m.date),Modifier.padding(bottom=18.dp),fontSize=14.sp,color=Muted)
+        if(m.caption.isNotEmpty()) Text(m.caption,Modifier.padding(10.dp),maxLines=3,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
+        key(m.id) { PhotoActivityButton(s, m) }
+        Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+            val navigable = photos.size > 1 || hasMore
+            if (navigable) Action(Icons.Rounded.ChevronLeft,"Ảnh trước",enabled=index>0) { move(-1) }
+            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(relative(m.date),fontSize=14.sp,color=Muted)
+                if (navigable) Hint((index+1).toString()+" / "+photos.size+(if(hasMore) "+" else ""))
+            }
+            if (index == photos.lastIndex && pending) Progress()
+            else if (navigable) {
+                val retry = index == photos.lastIndex && failed
+                Action(if (retry) Icons.Rounded.Refresh else Icons.Rounded.ChevronRight,
+                    if (retry) "Thử tải tiếp" else "Ảnh tiếp theo",enabled=index<photos.lastIndex || hasMore) { move(1) }
+            }
+        }
+        if (failed && source != null && index == photos.lastIndex) Hint(s.errors[source].orEmpty(), warning=true)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun ZoomPhoto(s:MobileState, m:Moment, onZoom:(Boolean)->Unit) {
+    var scale by remember(m.id) { mutableFloatStateOf(1f) }
+    var offset by remember(m.id) { mutableStateOf(Offset.Zero) }
+    BoxWithConstraints(Modifier.aspectRatio(1f).clipToBounds()) {
+        val radius=constraints.maxWidth/2f
+        val transform=rememberTransformableState { zoom,pan,_ ->
+            scale=(scale*zoom).coerceIn(1f,4f)
+            val edge=(scale-1)*radius
+            offset=Offset((offset.x+pan.x).coerceIn(-edge,edge),(offset.y+pan.y).coerceIn(-edge,edge))
+            onZoom(scale>1f)
+        }
+        Photo(s,m,Modifier.fillMaxSize().transformable(transform,canPan={scale>1f})
+            .pointerInput(m.id) { detectTapGestures(onDoubleTap={
+                scale=if(scale>1f) 1f else 2f;offset=Offset.Zero;onZoom(scale>1f)
+            }) }.graphicsLayer { scaleX=scale; scaleY=scale; translationX=offset.x; translationY=offset.y })
     }
 }
 @Composable private fun Player(url:String) {

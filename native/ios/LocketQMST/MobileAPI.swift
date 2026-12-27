@@ -24,6 +24,54 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }
 
+struct VideoUpload {
+    let movie: URL
+    let cover: URL
+    let duration: Double
+
+    func metadata(caption: String, recipients: [String]) throws -> Object {
+        func size(_ file:URL) throws -> Int? {
+            let attributes = try FileManager.default.attributesOfItem(atPath:file.path)
+            return (attributes[.size] as? NSNumber)?.intValue
+        }
+        guard movie.isFileURL, cover.isFileURL, movie != cover, duration.isFinite, duration > 0, duration <= 30,
+              let movieBytes = try size(movie), movieBytes > 0,
+              let coverBytes = try size(cover), (1...300_000).contains(coverBytes) else {
+            throw MobileFailure("Video hoặc ảnh xem trước chưa hợp lệ.")
+        }
+        guard caption.unicodeScalars.count <= 200, (1...100).contains(recipients.count),
+              Set(recipients).count == recipients.count,
+              recipients.allSatisfy({ $0.range(of:#"\A[A-Za-z0-9_-]{1,128}\z"#,options:.regularExpression) != nil }) else {
+            throw MobileFailure("Chọn từ 1 đến 100 người nhận và viết tối đa 200 ký tự.")
+        }
+        return ["videoBytes":movieBytes,"thumbnailBytes":coverBytes,"duration":duration,"caption":caption,"recipients":recipients]
+    }
+
+    static func destination(_ raw: String) -> URL? {
+        guard raw.range(of:##"\Ahttps://(?:firebasestorage|storage)\.googleapis\.com(?::443)?/[^\s\\#]+\z"##,options:.regularExpression) != nil,
+              let url = URL(string:raw), url.user == nil, url.password == nil, url.fragment == nil,
+              url.host == "firebasestorage.googleapis.com" || url.host == "storage.googleapis.com" else { return nil }
+        return url
+    }
+    static func requests(_ raw: Object) throws -> (id:String, cover:URLRequest, movie:URLRequest) {
+        let id = raw.text("assetId")
+        guard id.range(of:#"\A[a-f0-9]{20}\z"#,options:.regularExpression) != nil,
+              let video = destination(raw.text("videoUploadUrl")), let thumbnail = destination(raw.text("thumbnailUploadUrl")),
+              video != thumbnail else { throw MobileFailure("Locket chưa cấp địa chỉ tải video hợp lệ.") }
+        func upload(_ url: URL) -> URLRequest {
+            var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:90)
+            request.httpMethod = "POST"
+            request.httpShouldHandleCookies = false
+            request.setValue("application/octet-stream",forHTTPHeaderField:"Content-Type")
+            request.setValue("resumable",forHTTPHeaderField:"X-Goog-Upload-Protocol")
+            request.setValue("upload, finalize",forHTTPHeaderField:"X-Goog-Upload-Command")
+            request.setValue("0",forHTTPHeaderField:"X-Goog-Upload-Offset")
+            return request
+        }
+        return (id,upload(thumbnail),upload(video))
+    }
+}
+
 @MainActor final class MobileAPI {
     static let origin = "https://locketqmst.vercel.app"
     private static let home = URL(string: origin + "/")!
@@ -46,6 +94,36 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     }
     func hasSession() async -> Bool { !(await sessionCookies()).isEmpty }
     func invalidate() { epoch += 1; csrf = "" }
+    func publishVideo(_ video: VideoUpload, caption: String, recipients: [String], progress: (String) -> Void) async throws {
+        let expected = epoch
+        var metadata = try video.metadata(caption:caption,recipients:recipients)
+        progress("Đang chuẩn bị gửi…")
+        let start = try await request("video/start",body:metadata)
+        let targets = try VideoUpload.requests(start)
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil; config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil; config.urlCache = nil; config.timeoutIntervalForResource = 300
+        let transfer = URLSession(configuration:config,delegate:NoRedirects(),delegateQueue:nil)
+        defer { transfer.invalidateAndCancel() }
+        for (destination, file, label) in [(targets.cover,video.cover,"ảnh xem trước"),(targets.movie,video.movie,"video")] {
+            guard !Task.isCancelled, expected == epoch else { throw CancellationError() }
+            progress("Đang tải \(label) lên…")
+            let response: URLResponse
+            do { (_,response) = try await transfer.upload(for:destination,fromFile:file) }
+            catch { throw MobileFailure("Chưa tải được \(label). Kiểm tra kết nối rồi thử lại.") }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), http.url == destination.url,
+                  (http.value(forHTTPHeaderField:"X-Goog-Upload-Status") ?? "final") == "final" else {
+                throw MobileFailure("Locket chưa xác nhận tải xong \(label).")
+            }
+        }
+        guard !Task.isCancelled, expected == epoch else { throw CancellationError() }
+        progress("Đang chờ Locket xác nhận…")
+        metadata["assetId"] = targets.id
+        let result = try await request("video/publish",body:metadata)
+        guard result.flag("published"), !result.text("id").clean.isEmpty else {
+            throw MobileFailure("Chưa xác nhận được video đã đăng. Kiểm tra Locket trước khi gửi lại.")
+        }
+    }
     func clear() async {
         invalidate()
         for cookie in await sessionCookies() {
@@ -189,10 +267,47 @@ enum TimelineFilter: String {
     }
 }
 
+// The latest endpoint supplies a sync token. Only a history cursor can
+// continue into older photos, and the home archive must not filter by owner.
+struct FeedRequest: Hashable {
+    enum Source: String { case latest = "feed", archive = "history" }
+    var source: Source = .latest
+    var cursor: String?
+    var query: [String:String] {
+        var params = ["limit":"18"]
+        params["cursor"] = cursor
+        return params
+    }
+}
+
 struct PageData {
     var items: [Moment] = []
     var cursor: String?
     var loaded = false
+    private(set) var nextFeedPage: FeedRequest?
+    private(set) var seenFeedPages = Set<FeedRequest>()
+
+    func neighbor(of id: String, step: Int) -> Moment? {
+        guard let index = items.firstIndex(where: { $0.id == id }),
+              step == 1 || step == -1, items.indices.contains(index + step) else { return nil }
+        return items[index + step]
+    }
+
+    mutating func applyFeed(_ raw: Object, request: FeedRequest = FeedRequest()) throws {
+        let first = request == FeedRequest()
+        guard first || request == nextFeedPage else { throw CancellationError() }
+        try apply(raw,more:!first)
+        if first { seenFeedPages.removeAll() }
+        seenFeedPages.insert(request)
+        nextFeedPage = nil
+        if raw.flag("hasMore") {
+            guard let token = cursor, token.utf8.count <= 4096, !token.clean.isEmpty else { return }
+            let next = FeedRequest(source:request.source,cursor:token)
+            if !seenFeedPages.contains(next) { nextFeedPage = next }
+        } else if request.source == .latest {
+            nextFeedPage = FeedRequest(source:.archive)
+        }
+    }
 
     // Older servers can return a mixed history even when the first rows all
     // belong to this account. Never reuse its cursor without the owner marker.

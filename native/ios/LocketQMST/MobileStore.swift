@@ -19,6 +19,10 @@ import UIKit
     @Published var feed = PageData()
     @Published var history = PageData()
     @Published var timelineFilter: TimelineFilter = .latest
+    @Published private var viewerFeature = false
+    var canReadViewers: Bool { viewerFeature && profileAccess.valid() && !isDemo && !signingOut }
+    var timeline: PageData { timelineFilter == .mine ? history : feed }
+    var hasMoreMoments: Bool { timelineFilter == .mine ? history.cursor != nil : feed.nextFeedPage != nil }
     @Published var streak = 0
     @Published var shields:Int?
     @Published var profileAccess = ProfileAccess()
@@ -87,12 +91,10 @@ import UIKit
     @Published var draftPeople = Set<String>()
     @Published var draftDate: Date?
     @Published var faces = [String: UIImage]()
-    @Published var studio: StudioRoute?
     @Published var preview: Moment?
     @Published var chat: ChatRoute?
     @Published var writing = false
     @Published var sessionNumber = 0
-    @Published var returnedFromStudio = false
     private let api = MobileAPI()
     private var didStart = false
     private var historyRequestedDuringBootstrap = false
@@ -123,13 +125,13 @@ import UIKit
     }
     private func reset() {
         sessionNumber += 1; cameraCache.removeAll(); frameImages.removeAllObjects(); cameraFlags=(false,false); api.invalidate(); user = nil; isDemo = false; tab = .home
-        feed = PageData(); history = PageData(); timelineFilter = .latest
+        feed = PageData(); history = PageData(); timelineFilter = .latest; viewerFeature = false
         historyRequestedDuringBootstrap = false
         shields = nil; profileAccess = ProfileAccess(); showBadge = false; profileVisits = nil; savedPins = []
         streak = 0; gold = false; banner = ""
         friends = []; requests = []; conversations = []; hearts = []; errors = [:]; completed = []; loading = []
-        clearDraft(); faces = [:]; demoMessages = [:]; extra = nil; partialStreak = false; studio = nil; chat = nil; preview = nil; writing = false
-        toastTask?.cancel(); toast = nil; showLogin = false; loginMessage = ""; returnedFromStudio = false
+        clearDraft(); faces = [:]; demoMessages = [:]; extra = nil; partialStreak = false; chat = nil; preview = nil; writing = false
+        toastTask?.cancel(); toast = nil; showLogin = false; loginMessage = ""
     }
     func start() async {
         guard !didStart else { return }; didStart = true
@@ -145,10 +147,10 @@ import UIKit
                 } else { toast = "Đã thêm vào bản thử trên máy." }
                 return
             }
-            if ["ptb","ptb-preview","ptb-result","captions","frames","editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","visits","pinned","byday","profile-tools","verify"].contains(value) {
+            if ["ptb","ptb-preview","ptb-result","captions","frames","editor","recipients","chat","viewer","streak","rollcall","activity","profile","mine","story","recap","visits","pinned","byday","profile-tools","verify"].contains(value) {
                 demo()
                 if value == "verify" { await simulatorChecks(); return }
-                if ["story","visits","pinned","byday","profile-tools"].contains(value) { tab = .profile }
+                if ["story","recap","visits","pinned","byday","profile-tools"].contains(value) { tab = .profile }
                 if value == "mine" { timelineFilter = .mine }
                 if ["ptb","ptb-preview","ptb-result"].contains(value) { tab = .camera }
                 if ["editor","recipients","captions","frames"].contains(value) {
@@ -202,6 +204,7 @@ import UIKit
                 partialStreak = raw.object("streak").flag("isPartial")
                 shields = raw.object("streak").object("shield").countOrNil("remaining")
                 profileAccess = ProfileAccess(raw)
+                viewerFeature = raw.object("features").flag("momentViewers")
                 cameraFlags=(raw.object("features").flag("fancyCaptions"),raw.object("features").flag("photoboothFrames"))
                 if profileAccess.valid() {
                     savedPins = ProfilePins.read(UserDefaults.standard.stringArray(forKey:"qmst.pins."+profile.id) ?? [])
@@ -212,11 +215,12 @@ import UIKit
                     history = page
                     errors.removeValue(forKey:"history")
                 }
-                if raw["feed"] is Object, (try? feed.apply(raw.object("feed"))) != nil {
+                if raw["feed"] is Object, (try? feed.applyFeed(raw.object("feed"))) != nil {
                     errors.removeValue(forKey:"feed")
                 }
                 showLogin = false; loginMessage = ""
                 if !feed.loaded { await load("feed") }
+                if feed.items.isEmpty && feed.nextFeedPage != nil { await load("feed",more:true) }
             } else if user != nil { reset(); loginMessage = "Phiên đăng nhập đã kết thúc." }
             else { loginMessage = "" }
         } catch {
@@ -261,7 +265,8 @@ import UIKit
         let b = Moment(["id":"hill", "userId":"me", "userName":"Bạn", "caption":"Sáng nay ở trên đồi", "createdAt":iso.string(from:Date().addingTimeInterval(-9400))],art:"highland")
         let c = Moment(["id":"camp","userId":"me","userName":"Bạn","caption":"Một đêm đầy sao","createdAt":iso.string(from:Date().addingTimeInterval(-86400))],art:"mooncamp")
         let d = Moment(["id":"sea","userId":"me","userName":"Bạn","caption":"Chiều trên biển","createdAt":iso.string(from:Date().addingTimeInterval(-172800))],art:"afterglow")
-        feed = PageData(items:[a,b,c,d],loaded:true); history = PageData(items:[b,c,d],loaded:true)
+        let e = Moment(["id":"walk","userId":"minh","userName":"Minh Anh","caption":"Cùng đi dạo nhé!","createdAt":iso.string(from:Date().addingTimeInterval(-3600))],art:"mooncamp")
+        feed = PageData(items:[a,e,b,c,d],loaded:true); history = PageData(items:[b,c,d],loaded:true)
         shields = 2; savedPins = ["hill"]
         profileVisits = ProfileVisits(["count":1,"viewers":[["id":"an","viewedAt":a.date]]],canSeePeople:true)
         demoMessages["an"] = [ChatLine(["id":"sample","text":"Hôm nay trời đẹp ghê!"])]
@@ -288,17 +293,31 @@ import UIKit
             historyRequestedDuringBootstrap = true
             return
         }
-        if more && data.cursor == nil { return }
+        if more && (key == "feed" ? data.nextFeedPage == nil : data.cursor == nil) { return }
         let tick = sessionNumber, revision = historyRevision
-        func isCurrent() -> Bool { tick == sessionNumber && (key != "history" || revision == historyRevision) }
+        func isCurrent() -> Bool { tick == sessionNumber && (filter == nil || revision == historyRevision) }
         loading.insert(key); errors.removeValue(forKey:key)
         defer { if isCurrent() { loading.remove(key) } }
         do {
+            if key == "feed" {
+                // The first archive pages can overlap the latest feed. Skip
+                // duplicates without unbounded fetching or clearing older rows.
+                let initialCount = more ? feed.items.count : 0
+                var next = more ? feed.nextFeedPage : FeedRequest()
+                for _ in 0..<4 {
+                    guard let page = next else { break }
+                    let raw = try await request(page.source.rawValue,query:page.query)
+                    guard isCurrent(), owner == user?.id else { return }
+                    try feed.applyFeed(raw,request:page)
+                    if feed.items.count > initialCount { break }
+                    next = feed.nextFeedPage
+                }
+                return
+            }
             let params = filter?.query(owner:owner, cursor:more ? data.cursor : nil) ?? [:]
             let raw = try await request(key,query:params)
             guard isCurrent(), owner == user?.id else { return }
             switch key {
-            case "feed": try feed.apply(raw,more:more)
             case "history": try history.apply(raw,more:more,authorID:owner)
             case "friends": friends = raw.rows("friends").map(Person.init).filter { !$0.id.isEmpty }
             case "friend-requests": requests = raw.rows("incoming").map(Person.init).filter { !$0.id.isEmpty }
@@ -307,6 +326,20 @@ import UIKit
             }
             completed.insert(key)
         } catch { if isCurrent() { handle(error,key:key) } }
+    }
+    func prefetchMoments(near id: String) async {
+        let key = timelineFilter.rawValue
+        guard tab == .home, hasMoreMoments, errors[key] == nil,
+              timeline.items.suffix(3).contains(where: { $0.id == id }) else { return }
+        await load(key,more:true)
+    }
+    func adjacentMoment(to id: String, step: Int) async -> Moment? {
+        if let next = timeline.neighbor(of:id,step:step) { return next }
+        guard step == 1, timeline.items.last?.id == id, hasMoreMoments else { return nil }
+        let scope = timelineFilter, tick = sessionNumber
+        await load(scope.rawValue,more:true)
+        guard tick == sessionNumber, scope == timelineFilter, tab == .home else { return nil }
+        return timeline.neighbor(of:id,step:step)
     }
     func refreshBanner() async {
         guard !isDemo, user != nil, !loading.contains("banner") else { return }
@@ -353,6 +386,31 @@ import UIKit
             completed.insert(key)
         } catch { if tick == sessionNumber && (error as? MobileFailure)?.expired == true { handle(error) } }
     }
+    func saveBadge(_ visible:Bool) async {
+        guard let owner = user?.id, profileAccess.valid(), !writing, !loading.contains("profile-preferences") else { return }
+        let tick = sessionNumber
+        writing = true
+        defer { if tick == sessionNumber { writing = false } }
+        do {
+            let row = try await request("profile-preferences",body:["show_gold_badge":visible])
+            guard row.text("user_id") == owner, (row["show_gold_badge"] as? Bool) == visible else { throw MobileFailure("Chưa xác nhận được thay đổi huy hiệu.") }
+            if tick == sessionNumber && profileAccess.valid() { showBadge = visible }
+        } catch { if tick == sessionNumber { handle(error) } }
+    }
+    func protectYesterday() async {
+        guard !isDemo, profileAccess.valid(), (shields ?? 0) > 0, !writing else { return }
+        let tick = sessionNumber
+        writing = true
+        defer { if tick == sessionNumber { writing = false } }
+        do {
+            let row = try await request("streak-shield/restore",body:[:])
+            guard tick == sessionNumber else { return }
+            guard let left = row.countOrNil("remaining"), !row.text("protectedDay").isEmpty else { throw MobileFailure("Chưa xác nhận được ngày bảo vệ.") }
+            shields = left
+            notice("Đã bảo vệ chuỗi QMST ngày hôm qua.")
+            await restore()
+        } catch { if tick == sessionNumber { handle(error) } }
+    }
     func loadProfileVisits(force:Bool = false) async {
         let key = "profile-views", tick = sessionNumber
         guard let owner = user?.id, !isDemo, !loading.contains(key), force || profileVisits?.fresh() != true else { return }
@@ -387,6 +445,26 @@ import UIKit
         let existing = conversations.first { $0.peer == person.id }?.id
         chat = ChatRoute(peer:person,conversationId:id ?? existing,reply:reply)
     }
+    func sendVideo(_ video:VideoUpload, caption:String, recipients:Set<String>, progress:(String) -> Void) async throws {
+        guard !isDemo, !writing, !signingOut, user != nil, !recipients.isEmpty,
+              recipients.isSubset(of:Set(friends.map(\.id))) else { throw MobileFailure("Chọn người nhận trong danh sách bạn bè.") }
+        let tick = sessionNumber
+        writing = true
+        defer { if tick == sessionNumber { writing = false } }
+        try await api.publishVideo(video,caption:caption,recipients:recipients.sorted(),progress:progress)
+        guard tick == sessionNumber else { throw CancellationError() }
+        tab = .home; notice("Đã gửi video!")
+        await refreshPublishedMoments()
+    }
+    private func refreshPublishedMoments() async {
+        // Publishing invalidates both first pages and their continuations.
+        historyRevision += 1
+        loading.remove("history")
+        loading.remove("feed")
+        history = PageData()
+        if timelineFilter == .mine { historyRequestedDuringBootstrap = true }
+        await restore()
+    }
     func sendPhoto() async throws {
         guard let picture = draft, !writing else { throw MobileFailure("Chọn ảnh trước nhé.") }
         guard !draftPeople.isEmpty, draftPeople.isSubset(of:Set(friends.map(\.id))) else { throw MobileFailure("Chọn ít nhất một người bạn.") }
@@ -417,17 +495,11 @@ import UIKit
             let result = try await request("locket/post-moment",body:payload)
             guard result.flag("published"), !result.text("id").isEmpty else { throw MobileFailure("Chưa có xác nhận. Kiểm tra trước khi đăng lại nhé.") }
             clearDraft(); tab = .home; notice(result.text("sessionWarning").nonempty ?? "Đã gửi khoảnh khắc!")
-            // Publishing invalidates the old first page and its continuation.
-            historyRevision += 1
-            loading.remove("history")
-            history = PageData()
-            if timelineFilter == .mine { historyRequestedDuringBootstrap = true }
-            await restore()
+            await refreshPublishedMoments()
         }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 }
-struct StudioRoute: Identifiable { let id: String }
 struct ChatRoute: Identifiable {
     let id = UUID(); let peer: Person; var conversationId: String?; var reply: Moment?
 }
@@ -450,6 +522,16 @@ extension MobileStore {
         let presets = CameraAssets.captions
         precondition(presets.count == 401 && presets.filter(\.basic).count == 128)
         let library = CameraAssets.frames
+        let forward = await adjacentMoment(to:"sun",step:1)
+        let back = await adjacentMoment(to:"walk",step:-1)
+        precondition(forward?.userId == "minh" && back?.userId == "an")
+        let favoriteKey = "qmst-test-" + UUID().uuidString
+        let target = library.first { $0.booth }!
+        let saved = FrameFavorites.toggle(target,key:favoriteKey)
+        precondition(FrameFavorites.load(favoriteKey) == saved && saved == Set([target.id]))
+        let removed = FrameFavorites.toggle(target,key:favoriteKey)
+        precondition(removed.isEmpty)
+        UserDefaults.standard.removeObject(forKey:favoriteKey)
         precondition(library.filter(\.booth).map { $0.slots.count }.sorted() == [2,3,4,5,6])
         for frame in library where frame.booth {
             let art = try! await frameImage(frame,small:false)
@@ -477,6 +559,10 @@ extension MobileStore {
         editor.transform(mirror:true); editor.zoom = 2; editor.offset = CGSize(width:0.1,height:0.1)
         draft = editor.export(); draftCaption = "Bản thử"
         do {
+            let recap = try await RecapVideo.make(images:[sample,hill],title:"Kỷ niệm",theme:.sun)
+            let bytesWritten = try recap.resourceValues(forKeys:[.fileSizeKey]).fileSize
+            precondition((bytesWritten ?? 0) > 0)
+            try FileManager.default.removeItem(at:recap)
             let encoded = try ExportPhoto.jpeg(draft!)
             let data = Data(base64Encoded:String(encoded.dropFirst("data:image/jpeg;base64,".count)))!
             precondition(data.count < 300000 && UIImage(data:data) != nil)
@@ -501,7 +587,7 @@ extension MobileStore {
             let friend = feed.items.first(where:{$0.userId == "an"})!
             await react(friend);await react(friend);precondition(hearts.count == 1)
             await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty && savedPins.isEmpty && profileVisits == nil)
-            try "401 caption presets (128 basic), 2–6 cell PTB, retakes, frame overlays, Story (12 layouts), photo export, profile pins, date filters, visits, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
+            try "Friend swipe, favorite save and removal, Recap MP4, 401 caption presets (128 basic), 2–6 cell PTB, retakes, frame overlays, Story (12 layouts), photo export, profile pins, date filters, visits, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
         } catch {preconditionFailure("Local simulator check failed: " + error.localizedDescription)}
     }
 }

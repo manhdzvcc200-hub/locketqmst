@@ -41,7 +41,59 @@ struct TimelineTests {
         precondition(history.loaded && history.items.isEmpty && history.cursor == nil)
         precondition(feed.cursor == "feed-2")
         try bootstrapHistoryTests()
-        print("Timeline filters, owner bootstrap, safe fallback, pagination and refresh passed")
+        try archiveTests()
+        try videoTests()
+        print("Timeline filters, owner bootstrap, archive, swipe boundaries and direct video request checks passed")
+    }
+
+    static func archiveTests() throws {
+        let first: Object = ["id":"1","userId":"friend"]
+        let second: Object = ["id":"2","userId":"other"]
+        var page = PageData()
+        try page.applyFeed(["moments":[first],"hasMore":true,"cursor":"sync"])
+        precondition(page.nextFeedPage == FeedRequest(source:.latest,cursor:"sync"))
+        try page.applyFeed(["moments":[first],"hasMore":false,"cursor":"ignored"],request:page.nextFeedPage!)
+        precondition(page.nextFeedPage?.source == .archive && page.nextFeedPage?.query == ["limit":"18"])
+        try page.applyFeed(["moments":[first],"hasMore":true,"cursor":"old1"],request:page.nextFeedPage!)
+        precondition(page.items.count == 1 && page.nextFeedPage?.query == ["limit":"18","cursor":"old1"])
+        try page.applyFeed(["moments":[second,first],"hasMore":true,"cursor":"old2"],request:page.nextFeedPage!)
+        precondition(page.neighbor(of:"1",step:1)?.id == "2" && page.neighbor(of:"2",step:-1)?.id == "1")
+        precondition(page.neighbor(of:"1",step:-1) == nil && page.neighbor(of:"2",step:1) == nil)
+        try page.applyFeed(["moments":[second],"hasMore":true,"cursor":"old1"],request:page.nextFeedPage!)
+        precondition(page.nextFeedPage == nil && page.items.map(\.id) == ["1","2"])
+        try page.applyFeed(["moments":[second],"hasMore":false])
+        precondition(page.items.map(\.id) == ["2"] && page.nextFeedPage == FeedRequest(source:.archive))
+        try page.applyFeed(["moments":[Object](),"hasMore":false],request:page.nextFeedPage!)
+        precondition(page.nextFeedPage == nil)
+    }
+
+    static func videoTests() throws {
+        let up = "https://storage.googleapis.com/upload/1"
+        let cover = "https://firebasestorage.googleapis.com:443/upload/2"
+        var start: Object = ["assetId":"0123456789abcdef1234","videoUploadUrl":up,"thumbnailUploadUrl":cover]
+        let result = try VideoUpload.requests(start)
+        for request in [result.movie,result.cover] {
+            precondition(request.httpMethod == "POST" && !request.httpShouldHandleCookies)
+            precondition(request.value(forHTTPHeaderField:"X-Goog-Upload-Command") == "upload, finalize")
+            precondition(request.value(forHTTPHeaderField:"Cookie") == nil && request.value(forHTTPHeaderField:"X-CSRF-Token") == nil)
+        }
+        for url in ["http://storage.googleapis.com/u","https://storage.googleapis.com.evil.example/u","https://a@storage.googleapis.com/u",up+"#bad",up+"\\test",up+" ","https://storage.googleapis.com:444/u",cover] {
+            start["videoUploadUrl"] = url
+            precondition((try? VideoUpload.requests(start)) == nil)
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let movieFile = folder.appendingPathComponent("test.mp4"), coverFile = folder.appendingPathComponent("test.jpg")
+        try Data([1,2]).write(to:movieFile); try Data([3]).write(to:coverFile)
+        let video = VideoUpload(movie:movieFile,cover:coverFile,duration:30)
+        let data = try video.metadata(caption:"Hi",recipients:["f"])
+        precondition(data.int("videoBytes") == 2 && data.int("thumbnailBytes") == 1 && data.int("duration") == 30)
+        precondition((try? video.metadata(caption:"",recipients:[])) == nil)
+        precondition((try? video.metadata(caption:String(repeating:"🧡",count:201),recipients:["f"])) == nil)
+        precondition((try? VideoUpload(movie:movieFile,cover:coverFile,duration:30.1).metadata(caption:"",recipients:["f"])) == nil)
+        try Data(repeating:3,count:300_001).write(to:coverFile)
+        precondition((try? video.metadata(caption:"",recipients:["f"])) == nil)
     }
 
     static func bootstrapHistoryTests() throws {

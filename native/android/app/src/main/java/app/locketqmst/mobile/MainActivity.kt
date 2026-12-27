@@ -1,6 +1,5 @@
 package app.locketqmst.mobile
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -48,18 +47,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent { AppAppearance(window) { MobileRoot(state) } }
     }
-    internal fun studio(page: String) {
-        if (state.demo || state.user == null || state.writing || state.authBusy) return
-        state.returnFromTools = true
-        startActivity(Intent(this,StudioActivity::class.java).putExtra("page",page))
-    }
-    override fun onResume() {
-        super.onResume()
-        if (state.returnFromTools) {
-            state.returnFromTools = false
-            state.resumeNative()
-        }
-    }
+
 }
 
 @Composable private fun MobileRoot(s:MobileState) {
@@ -125,13 +113,14 @@ class MainActivity : ComponentActivity() {
                                 Panel.Login -> SignIn(s)
                                 Panel.Tools,Panel.Settings -> Tools(s)
                                 Panel.Recipients -> Recipients(s)
+                                Panel.Video -> NativeVideo(s)
                                 Panel.Visits -> ProfileVisitors(s)
                                 Panel.Activity -> ActivityList(s)
                                 Panel.Streak -> Streak(s)
                                 Panel.Rollcall -> Rollcall(s)
                                 Panel.Schedule -> Schedule(s)
                                 Panel.EditProfile -> EditProfile(s)
-                                is Panel.ViewPhoto -> Viewer(s,p.moment)
+                                is Panel.ViewPhoto -> Viewer(s,p)
                                 is Panel.History -> FriendHistory(s,p.friend)
                                 is Panel.Dm -> Chat(s,p.route)
                             }
