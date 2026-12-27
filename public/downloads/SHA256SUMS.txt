@@ -4,3 +4,5 @@ e4931516dcb591226fccaa42a9e0207c5ab6384c0fc5c0736b8b5b202aa0e056  LocketQMST-2.1
 92d1bdc2cfab59dfca45a5fa8c34a3465ce427bb82461deb587fb012f315e0f6  LocketQMST-2.1.0-unsigned.ipa
 ab62e51c0989053cfedd40fbed71de9dbf34410cbc0faae0eeac23249dc56675  LocketQMST-2.2.0.apk
 02fb7f47bac4b38481d3c219c5abd24c7236b81919ec844a8acbff49b5baa266  LocketQMST-2.2.0-unsigned.ipa
+0d134d8b3c0be84e1dbcdf96668dbc2077c3955e172e8e5a6b674a09cb8edfba  LocketQMST-2.3.0.apk
+57c19208a378a5360da905b67378fde053261463135d169b39222a53c0918cc8  LocketQMST-2.3.0-unsigned.ipa

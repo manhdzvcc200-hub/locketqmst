@@ -1,0 +1,12 @@
+{
+  "version": "2.3.0",
+  "build": 5,
+  "android": {
+    "bytes": 15338568,
+    "sha256": "0d134d8b3c0be84e1dbcdf96668dbc2077c3955e172e8e5a6b674a09cb8edfba"
+  },
+  "ios": {
+    "bytes": 4548250,
+    "sha256": "57c19208a378a5360da905b67378fde053261463135d169b39222a53c0918cc8"
+  }
+}
