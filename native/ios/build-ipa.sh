@@ -18,7 +18,7 @@ if [ -d "$package_directory/Payload/LocketQMST.app" ]; then
   /bin/rm -rf "$package_directory/Payload/LocketQMST.app"
 fi
 /usr/bin/ditto "$app_directory" "$package_directory/Payload/LocketQMST.app"
-ipa_path="$output_directory/LocketQMST-2.3.0-unsigned.ipa"
+ipa_path="$output_directory/LocketQMST-2.3.1-unsigned.ipa"
 /usr/bin/ditto -c -k --keepParent "$package_directory/Payload" "$ipa_path"
 unzip -t "$ipa_path"
 python3 - "$ipa_path" <<'PY'
@@ -26,8 +26,8 @@ import json, plistlib, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as archive:
     info = plistlib.loads(archive.read('Payload/LocketQMST.app/Info.plist'))
     assert info['CFBundleIdentifier'] == 'app.locketqmst.mobile'
-    assert info['CFBundleShortVersionString'] == '2.3.0'
-    assert info['CFBundleVersion'] == '5'
+    assert info['CFBundleShortVersionString'] == '2.3.1'
+    assert info['CFBundleVersion'] == '6'
     assert not any(path.endswith(('.html','.js')) for path in archive.namelist())
     captions = json.loads(archive.read('Payload/LocketQMST.app/captions.json'))
     frames = json.loads(archive.read('Payload/LocketQMST.app/frames.json'))

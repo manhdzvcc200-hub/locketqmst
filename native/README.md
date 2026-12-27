@@ -1,12 +1,12 @@
-# LocketQMST 2.3 cho Android và iOS
+# LocketQMST 2.3.1 cho Android và iOS
 
-Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.3.0, số bản dựng 5. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
+Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.3.1, số bản dựng 6. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
 
 ## Khi mở ứng dụng
 
 Sau khi đăng nhập, ứng dụng giữ phiên trên thiết bị bằng Android Keystore hoặc iOS Keychain. Ứng dụng không lưu mật khẩu. Phiên được gia hạn khi dùng và có thể hết hạn sau 30 ngày không hoạt động hoặc bị máy chủ thu hồi. Khi mất kết nối, chọn **Thử lại**. Đăng xuất sẽ xóa phiên trên máy kể cả khi không có mạng.
 
-Khi đã mở camera thành công và vẫn cấp quyền, lần khởi động sau sẽ vào thẳng Camera sau khi xác nhận tài khoản. Ứng dụng dừng xem trước khi rời màn hình hoặc chuyển sang nền. Bạn phải bấm nút chụp mới tạo ảnh.
+Khi đã mở camera thành công và vẫn cấp quyền, lần khởi động sau sẽ vào thẳng Camera sau khi xác nhận tài khoản. Ứng dụng dừng xem trước khi rời màn hình hoặc chuyển sang nền. Bạn phải bấm nút chụp mới tạo ảnh. Khi ghép 4 ảnh trên Android, chọn hẹn giờ 3 hoặc 5 giây rồi nhấn chụp một lần. Ứng dụng xử lý từng tấm trong bộ nhớ và bắt đầu đếm tiếp sau khi thêm ảnh vào ô.
 
 Từ bản 2.3.0, ứng dụng kiểm tra tệp nhỏ /downloads/latest.json khi mở và chỉ tải bộ cài nếu bạn chọn **Cập nhật**. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android kiểm tra chữ ký rồi chuyển sang trình cài hệ thống. Trên iOS, chọn KSign hoặc lưu IPA vào Tệp rồi ký và cài bằng cùng danh tính ứng dụng như bản đang dùng.
 
@@ -60,7 +60,7 @@ swiftc native/ios/LocketQMST/MobileAPI.swift native/ios/Tests/TimelineTests.swif
 node --test test/native-*.test.mjs
 ~~~
 
-Kết quả IPA có tên LocketQMST-2.3.0-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
+Kết quả IPA có tên LocketQMST-2.3.1-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
 
 ## Tích hợp và bảo trì
 

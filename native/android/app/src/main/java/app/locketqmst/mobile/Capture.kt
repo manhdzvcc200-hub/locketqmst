@@ -48,10 +48,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import java.io.File
 import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlin.math.*
+
+private class PendingCapture {
+    var received by mutableStateOf(false)
+}
 
 private const val CAMERA_ACTIVATED = "activated"
 private fun cameraPreferences(context: Context) = context.getSharedPreferences("camera", Context.MODE_PRIVATE)
@@ -76,7 +79,8 @@ internal fun shouldOpenCamera(context: Context): Boolean =
         if(s.draft!=null) return
         if(s.boothMode) {
             if(s.frames.size>=s.requiredPhotos) return
-            s.frames.add(square(photo,if(s.boothFrame==null) 540 else 840))
+            val size = s.boothTileSize
+            s.frames.add(if (photo.width == size && photo.height == size) photo else square(photo, size))
             if(s.frames.size==s.requiredPhotos) {
                 s.draft=s.boothFrame?.let { boothPhoto(s.frames,it) } ?: collage(s.frames)
                 s.boothResult=true
@@ -97,7 +101,7 @@ internal fun shouldOpenCamera(context: Context): Boolean =
     }
     val busy=importing || taking
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
-        val controls=if(s.draft!=null) 312.dp else if(frameMode && s.frames.isNotEmpty()) 306.dp else 237.dp
+        val controls=if(s.draft!=null) 312.dp else if(frameMode) 306.dp else 237.dp
         val width=(maxHeight-controls).coerceIn(240.dp,520.dp)
         val scroll=rememberScrollState()
         LaunchedEffect(s.draft!=null) { scroll.scrollTo(0) }
@@ -140,6 +144,8 @@ internal fun shouldOpenCamera(context: Context): Boolean =
         discard=false;s.clearDraft()
     }
 }
+private val MobileState.boothTileSize get() = if (boothFrame == null) 540 else 840
+
 @Composable private fun Finder(s:MobileState,booth:Boolean,importing:Boolean,pick:()->Unit,accept:(Bitmap)->Unit,taking:(Boolean)->Unit,paused:Boolean) {
     val ctx=LocalContext.current;val owner=LocalLifecycleOwner.current
     val feedback=LocalHapticFeedback.current;val scope=rememberCoroutineScope()
@@ -151,7 +157,7 @@ internal fun shouldOpenCamera(context: Context): Boolean =
     var ready by remember {mutableStateOf(false)};var swap by remember {mutableStateOf(false)}
     var flashCapable by remember {mutableStateOf(false)};var flash by remember {mutableStateOf(false)}
     var controller by remember {mutableStateOf<LifecycleCameraController?>(null)}
-    var pending by remember { mutableStateOf<File?>(null) }
+    var pending by remember { mutableStateOf<PendingCapture?>(null) }
     var loadingSample by remember { mutableStateOf(false) }
     val busy=pending!=null || loadingSample
     var timer by remember(booth) { mutableIntStateOf(0) }
@@ -160,7 +166,7 @@ internal fun shouldOpenCamera(context: Context): Boolean =
     fun stopTimer() { counting=0; sequence=false }
     fun clearCapture() {
         ready=false;stopTimer()
-        pending?.delete();pending=null;taking(loadingSample)
+        pending=null;taking(loadingSample)
     }
     val permission=rememberLauncherForActivityResult(RequestPermission()) { ok ->permitted=ok;denied=!ok;problem="" }
     LifecycleResumeEffect(owner, lifecycleOwner = owner) {
@@ -230,57 +236,75 @@ internal fun shouldOpenCamera(context: Context): Boolean =
         }
         LaunchedEffect(preview,ready) {
             if(!ready) {
-                delay(12000)
+                delay(25_000L)
                 if(!ready) problem="Camera chưa sẵn sàng. Hãy thử lại hoặc chọn ảnh có sẵn."
             }
         }
     }
-    LaunchedEffect(pending) {
-        val file=pending ?: return@LaunchedEffect
-        delay(15000)
-        if(pending===file) {
-            pending=null;file.delete();stopTimer()
-            problem="Máy ảnh chưa phản hồi. Hãy mở lại camera."
+    // The sensor and the decoder have separate deadlines on slow devices.
+    LaunchedEffect(pending, pending?.received) {
+        val shot = pending ?: return@LaunchedEffect
+        val received = shot.received
+        delay(if (received) 15_000L else 30_000L)
+        if (pending === shot && shot.received == received) {
+            pending = null
+            stopTimer()
+            if (received) s.notice = "Chưa xử lý được ảnh. Hãy thử lại."
+            else problem = "Máy ảnh chưa phản hồi. Hãy mở lại camera."
         }
     }
     fun shoot() {
-        if(pending!=null || loadingSample || importing || !resumed || paused || !ready) return
-        val camera=controller ?: return
-        val file=runCatching {File.createTempFile("capture-",".jpg",ctx.cacheDir)}.getOrNull()
-        if(file==null) {stopTimer();s.notice="Máy không đủ chỗ để lưu ảnh.";return}
-        pending=file;feedback.performHapticFeedback(HapticFeedbackType.LongPress)
-        fun current()=scope.isActive && resumed && controller===camera && pending===file &&
-            s.tab==Tab.CAMERA && s.panels.isEmpty() && s.draft==null
+        if (busy || importing || !resumed || paused || !ready || pending != null) return
+        val camera = controller ?: return
+        val shot = PendingCapture()
+        pending = shot
+        feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        val mirror = camera.cameraSelector == CameraSelector.DEFAULT_FRONT_CAMERA
+        val tile = if (booth) s.boothTileSize else null
+        fun current() = scope.isActive && resumed && controller === camera && pending === shot &&
+            s.tab == Tab.CAMERA && s.panels.isEmpty() && s.draft == null
         fun failed() {
-            file.delete()
-            if(current()) { stopTimer();pending=null;s.notice="Chưa chụp được ảnh. Hãy thử lại." }
+            if (current()) {
+                stopTimer()
+                pending = null
+                s.notice = "Chưa chụp được ảnh. Hãy thử lại."
+            }
         }
         try {
-            camera.imageCaptureFlashMode=if(flash && flashCapable) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-            val meta=ImageCapture.Metadata().apply {isReversedHorizontal=camera.cameraSelector==CameraSelector.DEFAULT_FRONT_CAMERA}
-            val options=ImageCapture.OutputFileOptions.Builder(file).setMetadata(meta).build()
-            camera.takePicture(options,main,object:ImageCapture.OnImageSavedCallback {
-                override fun onError(ex:ImageCaptureException) { failed() }
-                override fun onImageSaved(result:ImageCapture.OutputFileResults) {
-                    if(!current()) {file.delete();return}
-                    scope.launch {
+            val mode = if (flash && flashCapable) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+            if (camera.imageCaptureFlashMode != mode) camera.imageCaptureFlashMode = mode
+            camera.takePicture(main, object : ImageCapture.OnImageCapturedCallback() {
+                override fun onError(exception: ImageCaptureException) = failed()
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    if (!current() || shot.received) {
+                        image.close()
+                        return
+                    }
+                    shot.received = true
+                    // Enter the finally block even if the tab closes before dispatch.
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
-                            val photo=withContext(Dispatchers.IO) {readPhoto {file.inputStream()}}
-                            if(current()) {
-                                accept(photo)
-                                if(sequence && s.boothMode && s.draft==null && s.frames.size<s.requiredPhotos) counting=timer
-                                else stopTimer()
+                            val photo = try {
+                                withContext(Dispatchers.Default) { capturedPhoto(image, mirror, tile) }
+                            } finally { image.close() }
+                            if (!current()) return@launch
+                            accept(photo)
+                            if (sequence && s.boothMode && s.draft == null && s.frames.size < s.requiredPhotos) counting = timer
+                            else stopTimer()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            failed()
+                        } finally {
+                            if (pending === shot) {
+                                pending = null
+                                taking(counting > 0)
                             }
-                        }
-                        catch(e:Exception) {if(e !is CancellationException) failed()}
-                        finally {
-                            file.delete()
-                            if(pending===file) {pending=null;taking(counting>0)}
                         }
                     }
                 }
             })
-        } catch(_:Exception) {failed()}
+        } catch (_: Exception) { failed() }
     }
     LaunchedEffect(counting,ready,resumed,paused,importing,busy) {
         if(counting==0) return@LaunchedEffect
