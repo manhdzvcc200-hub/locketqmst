@@ -12,7 +12,7 @@
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key><true/>
     <key>NSMicrophoneUsageDescription</key><string>LocketQMST dùng micrô để thu âm khi bạn quay video.</string>
-    <key>NSCameraUsageDescription</key><string>LocketQMST dùng camera để chụp ảnh, quay video và tạo Photobooth khi bạn chọn mở máy ảnh.</string>
+    <key>NSCameraUsageDescription</key><string>LocketQMST dùng camera để chụp ảnh, quay video và tạo Photobooth. Sau lần bật đầu tiên, ứng dụng sẽ mở lại màn hình camera khi bạn vào app.</string>
     <key>NSPhotoLibraryUsageDescription</key><string>LocketQMST cho phép bạn chọn ảnh và video để chia sẻ với bạn bè.</string>
     <key>NSPhotoLibraryAddUsageDescription</key><string>LocketQMST lưu ảnh và video bạn chọn vào thư viện ảnh.</string>
     <key>NSLocationWhenInUseUsageDescription</key><string>LocketQMST dùng vị trí khi bạn chủ động thêm địa điểm vào ảnh.</string>

@@ -167,6 +167,18 @@ struct NativeRoot: View {
         ZStack {
             Color.ink.ignoresSafeArea()
             if store.launching { VStack(spacing:24) { Brand(); ProgressView().tint(.gold) } }
+            else if store.restoreFailed {
+                ScrollView {
+                    VStack(spacing:20) {
+                        Brand()
+                        Text("Chưa thể mở tài khoản").font(.title2.bold())
+                        Text(store.loginMessage).foregroundColor(.muted)
+                        Button("Thử lại") { Task { await store.resumeSession() } }.buttonStyle(Press(primary:true))
+                        Button("Đăng xuất trên thiết bị này",role:.destructive) { Task { await store.signOut() } }
+                            .frame(minHeight:44)
+                    }.multilineTextAlignment(.center).padding(24).frame(maxWidth:440).frame(maxWidth:.infinity)
+                }
+            }
             else if store.user != nil {
                 Tabs().id(store.sessionNumber).notices(store,visible:store.extra == nil && store.chat == nil && store.preview == nil)
             }
@@ -207,7 +219,6 @@ struct Welcome: View {
                     Spacer(minLength:26)
                     if !s.loginMessage.isEmpty {
                         Text(s.loginMessage).foregroundColor(.warningText).font(.footnote).multilineTextAlignment(.center).padding(.bottom,6)
-                        Button("Kiểm tra kết nối") { Task { await s.restore() } }.frame(minHeight:44).disabled(s.loading.contains("bootstrap"))
                     }
                     Button { s.showLogin = true } label: { HStack(spacing:10) { Text("Đăng nhập"); Image(systemName:"arrow.right").accessibilityHidden(true) } }.buttonStyle(Press(primary:true))
                     Button("Thử với ảnh mẫu") { s.demo() }.foregroundColor(.muted).font(.subheadline.weight(.semibold)).frame(minHeight:52).padding(.top,4)

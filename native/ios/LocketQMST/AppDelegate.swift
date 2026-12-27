@@ -7,7 +7,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = UIHostingController(rootView: NativeRoot())
+        window.rootViewController = UIHostingController(rootView: NativeRoot().overlay(UpdatePrompt(automatic:true)))
         window.overrideUserInterfaceStyle = AppAppearance.saved.style
         window.backgroundColor = .qmstPage
         window.makeKeyAndVisible()

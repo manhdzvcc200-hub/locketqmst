@@ -1,8 +1,9 @@
 package app.locketqmst.mobile
 
+import android.app.Application
 import android.graphics.Bitmap
 import androidx.compose.runtime.*
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -29,8 +30,10 @@ internal sealed interface Panel {
         var selected by mutableStateOf(moment.id)
     }
 }
-internal class MobileState : ViewModel() {
-    private val api = MobileApi()
+internal class MobileState(application: Application) : AndroidViewModel(application) {
+    private val api = MobileApi(androidSessionJar(application))
+    val updates = AppUpdates(viewModelScope)
+    var restoringSession by mutableStateOf(false); private set
     var user by mutableStateOf<Person?>(null); private set
     var tab by mutableStateOf(Tab.HOME)
     val panels = mutableStateListOf<Panel>()
@@ -66,7 +69,7 @@ internal class MobileState : ViewModel() {
     val demoChat = mutableStateMapOf<String,List<ChatLine>>()
     var mine by mutableStateOf(false)
     var catalog=CameraCatalog(); private set
-    var frameImages=FrameImages(); private set
+    var frameImages=FrameImages(api::frameCookie); private set
     private var captionFlag by mutableStateOf(false)
     private var frameFlag by mutableStateOf(false)
     private var viewerFlag by mutableStateOf(false)
@@ -101,9 +104,16 @@ internal class MobileState : ViewModel() {
     var collapseCount by mutableIntStateOf(0)
     val unread get() = invites.size + threads.sumOf { it.unread }
     init {
+        updates.checkForUpdates()
         viewModelScope.launch {
-            try { if (api.hasSession()) restore() }
-            catch (_: Exception) { loginError="Không mở được phiên đăng nhập trên thiết bị. Hãy thử mở lại ứng dụng." }
+            try {
+                restoringSession = api.hasSession()
+                if (restoringSession) restore()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                restoringSession = true
+                loginError = "Chưa mở được phiên đăng nhập trên thiết bị. Vui lòng thử lại."
+            }
             finally { launching = false }
         }
     }
@@ -115,7 +125,8 @@ internal class MobileState : ViewModel() {
     fun switch(next: Tab) { if (next == tab) collapseCount++ else tab = next }
     fun clearDraft() { selectedFrame=null; boothFrame=null; boothMode=false; boothResult=false; preset=null; frames.clear(); centerPhoto(); look=Look.ORIGINAL; draft = null; caption = ""; selected = emptySet(); schedule = null; scheduleId = UUID.randomUUID().toString() }
     private fun reset() {
-        session++; catalog=CameraCatalog(); frameImages=FrameImages(); captionFlag=false; frameFlag=false; api.invalidate(); user = null; demo = false; tab = Tab.HOME; panels.clear(); loginError = ""; notice = null
+        restoringSession = false
+        session++; catalog=CameraCatalog(); frameImages=FrameImages(api::frameCookie); captionFlag=false; frameFlag=false; api.invalidate(); user = null; demo = false; tab = Tab.HOME; panels.clear(); loginError = ""; notice = null
         timeline = TimelineData(); viewerFlag = false; appending = emptySet(); failedAppend = emptySet(); history = PhotoPage(); historyRequestedDuringBootstrap = false
         friends = emptyList(); invites = emptyList(); threads = emptyList()
         shields=null; profileAccess=ProfileAccess(); visits=null; showBadge=false; demoPins=emptyList()
@@ -129,7 +140,7 @@ internal class MobileState : ViewModel() {
         if (endpoint != null) errors[endpoint] = message else notice = message
     }
     fun sample() {
-        if (authBusy) return
+        if (authBusy || restoringSession) return
         reset(); launching = false; demo = true; user = Person("me","Bạn","ban",localAvatar=R.drawable.pup); streak = 3
         friends = listOf(Person("an","An Nhiên","nhien.an"),Person("minh","Minh Anh","minhanh"))
         val a = Moment("sun",friends[0],"Mặt trời xuống biển rồi, còn cậu?", Instant.now().minusSeconds(612).toString(),art=R.drawable.afterglow)
@@ -143,7 +154,7 @@ internal class MobileState : ViewModel() {
         threads = listOf(Conversation("demo","an","Hôm nay trời đẹp ghê!",a.date)); complete = setOf("friends","friend-requests","conversations")
     }
     fun signIn(identifier: String, password: String, clearPassword: () -> Unit) {
-        if (authBusy || user != null) return
+        if (authBusy || restoringSession || user != null) return
         if (identifier.isBlank() || password.isEmpty()) { loginError = "Nhập tài khoản và mật khẩu để tiếp tục."; return }
         authBusy = true; loginError = ""
         viewModelScope.launch {
@@ -163,18 +174,24 @@ internal class MobileState : ViewModel() {
     fun signOut() {
         if (writing || authBusy) return
         if (demo) { reset(); return }
-        authBusy = true; api.invalidate()
+        authBusy = true
+        reset()
+        launching = true
         viewModelScope.launch {
-            var localOnly = false
-            try { if (api.request("session").optBoolean("authenticated")) api.request("logout",JSONObject()) }
-            catch (_:Exception) { localOnly = true }
-            finally {
-                api.clear(); reset(); authBusy = false
-                if (localOnly) loginError = "Đã gỡ tài khoản khỏi máy. Chưa xác nhận đăng xuất trên máy chủ."
+            val revoke = try { api.clear() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                restoringSession = true
+                loginError = "Chưa thể xóa phiên trên thiết bị. Hãy thử đăng xuất lại."
+                return@launch
+            } finally { authBusy = false; launching = false }
+            val tick = session
+            if (!revoke() && session == tick && user == null && !authBusy && panels.isEmpty()) {
+                loginError = "Đã gỡ tài khoản khỏi máy. Chưa xác nhận đăng xuất trên máy chủ."
             }
         }
     }
-    fun refreshSession() { viewModelScope.launch { restore() } }
+    fun refreshSession() { if (!authBusy) viewModelScope.launch { restore() } }
     suspend fun refreshBanner() {
         val tick = session
         if (demo || user == null || "banner" in loading) return
@@ -192,6 +209,22 @@ internal class MobileState : ViewModel() {
         if (demo || "bootstrap" in loading) return
         val tick = session; loading += "bootstrap"
         try {
+            // Restore the account before the feed, history and streak are ready.
+            if (restoringSession && user == null) {
+                val current = api.request("session")
+                if (tick != session) return
+                if (!current.optBoolean("authenticated")) { reset(); return }
+                val me = Person(current.obj("user"))
+                if (me.id.isBlank()) throw AppError("Chưa tải được hồ sơ.")
+                if (shouldOpenCamera(getApplication())) tab = Tab.CAMERA
+                user = me; gold = current.str("membershipTier") in setOf("gold","diamond")
+                profileAccess = ProfileAccess.read(current)
+                val features = current.obj("features")
+                captionFlag = features.optBoolean("fancyCaptions")
+                viewerFlag = features.optBoolean("momentViewers")
+                frameFlag = features.optBoolean("photoboothFrames")
+                loginError = ""; restoringSession = false; launching = false
+            }
             val raw = api.request(OWNER_BOOTSTRAP); if (tick != session) return
             if (raw.optBoolean("authenticated")) {
                 val person = Person(raw.obj("user")); if (person.id.isBlank()) throw AppError("Chưa tải được hồ sơ.")
@@ -209,12 +242,14 @@ internal class MobileState : ViewModel() {
                 history.bootstrapHistory(raw.obj("history"), person.id, "history" in loading)?.let {
                     history = it; errors.remove("history"); failedAppend -= "history"
                 }
+                restoringSession = false
                 user = person; loginError = ""; if (panels.lastOrNull() is Panel.Login) panels.clear()
                 if (!feed.loaded) load("feed",force=true)
-            } else if (user != null) { reset(); loginError = "Phiên đăng nhập đã kết thúc." } else loginError = ""
+            } else if (user != null || restoringSession) { reset(); loginError = "Phiên đăng nhập đã kết thúc." } else loginError = ""
         } catch (e:Exception) {
             if (session != tick || e is CancellationException) return
-            if (user == null) loginError = (e as? AppError)?.message ?: "Chưa tải được tài khoản." else {
+            if ((e as? AppError)?.expired == true) handle(e)
+            else if (user == null) loginError = (e as? AppError)?.message ?: "Chưa tải được tài khoản." else {
                 handle(e)
                 if (!feed.loaded && user!=null) load("feed",force=true)
             }

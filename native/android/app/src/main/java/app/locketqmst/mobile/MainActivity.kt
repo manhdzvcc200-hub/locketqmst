@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun MobileRoot(s:MobileState) {
+    UpdatePrompt(s.updates)
     val panel = s.panels.lastOrNull()
     val focus = LocalFocusManager.current
     BackHandler(enabled=panel != null || s.tab!=Tab.HOME || s.authBusy || s.writing) {
@@ -256,12 +257,17 @@ class MainActivity : ComponentActivity() {
                 Text("Chia sẻ những điều nhỏ xíu trong ngày với hội bạn thân.",Modifier.widthIn(max=310.dp),fontSize=17.sp,lineHeight=23.sp,color=Muted,textAlign=TextAlign.Center)
             }
             Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                if(s.loginError.isNotBlank()) {
-                    Hint(s.loginError,center=true,warning=true)
-                    TextButton(onClick=s::refreshSession,enabled="bootstrap" !in s.loading) {Text("Kiểm tra kết nối")}
+                if(s.loginError.isNotBlank()) Hint(s.loginError,center=true,warning=true)
+                val busy = "bootstrap" in s.loading || s.authBusy
+                if (s.restoringSession) {
+                    var confirm by remember { mutableStateOf(false) }
+                    Primary("Thử kết nối lại",busy=busy,icon=Icons.Rounded.Refresh) { s.refreshSession() }
+                    TextButton(onClick={confirm=true},enabled=!s.authBusy) { Text("Đăng xuất trên máy này") }
+                    if (confirm) Confirm("Đăng xuất?","Bạn sẽ cần đăng nhập lại trên máy này.","Đăng xuất",{confirm=false}) {confirm=false;s.signOut()}
+                } else {
+                    Primary("Đăng nhập",enabled=!busy,icon=Icons.AutoMirrored.Rounded.ArrowForward) { s.loginError="";s.push(Panel.Login) }
+                    TextButton(onClick=s::sample,enabled=!busy,modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {Text("Thử với ảnh mẫu",color=Muted,fontWeight=FontWeight.SemiBold,fontSize=15.sp)}
                 }
-                Primary("Đăng nhập",enabled="bootstrap" !in s.loading,icon=Icons.AutoMirrored.Rounded.ArrowForward) { s.loginError="";s.push(Panel.Login) }
-                TextButton(onClick=s::sample,modifier=Modifier.fillMaxWidth().heightIn(min=54.dp)) {Text("Thử với ảnh mẫu",color=Muted,fontWeight=FontWeight.SemiBold,fontSize=15.sp)}
             }
         }
     }

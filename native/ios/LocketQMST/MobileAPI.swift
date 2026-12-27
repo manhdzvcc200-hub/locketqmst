@@ -1,8 +1,9 @@
 import Foundation
 import WebKit
+import Security
 
 // All first-party reads and writes use the same HTTPS origin as the existing app.
-// The OS owns the cookie jar. No passwords or API responses go to UserDefaults.
+// The app stores no password and never persists an API response.
 typealias Object = [String: Any]
 extension Dictionary where Key == String, Value == Any {
     func text(_ key: String) -> String { self[key] as? String ?? "" }
@@ -82,28 +83,151 @@ extension URLComponents {
     }
 }
 
+// Only the server-issued first-party cookie and absolute expiry are durable.
+// Guest login challenges, profile data and CSRF tokens stay in memory.
+struct SessionCookie: Codable, Equatable {
+    let value: String
+    let expires: Date
+    var header: String { "luma_session=" + value }
+    var valid: Bool { value.range(of: #"\A[a-f0-9]{64}\z"#, options: .regularExpression) != nil }
+
+    static func parse(_ header: String, now: Date) -> SessionCookie? {
+        let fields = header.components(separatedBy: ";").map { $0.clean }
+        guard fields.first?.hasPrefix("luma_session=") == true else { return nil }
+        let attributes = fields.dropFirst().map { $0.lowercased() }
+        let keys = attributes.map { $0.components(separatedBy:"=")[0].clean }
+        guard Set(keys).count == keys.count, !keys.contains("domain"),
+              ["path=/", "secure", "httponly", "samesite=strict"].allSatisfy(attributes.contains),
+              let field = attributes.first(where: { $0.hasPrefix("max-age=") }),
+              let seconds = Int(field.dropFirst("max-age=".count)), seconds > 0 else { return nil }
+        let cookie = SessionCookie(value: String(fields[0].dropFirst("luma_session=".count)),
+                                   expires: now.addingTimeInterval(TimeInterval(min(seconds, 2_592_000))))
+        return cookie.valid ? cookie : nil
+    }
+}
+
+@MainActor protocol SessionVault {
+    func load() async throws -> SessionCookie?
+    func save(_ cookie: SessionCookie) throws
+    func clear()
+}
+
+@MainActor private final class KeychainSessionVault: SessionVault {
+    // Use the signing identity's default access group. Do not hard-code the
+    // development team's identifier when the IPA will be signed for installation.
+    private let item: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
+        kSecAttrService as String:MobileAPI.origin, kSecAttrAccount as String:"luma_session.v1",
+        kSecAttrSynchronizable as String:false]
+    private let flag = "qmst.hasKeychainSession.v1"
+    private var legacy: HTTPCookie?
+
+    func load() async throws -> SessionCookie? {
+        // An absent flag identifies a pre-Keychain installation (or a clean install).
+        // A false flag also prevents resurrecting an old cookie after offline logout.
+        guard let enabled = UserDefaults.standard.object(forKey:flag) as? Bool else {
+            let store = WKWebsiteDataStore.default().httpCookieStore
+            let cookies: [HTTPCookie] = await withCheckedContinuation { done in
+                store.getAllCookies { done.resume(returning:$0) }
+            }
+            guard UserDefaults.standard.object(forKey:flag) == nil else { return nil }
+            legacy = cookies.first { $0.name == "luma_session" && $0.domain == URL(string:MobileAPI.origin)?.host &&
+                $0.path == "/" && $0.isSecure && $0.isHTTPOnly }
+            guard let old = legacy else { clear(); return nil }
+            // The server must validate this candidate before we save it.
+            return SessionCookie(value:old.value, expires:old.expiresDate ?? .distantFuture)
+        }
+        guard enabled else { return nil }
+        var query = item
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var data: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &data)
+        if status == errSecItemNotFound { clear(); return nil }
+        guard status == errSecSuccess else { throw MobileFailure("Chưa đọc được phiên đã lưu. Mở khóa thiết bị rồi thử lại.") }
+        guard let bytes = data as? Data, let cookie = try? JSONDecoder().decode(SessionCookie.self, from:bytes) else {
+            clear(); return nil
+        }
+        return cookie
+    }
+    func save(_ cookie: SessionCookie) throws {
+        let attributes: [String:Any] = [kSecValueData as String:try JSONEncoder().encode(cookie),
+            kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        var status = SecItemUpdate(item as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(item.merging(attributes) { _, new in new } as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw MobileFailure("Chưa lưu được phiên vào Chuỗi khóa trên thiết bị.") }
+        UserDefaults.standard.set(true, forKey:flag)
+        removeLegacy()
+    }
+    func clear() {
+        UserDefaults.standard.set(false, forKey:flag)
+        SecItemDelete(item as CFDictionary)
+        removeLegacy()
+    }
+    private func removeLegacy() {
+        if let cookie = legacy {
+            WKWebsiteDataStore.default().httpCookieStore.delete(cookie, completionHandler:nil)
+            legacy = nil
+        }
+    }
+}
+
 @MainActor final class MobileAPI {
     static let origin = "https://locketqmst.vercel.app"
     private static let home = URL(string: origin + "/")!
-    private let session: URLSession
-    private var csrf = ""
+    private struct Access {
+        var cookie: SessionCookie
+        var csrf = ""
+        var owner: String?
+        var authenticated = true
+    }
+    private var active: Access?
     private var epoch = 0
-    private let cookies = WKWebsiteDataStore.default().httpCookieStore
-    init() {
+    private let vault: SessionVault
+    typealias Transport = @MainActor (URLRequest) async throws -> (Data, URLResponse)
+    private let transport: Transport
+    private let now: () -> Date
+    private(set) var persistenceFailed = false
+    var onExpired: (@MainActor (String) -> Void)?
+
+    init(vault: SessionVault? = nil, now: @escaping () -> Date = Date.init, transport: Transport? = nil) {
+        self.vault = vault ?? KeychainSessionVault()
+        self.now = now
+        if let transport = transport { self.transport = transport; return }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 22
         configuration.timeoutIntervalForResource = 50
-        session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        let session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+        self.transport = { try await session.data(for:$0) }
     }
-    private func sessionCookies() async -> [HTTPCookie] {
-        let stored: [HTTPCookie] = await withCheckedContinuation { done in cookies.getAllCookies { done.resume(returning: $0) } }
-        return stored.filter { $0.name == "luma_session" && $0.domain == Self.home.host && $0.path == "/" && ($0.expiresDate ?? .distantFuture) > Date() }
+    private func check(_ expected: Int) throws {
+        guard !Task.isCancelled, epoch == expected else { throw CancellationError() }
     }
-    func hasSession() async -> Bool { !(await sessionCookies()).isEmpty }
-    func invalidate() { epoch += 1; csrf = "" }
+    func resumeSession() async throws -> Object? {
+        let expected = epoch
+        if active == nil {
+            let candidate = try await vault.load()
+            try check(expected)
+            guard let cookie = candidate else { return nil }
+            guard cookie.valid, cookie.expires > now() else { vault.clear(); return nil }
+            active = Access(cookie:cookie)
+        }
+        return try await request("session")
+    }
+    func invalidate() { epoch += 1; active = nil; persistenceFailed = false }
+    private func expire(_ message: String = "Phiên đã hết hạn. Vui lòng đăng nhập lại.") throws -> Never {
+        invalidate(); vault.clear(); onExpired?(message)
+        throw MobileFailure(message, expired:true)
+    }
+    private func persist(_ cookie: SessionCookie) {
+        do { try vault.save(cookie); persistenceFailed = false }
+        catch { persistenceFailed = true } // Continue in memory, never fall back to plaintext.
+    }
     func publishVideo(_ video: VideoUpload, caption: String, recipients: [String], progress: (String) -> Void) async throws {
         let expected = epoch
         var metadata = try video.metadata(caption:caption,recipients:recipients)
@@ -134,10 +258,23 @@ extension URLComponents {
             throw MobileFailure("Chưa xác nhận được video đã đăng. Kiểm tra Locket trước khi gửi lại.")
         }
     }
-    func clear() async {
-        invalidate()
-        for cookie in await sessionCookies() {
-            await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in cookies.delete(cookie) { done.resume() } }
+    // Detach first. The optional server call only sees the discarded credential
+    // and has no path to install its response, even if another account logs in.
+    func clear() -> @MainActor () async -> Bool {
+        let previous = active
+        invalidate(); vault.clear()
+        return { [self] in
+            guard var old = previous, old.authenticated, old.cookie.expires > now() else { return true }
+            do {
+                if old.csrf.isEmpty {
+                    let (response, raw) = try await exchange("session", access:old)
+                    guard response.statusCode == 200, let signedIn = raw["authenticated"] as? Bool else { return false }
+                    if !signedIn { return true }
+                    old.csrf = raw.text("csrfToken")
+                }
+                let (response, raw) = try await exchange("logout", body:[:], access:old)
+                return response.statusCode == 200 && raw["authenticated"] as? Bool == false
+            } catch { return false }
         }
     }
     // Only private PTB assets require the first-party cookie. Neither catalog
@@ -148,31 +285,34 @@ extension URLComponents {
         guard path.hasPrefix(root), !path.contains(".."), !path.contains("%"),
               let url = URL(string:Self.origin+path), url.host == Self.home.host, url.query == nil, url.fragment == nil else { throw MobileFailure("Đường dẫn khung chưa hợp lệ.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData)
+        req.httpShouldHandleCookies = false
         if booth {
-            let jar = await sessionCookies()
-            guard !jar.isEmpty, expected == epoch else { throw CancellationError() }
-            for (key, value) in HTTPCookie.requestHeaderFields(with:jar) { req.setValue(value,forHTTPHeaderField:key) }
+            guard let current = active, current.owner != nil else { throw CancellationError() }
+            guard current.cookie.expires > now() else { try expire() }
+            req.setValue(current.cookie.header,forHTTPHeaderField:"Cookie")
         }
-        let (data,response) = try await session.data(for:req)
+        let (data,response) = try await transport(req)
         try Task.checkCancellation()
         guard expected == epoch else {throw CancellationError()}
+        if booth, let http = response as? HTTPURLResponse, http.url == url, http.statusCode == 401 {
+            _ = try await request("session")
+        }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url == url,
               http.mimeType?.hasPrefix("image/") == true, data.count <= 5*1024*1024 else {throw MobileFailure("Chưa tải được khung này.")}
         return data
     }
-    func request(_ endpoint: String, query: [String: String] = [:], body: Object? = nil) async throws -> Object {
-        let expected = epoch
-        guard !endpoint.contains("."), !endpoint.contains(":"), !endpoint.hasPrefix("/"),
+    private func exchange(_ endpoint: String, query: [String: String] = [:], body: Object? = nil,
+                          access: Access?) async throws -> (HTTPURLResponse, Object) {
+        guard endpoint.range(of:#"\A[a-z-]+(?:/[a-zA-Z0-9_-]+)*\z"#, options:.regularExpression) != nil,
               var parts = URLComponents(string: Self.origin + "/api/" + endpoint) else { throw MobileFailure("Đường dẫn không hợp lệ.") }
         parts.setAPIQuery(query)
         guard let url = parts.url, url.host == Self.home.host else { throw MobileFailure("Đường dẫn không hợp lệ.") }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        req.httpShouldHandleCookies = false
         req.setValue("application/json", forHTTPHeaderField: "Accept")
-        let jar = await sessionCookies()
-        guard expected == epoch else { throw CancellationError() }
-        for (key, value) in HTTPCookie.requestHeaderFields(with: jar) { req.setValue(value, forHTTPHeaderField: key) }
+        req.setValue(access?.cookie.header, forHTTPHeaderField:"Cookie")
         if let body = body {
-            guard !csrf.isEmpty, !jar.isEmpty else { throw MobileFailure("Phiên đã hết hạn. Vui lòng đăng nhập lại.", expired: true) }
+            guard let csrf = access?.csrf, !csrf.isEmpty else { throw MobileFailure("Chưa xác nhận được phiên. Hãy thử lại.") }
             req.httpMethod = "POST"
             req.setValue(Self.origin, forHTTPHeaderField: "Origin")
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -180,34 +320,83 @@ extension URLComponents {
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let data: Data, response: URLResponse
-        do { (data, response) = try await session.data(for: req) }
+        do { (data, response) = try await transport(req) }
         catch {
             if Task.isCancelled { throw CancellationError() }
             let uncertain = body != nil && !["login", "logout"].contains(endpoint)
             throw MobileFailure(uncertain ? "Chưa có xác nhận từ máy chủ. Kiểm tra trước khi gửi lại nhé." : "Không kết nối được. Kiểm tra mạng rồi thử lại nhé.")
         }
-        try Task.checkCancellation()
-        guard expected == epoch else { throw CancellationError() }
-        guard let http = response as? HTTPURLResponse, http.url?.host == Self.home.host,
-              data.count <= 8 * 1024 * 1024, let result = try? JSONSerialization.jsonObject(with: data) as? Object else {
+        guard let http = response as? HTTPURLResponse, http.url == url, data.count <= 8 * 1024 * 1024,
+              let result = try? JSONSerialization.jsonObject(with: data) as? Object else {
             throw MobileFailure("Máy chủ chưa trả về dữ liệu hợp lệ. Thử lại sau nhé.")
         }
+        return (http, result)
+    }
+
+    func request(_ endpoint: String, query: [String: String] = [:], body: Object? = nil) async throws -> Object {
+        let expected = epoch
+        try check(expected)
+        if let current = active, current.cookie.expires <= now() {
+            if current.authenticated { try expire() }
+            active = nil
+        }
+        let sent = active
+        let retry = MobileFailure("Chưa xác nhận được phiên. Hãy thử lại.")
+        guard endpoint != "logout", endpoint == "session" ||
+            (endpoint == "login" ? sent?.authenticated == false : sent?.owner != nil) else { throw retry }
+        let http: HTTPURLResponse, result: Object
+        do { (http, result) = try await exchange(endpoint, query:query, body:body, access:sent) }
+        catch { try check(expected); throw error }
+        try check(expected)
+        let detail = result.object("error"), code = detail.text("code")
         guard (200..<300).contains(http.statusCode) else {
-            let detail = result.object("error"), code = detail.text("code"), message = detail.text("message")
-            let expired = endpoint != "login" && (http.statusCode == 401 || ["ACCOUNT_BLOCKED", "CSRF_REJECTED", "AUTH_REQUIRED", "AUTH_EXPIRED"].contains(code))
-            throw MobileFailure(message.isEmpty ? "Chưa thể thực hiện. Hãy thử lại." : message, expired: expired)
-        }
-        if let header = http.value(forHTTPHeaderField: "Set-Cookie"), endpoint != "logout" {
-            for cookie in HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: Self.home)
-                where cookie.name == "luma_session" && cookie.domain == Self.home.host && cookie.isSecure && cookie.isHTTPOnly && cookie.path == "/" {
-                guard expected == epoch else { throw CancellationError() }
-                await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in cookies.setCookie(cookie) { done.resume() } }
+            let message = detail.text("message").nonempty ?? "Chưa thể thực hiện. Hãy thử lại."
+            if sent?.authenticated == true {
+                if http.statusCode == 403 && code == "ACCOUNT_BLOCKED" { try expire(message) }
+                let denied = ["AUTH_REQUIRED", "AUTH_EXPIRED", "SESSION_REVOKED"].contains(code)
+                if endpoint == "session" {
+                    if (400..<500).contains(http.statusCode) && (denied || http.statusCode == 401) { try expire() }
+                } else if http.statusCode == 401 || denied || code == "CSRF_REJECTED" {
+                    // Refresh CSRF with a read. Never replay a write on uncertain results.
+                    _ = try await request("session")
+                    throw MobileFailure("Chưa thể thực hiện. Hãy kiểm tra rồi thử lại.")
+                }
             }
+            throw MobileFailure(message)
         }
-        guard expected == epoch else { throw CancellationError() }
-        if ["bootstrap", "session", "login"].contains(endpoint) {
-            guard !result.text("csrfToken").isEmpty, result["authenticated"] is Bool else { throw MobileFailure("Chưa xác nhận được phiên. Hãy thử lại.") }
-            csrf = result.text("csrfToken")
+        let header = http.value(forHTTPHeaderField:"Set-Cookie")
+        let received = header.flatMap { SessionCookie.parse($0, now:now()) }
+        if ["session", "bootstrap", "login"].contains(endpoint) {
+            guard http.statusCode == 200, let value = result["authenticated"] as? NSNumber,
+                  CFGetTypeID(value) == CFBooleanGetTypeID(), !result.text("csrfToken").clean.isEmpty else { throw retry }
+            let authenticated = value.boolValue
+            if sent?.authenticated == true && !authenticated {
+                if endpoint == "session" { try expire() }
+                // A failed upstream refresh can produce a guest bootstrap. Check
+                // the original session independently before discarding anything.
+                _ = try await request("session")
+                throw retry
+            }
+            let owner = authenticated ? Person(result.object("user")).id.clean.nonempty : nil
+            guard !authenticated || (owner != nil && (sent?.owner == nil || owner == sent?.owner)) else { throw retry }
+            // A newer verification may already have refreshed the live CSRF token.
+            guard sent?.csrf == active?.csrf else { throw retry }
+            let fallback = header == nil && sent?.authenticated == authenticated ? active?.cookie : nil
+            guard let cookie = received ?? fallback, cookie.expires > now(), cookie.expires != .distantFuture else { throw retry }
+            if endpoint == "login" {
+                guard authenticated, cookie.value != sent?.cookie.value else { throw retry }
+            } else if authenticated {
+                guard sent?.authenticated == true, cookie.value == sent?.cookie.value else { throw retry }
+            }
+            if sent?.cookie.value != cookie.value || sent?.owner != owner { epoch += 1 }
+            active = Access(cookie:cookie, csrf:result.text("csrfToken"), owner:owner, authenticated:authenticated)
+            if authenticated { persist(cookie) }
+        } else if let cookie = received, let current = active, current.authenticated,
+                  cookie.value == current.cookie.value, cookie.expires > current.cookie.expires,
+                  result["authenticated"] as? Bool != false {
+            // Ordinary reads/writes may extend the same session, never replace it.
+            active?.cookie = cookie
+            persist(cookie)
         }
         return result
     }

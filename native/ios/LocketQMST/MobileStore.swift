@@ -11,6 +11,7 @@ import UIKit
     @Published var user: Person?
     @Published var isDemo = false
     @Published var launching = true
+    @Published var restoreFailed = false
     @Published var signingIn = false
     @Published var signingOut = false
     @Published var loginMessage = ""
@@ -96,6 +97,15 @@ import UIKit
     @Published var writing = false
     @Published var sessionNumber = 0
     private let api = MobileAPI()
+    init() {
+        // Some background reads intentionally ignore their network errors. A
+        // confirmed revocation must still remove the account and all private UI.
+        api.onExpired = { [weak self] message in
+            self?.reset()
+            self?.launching = false
+            self?.loginMessage = message
+        }
+    }
     private var didStart = false
     private var historyRequestedDuringBootstrap = false
     private var historyRevision = 0
@@ -131,7 +141,7 @@ import UIKit
         streak = 0; gold = false; banner = ""
         friends = []; requests = []; conversations = []; hearts = []; errors = [:]; completed = []; loading = []
         clearDraft(); faces = [:]; demoMessages = [:]; extra = nil; partialStreak = false; chat = nil; preview = nil; writing = false
-        toastTask?.cancel(); toast = nil; showLogin = false; loginMessage = ""
+        toastTask?.cancel(); toast = nil; showLogin = false; loginMessage = ""; restoreFailed = false
     }
     func start() async {
         guard !didStart else { return }; didStart = true
@@ -167,11 +177,41 @@ import UIKit
             if let index = Int(value), let screen = Tab(rawValue:index) { demo(); tab = screen; return }
         }
         #endif
-        guard await api.hasSession() else { launching = false; return }
-        await restore()
+        await resumeSession()
+    }
+    func resumeSession() async {
+        guard user == nil, !signingIn, !signingOut, !loading.contains("session") else { return }
+        let tick = sessionNumber
+        launching = true; restoreFailed = false; loginMessage = ""; loading.insert("session")
+        defer {
+            if sessionNumber == tick { loading.remove("session"); launching = false }
+        }
+        do {
+            guard let result = try await api.resumeSession(), sessionNumber == tick else { return }
+            if shouldOpenCamera() { tab = .camera }
+            enterAccount(result)
+            await restore()
+        } catch {
+            guard sessionNumber == tick else { return }
+            restoreFailed = true; loginMessage = error.localizedDescription
+        }
+    }
+    private func enterAccount(_ raw: Object) {
+        let profile = Person(raw.object("user"))
+        user = profile; gold = ["gold","diamond"].contains(raw.text("membershipTier"))
+        profileAccess = ProfileAccess(raw)
+        viewerFeature = raw.object("features").flag("momentViewers")
+        cameraFlags = (raw.object("features").flag("fancyCaptions"),raw.object("features").flag("photoboothFrames"))
+        if profileAccess.valid() {
+            savedPins = ProfilePins.read(UserDefaults.standard.stringArray(forKey:"qmst.pins."+profile.id) ?? [])
+        } else { clearGoldProfile() }
+        launching = false; showLogin = false; loginMessage = ""
+        if api.persistenceFailed && toast == nil {
+            notice("Chưa lưu được phiên vào Chuỗi khóa. Bạn có thể cần đăng nhập lại khi mở ứng dụng.")
+        }
     }
     func restore() async {
-        guard !isDemo, !loading.contains("bootstrap") else { return }
+        guard user != nil, !isDemo, !loading.contains("bootstrap") else { return }
         let tick = sessionNumber
         loading.insert("bootstrap")
         var revision: Int
@@ -193,66 +233,54 @@ import UIKit
         do {
             let raw = try await api.request("bootstrap",query:["history":"mine"])
             guard sessionNumber == tick, revision == historyRevision else { return }
-            if raw.flag("authenticated") {
-                let profile = Person(raw.object("user"))
-                guard !profile.id.clean.isEmpty else { throw MobileFailure("Chưa đọc được hồ sơ.") }
-                if let old = user, old.id != profile.id {
-                    reset(); launching = true; didStart = false
-                    Task { await self.start() }; return
-                }
-                user = profile; gold = ["gold","diamond"].contains(raw.text("membershipTier")); streak = raw.object("streak").int("currentCount")
-                partialStreak = raw.object("streak").flag("isPartial")
-                shields = raw.object("streak").object("shield").countOrNil("remaining")
-                profileAccess = ProfileAccess(raw)
-                viewerFeature = raw.object("features").flag("momentViewers")
-                cameraFlags=(raw.object("features").flag("fancyCaptions"),raw.object("features").flag("photoboothFrames"))
-                if profileAccess.valid() {
-                    savedPins = ProfilePins.read(UserDefaults.standard.stringArray(forKey:"qmst.pins."+profile.id) ?? [])
-                } else { clearGoldProfile() }
-                let announcement = raw.object("system").object("banner")
-                banner = announcement.flag("enabled") ? announcement.text("message") : ""
-                if let page = history.bootstrapHistory(raw.object("history"), owner:profile.id, inFlight:loading.contains("history")) {
-                    history = page
-                    errors.removeValue(forKey:"history")
-                }
-                if raw["feed"] is Object, (try? feed.applyFeed(raw.object("feed"))) != nil {
-                    errors.removeValue(forKey:"feed")
-                }
-                showLogin = false; loginMessage = ""
-                if !feed.loaded { await load("feed") }
-                if feed.items.isEmpty && feed.nextFeedPage != nil { await load("feed",more:true) }
-            } else if user != nil { reset(); loginMessage = "Phiên đăng nhập đã kết thúc." }
-            else { loginMessage = "" }
+            let profile = Person(raw.object("user"))
+            guard profile.id == user?.id else { throw MobileFailure("Chưa đọc được hồ sơ.") }
+            enterAccount(raw)
+            streak = raw.object("streak").int("currentCount")
+            partialStreak = raw.object("streak").flag("isPartial")
+            shields = raw.object("streak").object("shield").countOrNil("remaining")
+            let announcement = raw.object("system").object("banner")
+            banner = announcement.flag("enabled") ? announcement.text("message") : ""
+            if let page = history.bootstrapHistory(raw.object("history"), owner:profile.id, inFlight:loading.contains("history")) {
+                history = page
+                errors.removeValue(forKey:"history")
+            }
+            if raw["feed"] is Object, (try? feed.applyFeed(raw.object("feed"))) != nil {
+                errors.removeValue(forKey:"feed")
+            }
+            if !feed.loaded { await load("feed") }
+            if feed.items.isEmpty && feed.nextFeedPage != nil { await load("feed",more:true) }
         } catch {
             if sessionNumber != tick || revision != historyRevision { return }
-            if user == nil { loginMessage = error.localizedDescription } else { handle(error) }
+            handle(error)
+            if !feed.loaded && tab == .home { await load("feed") }
         }
     }
     func signIn(_ identifier: String, password: String) async {
-        guard !signingIn, user == nil else { return }
+        guard !signingIn, !signingOut, !launching, !restoreFailed, user == nil else { return }
         guard !identifier.clean.isEmpty && !password.isEmpty else { loginMessage = "Nhập tài khoản và mật khẩu để tiếp tục."; return }
+        let tick = sessionNumber
         signingIn = true; loginMessage = ""; defer { signingIn = false }
         do {
             let current = try await api.request("session")
-            if !current.flag("authenticated") {
-                let result = try await api.request("login", body:["identifier":identifier.clean, "password":password])
-                guard result.flag("authenticated"), !result.object("user").text("id").isEmpty else { throw MobileFailure("Đăng nhập chưa được xác nhận.") }
-                user = Person(result.object("user")); gold = ["gold","diamond"].contains(result.text("membershipTier")); showLogin = false
-            }
-            await restore()
-        } catch { loginMessage = error.localizedDescription }
+            guard sessionNumber == tick, !current.flag("authenticated") else { return }
+            let result = try await api.request("login", body:["identifier":identifier.clean, "password":password])
+            guard sessionNumber == tick else { return }
+            enterAccount(result)
+            Task { if self.sessionNumber == tick { await self.restore() } }
+        } catch { if sessionNumber == tick { loginMessage = error.localizedDescription } }
     }
     func signOut() async {
         guard !writing, !signingOut else { return }
         if isDemo { reset(); return }
-        signingOut = true; api.invalidate()
-        var local = false
-        do {
-            let session = try await api.request("session")
-            if session.flag("authenticated") { _ = try await api.request("logout",body:[:]) }
-        } catch { local = true }
-        await api.clear(); reset(); signingOut = false
-        if local { loginMessage = "Đã gỡ tài khoản khỏi máy. Chưa xác nhận đăng xuất trên máy chủ." }
+        signingOut = true
+        let revoke = api.clear()
+        reset(); launching = false; signingOut = false
+        let tick = sessionNumber
+        let confirmed = await revoke()
+        if !confirmed, sessionNumber == tick, user == nil, !showLogin, !signingIn {
+            loginMessage = "Đã gỡ tài khoản khỏi máy. Chưa xác nhận đăng xuất trên máy chủ."
+        }
     }
     func demo() {
         guard !signingIn, !signingOut else { return }
@@ -275,9 +303,7 @@ import UIKit
     }
     func handle(_ error: Error, key: String? = nil) {
         if error is CancellationError { return }
-        if (error as? MobileFailure)?.expired == true {
-            reset(); loginMessage = error.localizedDescription; return
-        }
+        if (error as? MobileFailure)?.expired == true { return } // Handled by api.onExpired.
         if let key = key { errors[key] = error.localizedDescription } else { notice(error.localizedDescription) }
     }
     func request(_ endpoint: String, query: [String:String] = [:], body: Object? = nil) async throws -> Object {
@@ -354,6 +380,9 @@ import UIKit
         guard !isDemo, user != nil else { return }
         switch target {
         case .home:
+            // Bootstrap already requests the first feed page. A newly visible
+            // home tab should not request it again while the response is pending.
+            if timelineFilter == .latest && loading.contains("bootstrap") && !force { return }
             await load(timelineFilter.rawValue,force:force)
             if force { await refreshBanner() }
         case .profile:

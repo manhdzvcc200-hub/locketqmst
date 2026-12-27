@@ -1,6 +1,8 @@
 package app.locketqmst.mobile
 
-import android.webkit.CookieManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -82,20 +84,7 @@ internal data class ChatLine(val id: String, val text: String, val me: Boolean, 
     constructor(o: JSONObject, sent: Boolean = false) : this(o.str("id").ifBlank { UUID.randomUUID().toString() },o.str("text"),sent || o.optBoolean("isMe"),o.str("senderId"))
 }
 internal data class ChatRoute(val person: Person, val id: String? = null, val reply: Moment? = null)
-internal data class Reply(val code: Int, val body: JSONObject, val setCookie: String? = null)
-internal interface Jar {
-    fun current(): String?
-    fun accept(value: String)
-    fun clear()
-}
-internal class PlatformJar : Jar {
-    private val jar by lazy { CookieManager.getInstance().apply { setAcceptCookie(true) } }
-    override fun current() = jar.getCookie("$ORIGIN/")?.split(';')?.map { it.trim() }?.firstOrNull { it.startsWith("luma_session=") && it.length > 13 }
-    override fun accept(value: String) {
-        jar.setCookie("$ORIGIN/", value); jar.flush()
-    }
-    override fun clear() = accept("luma_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
-}
+internal class Reply(val code: Int, val body: JSONObject, val setCookie: String? = null)
 // A fixed-origin transport keeps authenticated requests independent from the
 // public image loader. Redirects are never followed with the first-party cookie.
 internal fun execute(endpoint: String, cookie: String?, csrf: String?, payload: JSONObject?): Reply {
@@ -129,38 +118,152 @@ internal fun execute(endpoint: String, cookie: String?, csrf: String?, payload: 
         return Reply(code,body,session)
     } finally { conn.disconnect() }
 }
-internal class MobileApi(private val jar: Jar = PlatformJar(), private val transport: (String,String?,String?,JSONObject?) -> Reply = ::execute) {
-    private val lock = Mutex()
-    @Volatile private var epoch = 0
-    @Volatile private var csrf: String? = null
-    fun invalidate() { epoch++; csrf = null }
-    suspend fun clear() = withContext(Dispatchers.IO) { lock.withLock { invalidate(); jar.clear() } }
-    suspend fun hasSession() = withContext(Dispatchers.IO) { !jar.current().isNullOrEmpty() }
+internal class MobileApi(private val jar: Jar, private val now: () -> Long = System::currentTimeMillis,
+                        private val transport: (String,String?,String?,JSONObject?) -> Reply = ::execute) {
+    private class Access(val ticket: Int, val cookie: SessionCookie, val csrf: String?, val authenticated: Boolean)
+    private val requests = Mutex()
+    private val storage = Mutex()
+    private val epoch = AtomicInteger()
+    @Volatile private var active: Access? = null
+    fun invalidate() { epoch.incrementAndGet(); active = null }
+    private fun checkTicket(ticket: Int) { if (ticket != epoch.get()) throw CancellationException() }
+    private fun expired() = AppError("Phiên đã hết hạn. Hãy đăng nhập lại.", true)
+
+    private fun saved(): SessionCookie? {
+        val previous = jar.current() ?: return null
+        if (!previous.expired(now())) return previous
+        jar.clear()
+        return null
+    }
+    suspend fun hasSession() = withContext(Dispatchers.IO) { storage.withLock { saved() != null } }
+    fun frameCookie(): String? = active?.takeIf {
+        it.ticket == epoch.get() && it.authenticated && !it.cookie.expired(now())
+    }?.cookie?.value
+
+    // Clear locally without waiting behind a slow request. The returned operation
+    // can revoke only the discarded session and cannot populate the new jar.
+    suspend fun clear(): suspend () -> Boolean {
+        invalidate()
+        val previous = withContext(NonCancellable + Dispatchers.IO) {
+            storage.withLock {
+                val cookie = runCatching { saved() }.getOrNull()
+                jar.clear()
+                cookie
+            }
+        }
+        return {
+            withContext(Dispatchers.IO) {
+                if (previous == null || previous.expired(now())) return@withContext true
+                try {
+                    val status = transport("session", previous.value, null, null)
+                    val token = status.body.str("csrfToken")
+                    if (status.code == 200 && status.body.opt("authenticated") == false) true
+                    else if (status.code != 200 || status.body.opt("authenticated") != true || token.isBlank()) false
+                    else {
+                        val result = transport("logout", previous.value, token, JSONObject())
+                        result.code == 200 && result.body.opt("authenticated") == false
+                    }
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            }
+        }
+    }
+
+    private suspend fun revoke(ticket: Int, message: String): Nothing {
+        storage.withLock {
+            checkTicket(ticket)
+            invalidate()
+            jar.clear()
+        }
+        throw AppError(message, true)
+    }
+
+    private suspend fun exchange(ticket: Int, endpoint: String, previous: Access?, body: JSONObject?): Reply {
+        checkTicket(ticket)
+        val result = try { transport(endpoint,previous?.cookie?.value,previous?.csrf,body) } catch (_: IOException) {
+            checkTicket(ticket)
+            throw AppError(if (body != null && endpoint != "login") "Chưa có xác nhận. Kiểm tra trước khi gửi lại nhé." else "Chưa kết nối được. Kiểm tra mạng rồi thử lại nhé.")
+        }
+        currentCoroutineContext().ensureActive()
+        checkTicket(ticket)
+        return result
+    }
+
+    private suspend fun accept(ticket: Int, access: Access) {
+        storage.withLock {
+            checkTicket(ticket)
+            if (access.authenticated) jar.save(access.cookie)
+            checkTicket(ticket)
+            active = access
+        }
+    }
+
+    private suspend fun sessionResponse(ticket: Int, path: String, incoming: Access?, result: Reply) {
+        val detail = result.body.obj("error")
+        if (result.code == 403 && detail.str("code") == "ACCOUNT_BLOCKED" && path != "login")
+            revoke(ticket, detail.str("message").ifBlank { "Tài khoản đã bị khóa truy cập." })
+        val retry = AppError("Chưa xác nhận được phiên đăng nhập. Hãy thử lại.")
+        if (result.code != 200) throw retry
+        val authenticated = result.body.opt("authenticated") as? Boolean ?: throw retry
+        val token = result.body.str("csrfToken").takeIf { it.isNotBlank() } ?: throw retry
+        if (!authenticated && incoming?.authenticated == true) {
+            if (path == "session") revoke(ticket, expired().message)
+            // A guest bootstrap can be caused by an upstream failure. Probe
+            // with the original credential, ignoring the guest Set-Cookie.
+            if (path == "bootstrap") verify(ticket, incoming)
+            throw retry
+        }
+        if (authenticated && Person(result.body.obj("user")).id.isBlank()) throw retry
+        val cookie = sessionCookie(result.setCookie, now()) ?: incoming?.cookie?.takeIf {
+            result.setCookie == null && path != "login" && incoming.authenticated == authenticated &&
+                it.expiresAt != null && !it.expired(now())
+        } ?: throw retry
+        if (path == "login" && (!authenticated || cookie.value == incoming?.cookie?.value)) throw retry
+        accept(ticket, Access(ticket, cookie, token, authenticated))
+    }
+
+    private suspend fun verify(ticket: Int, incoming: Access) {
+        sessionResponse(ticket, "session", incoming, exchange(ticket, "session", incoming, null))
+    }
+
     suspend fun request(endpoint: String, body: JSONObject? = null): JSONObject {
-        val ticket = epoch
+        val ticket = epoch.get()
         return withContext(Dispatchers.IO) {
-            lock.withLock {
-                if (ticket != epoch) throw kotlinx.coroutines.CancellationException()
-                require(endpoint.substringBefore('?').matches(Regex("[a-z-]+(/[a-z0-9A-Z_-]+)*")))
-                val cookie = jar.current()
-                if (body != null && (cookie == null || csrf.isNullOrEmpty())) throw AppError("Phiên đã hết hạn. Hãy đăng nhập lại.", true)
-                val result = try { transport(endpoint,cookie,csrf,body) } catch (_: IOException) {
-                    throw AppError(if (body != null && endpoint !in listOf("login","logout")) "Chưa có xác nhận. Kiểm tra trước khi gửi lại nhé." else "Chưa kết nối được. Kiểm tra mạng rồi thử lại nhé.")
+            requests.withLock {
+                checkTicket(ticket)
+                val path = endpoint.substringBefore('?')
+                require(path.matches(Regex("[a-z-]+(/[a-z0-9A-Z_-]+)*")))
+                val previous = active?.takeIf { it.ticket == ticket }
+                    ?: storage.withLock { saved()?.let { Access(ticket, it, null, true) } }
+                if (previous?.cookie?.expired(now()) == true) {
+                    if (previous.authenticated) revoke(ticket, expired().message)
+                    active = null
                 }
-                currentCoroutineContext().ensureActive()
-                if (ticket != epoch) throw kotlinx.coroutines.CancellationException()
+                val incoming = previous?.takeUnless { it.cookie.expired(now()) }
+                if (body != null && incoming?.csrf == null) throw AppError("Chưa xác nhận được phiên. Hãy thử lại.")
+                val result = exchange(ticket, endpoint, incoming, body)
                 if (result.code !in 200..299) {
                     val detail = result.body.obj("error")
-                    val expired = endpoint != "login" && (result.code == 401 || detail.str("code") in setOf("ACCOUNT_BLOCKED","AUTH_REQUIRED","CSRF_REJECTED","AUTH_EXPIRED"))
-                    throw AppError(detail.str("message").ifEmpty { "Chưa thể thực hiện. Hãy thử lại." },expired)
+                    val reason = detail.str("code")
+                    val message = detail.str("message").ifBlank { "Chưa thể thực hiện. Hãy thử lại." }
+                    if (incoming?.authenticated == true && path != "login") {
+                        if (result.code == 403 && reason == "ACCOUNT_BLOCKED") revoke(ticket, message)
+                        if (path != "session" && (result.code == 401 || reason in setOf("AUTH_REQUIRED","CSRF_REJECTED","AUTH_EXPIRED"))) {
+                            // Refresh CSRF, but never replay a possibly completed write.
+                            verify(ticket, incoming)
+                            throw AppError("Chưa thể thực hiện. Hãy kiểm tra rồi thử lại.")
+                        }
+                    }
+                    throw AppError(message)
                 }
-                result.setCookie?.let { value ->
-                    val parts = value.split(';').map { it.trim().lowercase() }
-                    if (parts.first().startsWith("luma_session=") && parts.containsAll(listOf("secure","httponly","path=/")) && parts.none { it.startsWith("domain=") }) jar.accept(value)
+                if (path in setOf("bootstrap", "session", "login")) {
+                    sessionResponse(ticket, path, incoming, result)
+                } else if (incoming?.authenticated == true && incoming.csrf != null && result.body.opt("authenticated") != false) {
+                    // A normal API response can extend the same session, never replace it.
+                    sessionCookie(result.setCookie, now())?.takeIf { it.value == incoming.cookie.value }?.let {
+                        accept(ticket, Access(ticket, it, incoming.csrf, true))
+                    }
                 }
-                if (endpoint.substringBefore('?') in setOf("bootstrap","session","login")) {
-                    csrf = result.body.str("csrfToken").takeIf { it.isNotEmpty() && result.body.opt("authenticated") is Boolean } ?: throw AppError("Chưa xác nhận được phiên đăng nhập.")
-                }
+                checkTicket(ticket)
                 result.body
             }
         }

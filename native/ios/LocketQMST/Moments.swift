@@ -329,7 +329,8 @@ struct Tools: View {
                     tool("photo.on.rectangle","Kỷ niệm và album") { dismiss(); s.timelineFilter = .mine; s.tab = .home }
                 }
                 if s.isDemo { Text("Bản thử chỉ dùng ảnh trên máy. Đăng nhập để đồng bộ với bạn bè.").foregroundColor(.muted) }
-                Text("LocketQMST · 2.2.0").font(.footnote).foregroundColor(.muted)
+                if settings { UpdatePrompt(automatic:false) }
+                Text("LocketQMST · " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")).font(.footnote).foregroundColor(.muted)
               }.padding(18)
             }.background(Color.ink.ignoresSafeArea()).navigationTitle(settings ? "Cài đặt" : "Tiện ích").toolbar { ToolbarItem(placement:.confirmationAction) { Button("Xong") { dismiss() } } }
         }.navigationViewStyle(.stack).tint(.gold)

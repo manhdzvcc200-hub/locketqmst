@@ -52,6 +52,9 @@ import java.util.UUID
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(!settings) Entry(Icons.Rounded.AutoAwesome,"Story QMST","Ghép tối đa 4 ảnh") { story=true }
             AppearanceMenu()
+            if(settings) Entry(Icons.Rounded.SystemUpdate,"Kiểm tra cập nhật",s.updates.detail) {
+                s.updates.checkForUpdates(userRequested=true)
+            }
             if(settings && !s.demo && s.profileAccess.valid()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("Hiện huy hiệu Gold",Modifier.weight(1f),fontWeight=FontWeight.Bold)

@@ -4,6 +4,12 @@ import PhotosUI
 import ImageIO
 import UniformTypeIdentifiers
 
+private let cameraActivatedKey = "camera.activated"
+
+func shouldOpenCamera() -> Bool {
+    UserDefaults.standard.bool(forKey:cameraActivatedKey) && AVCaptureDevice.authorizationStatus(for:.video) == .authorized
+}
+
 // All images are decoded down to display size before editing. Re-rendering the
 // oriented pixels removes embedded GPS / camera metadata before a publish.
 enum ExportPhoto {
@@ -63,73 +69,111 @@ final class CaptureEngine: NSObject, ObservableObject, AVCapturePhotoCaptureDele
     private let worker = DispatchQueue(label:"app.locketqmst.capture",qos:.userInitiated)
     private let output = AVCapturePhotoOutput()
     private var front = false, wantsCamera = false
+    // Only the current session and its single outstanding shutter press may update the UI.
+    private var generation = 0
+    private var pending: (id:Int64, accept:(UIImage) -> Void)?
     @Published var active = false
     @Published var blocked = false
     @Published var busy = false
     @Published var message = ""
-    @Published var photo: UIImage?
     @Published var torchAvailable = false
     @Published var flash = false
     @Published var canSwap = false
     func begin(request: Bool = true) {
         wantsCamera = true
         switch AVCaptureDevice.authorizationStatus(for:.video) {
-        case .authorized: configure(flip:false)
+        case .authorized: if !active && !busy { configure(flip:false) }
         case .notDetermined:
             if request { AVCaptureDevice.requestAccess(for:.video) { [weak self] allowed in DispatchQueue.main.async {
                 guard let self = self, self.wantsCamera else { return }
-                if allowed { self.configure(flip:false) } else { self.denied() }
+                if allowed { self.begin(request:false) } else { self.denied() }
             } } }
         default: denied()
         }
     }
-    private func denied() { blocked = true; message = "Cho phép truy cập camera trong Cài đặt hoặc chọn ảnh có sẵn." }
+    private func denied() { stop(); blocked = true; message = "Cho phép truy cập camera trong Cài đặt hoặc chọn ảnh có sẵn." }
     func stop() {
-        wantsCamera = false; active = false
+        guard wantsCamera || busy || active else { return }
+        generation += 1; pending = nil; wantsCamera = false; active = false; busy = false
+        torchAvailable = false; canSwap = false
         worker.async { if self.session.isRunning { self.session.stopRunning() } }
     }
     func configure(flip: Bool) {
-        guard !busy else { return }; busy = true; blocked = false; message = ""; flash = false
+        guard wantsCamera, !busy else { return }
+        generation += 1
+        let request = generation
+        busy = true; blocked = false; message = ""; flash = false
         worker.async { [self] in
             let next = flip ? !front : front
             func device(_ front: Bool) -> AVCaptureDevice? { AVCaptureDevice.default(.builtInWideAngleCamera,for:.video,position:front ? .front:.back) }
-            guard let camera = device(next) ?? device(!next), let input = try? AVCaptureDeviceInput(device:camera) else {
-                DispatchQueue.main.async { self.busy = false; self.message = "Thiết bị chưa có camera khả dụng. Bạn vẫn có thể chọn ảnh." }; return
+            let old = session.inputs.first as? AVCaptureDeviceInput
+            if old == nil || flip || !session.outputs.contains(output) {
+                guard let camera = device(next) ?? device(!next), let input = try? AVCaptureDeviceInput(device:camera) else {
+                    DispatchQueue.main.async {
+                        guard self.generation == request else { return }
+                        self.stop(); self.message = "Thiết bị chưa có camera khả dụng. Bạn vẫn có thể chọn ảnh."
+                    }
+                    return
+                }
+                session.beginConfiguration(); session.sessionPreset = .photo
+                if let old = old { session.removeInput(old) }
+                if session.canAddInput(input) { session.addInput(input); front = camera.position == .front }
+                else if let old = old, session.canAddInput(old) { session.addInput(old) }
+                if !session.outputs.contains(output), session.canAddOutput(output) { session.addOutput(output) }
+                session.commitConfiguration()
             }
-            session.beginConfiguration(); session.sessionPreset = .photo
-            let old = session.inputs.first
-            if let old = old { session.removeInput(old) }
-            if session.canAddInput(input) { session.addInput(input); front = camera.position == .front }
-            else if let old = old, session.canAddInput(old) { session.addInput(old) }
-            if !session.outputs.contains(output), session.canAddOutput(output) { session.addOutput(output) }
-            session.commitConfiguration()
             if !session.isRunning { session.startRunning() }
-            let running = session.isRunning && output.connection(with:.video) != nil
-            let swap = device(!front) != nil, hasFlash = camera.hasFlash
+            let running = session.isRunning && !session.isInterrupted && output.connection(with:.video)?.isEnabled == true
+            let swap = device(!front) != nil, hasFlash = (session.inputs.first as? AVCaptureDeviceInput)?.device.hasFlash == true
             DispatchQueue.main.async {
-                self.busy = false; self.active = running && self.wantsCamera
+                guard self.generation == request, self.wantsCamera else { return }
+                guard running else { self.stop(); self.message = "Camera đang bận. Thử mở lại nhé."; return }
+                self.busy = false; self.active = true
                 self.canSwap = swap; self.torchAvailable = hasFlash
-                if !running { self.message = "Camera đang bận. Thử mở lại nhé." }
+                if !shouldOpenCamera() { UserDefaults.standard.set(true,forKey:cameraActivatedKey) }
             }
         }
     }
-    func shoot(orientation: UIInterfaceOrientation) {
-        guard active, !busy else { return }; busy = true
-        let useFlash = flash
+    func shoot(orientation: UIInterfaceOrientation, accept: @escaping (UIImage) -> Void) {
+        guard active, !busy, wantsCamera else { return }
+        let settings = AVCapturePhotoSettings()
+        let id = settings.uniqueID, useFlash = flash
+        pending = (id,accept); busy = true; message = ""
+        DispatchQueue.main.asyncAfter(deadline:.now() + 15) { [weak self] in
+            guard let self = self, self.pending?.id == id else { return }
+            self.stop(); self.message = "Máy ảnh chưa phản hồi. Hãy mở lại camera."
+        }
         worker.async { [self] in
-            guard session.isRunning, let connection = output.connection(with:.video) else { failed(); return }
+            guard session.isRunning, !session.isInterrupted, let connection = output.connection(with:.video), connection.isEnabled else {
+                finish(id,nil,restart:true); return
+            }
             if connection.isVideoOrientationSupported { connection.videoOrientation = AVCaptureVideoOrientation(rawValue:orientation.rawValue) ?? .portrait }
             if connection.isVideoMirroringSupported { connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = front }
-            let settings = AVCapturePhotoSettings()
+            settings.photoQualityPrioritization = .speed
             if useFlash && output.supportedFlashModes.contains(.on) { settings.flashMode = .on }
             output.capturePhoto(with:settings,delegate:self)
         }
     }
-    private func failed() { DispatchQueue.main.async { self.busy = false; self.message = "Chưa chụp được ảnh. Hãy thử lại." } }
+    private func finish(_ id:Int64,_ image:UIImage?,restart:Bool = false) {
+        DispatchQueue.main.async {
+            guard let shot = self.pending, shot.id == id else { return }
+            self.pending = nil; self.busy = false
+            if let image = image { shot.accept(image) }
+            else {
+                if restart { self.stop() }
+                self.message = "Chưa chụp được ảnh. Hãy thử lại."
+            }
+        }
+    }
     func photoOutput(_ output: AVCapturePhotoOutput,didFinishProcessingPhoto photo: AVCapturePhoto,error: Error?) {
-        guard let data = photo.fileDataRepresentation(), let source = CGImageSourceCreateWithData(data as CFData,nil),
-              let decoded = ExportPhoto.preview(source) else { failed(); return }
-        DispatchQueue.main.async { self.busy = false; if self.wantsCamera { self.photo = decoded } }
+        let id = photo.resolvedSettings.uniqueID
+        guard error == nil, let data = photo.fileDataRepresentation(), let source = CGImageSourceCreateWithData(data as CFData,nil),
+              let decoded = ExportPhoto.preview(source) else { finish(id,nil); return }
+        finish(id,decoded)
+    }
+    func photoOutput(_ output: AVCapturePhotoOutput,didFinishCaptureFor settings: AVCaptureResolvedPhotoSettings,error: Error?) {
+        // Some interruptions finish capture without delivering a processing callback.
+        if error != nil { finish(settings.uniqueID,nil) }
     }
 }
 private final class LiveCameraLayer: UIView {
@@ -154,7 +198,8 @@ struct CaptureScreen: View {
     @ObservedObject var editor: PhotoEditor
     @EnvironmentObject var s: MobileStore
     @StateObject private var camera = CaptureEngine()
-    @Environment(\.scenePhase) private var phase
+    // This app hosts SwiftUI in an AppDelegate window without a scene manifest.
+    @State private var foreground = false
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var textSize
     @State private var picker = false
@@ -168,13 +213,22 @@ struct CaptureScreen: View {
     @State private var counting = 0
     @State private var sequence = false
     @State private var pickerSession = 0
+    private var mayPreview:Bool {
+        foreground && s.tab == .camera && s.draft == nil && !picker && !videoPresented &&
+            tool == nil && !discard && !confirmFrame && !recipients
+    }
     private func cancelTimer() { counting = 0; sequence = false }
     private func captureNow() {
-        guard !videoPresented, camera.active, !camera.busy, phase == .active, s.tab == .camera,
-              tool == nil, !picker, !discard, !confirmFrame, s.draft == nil else { cancelTimer(); return }
+        guard mayPreview, UIApplication.shared.applicationState == .active, camera.active, !camera.busy else { cancelTimer(); return }
         UIImpactFeedbackGenerator(style:.medium).impactOccurred()
         let orientation = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first(where:{$0.activationState == .foregroundActive})?.interfaceOrientation ?? .portrait
-        camera.shoot(orientation:orientation)
+        let session = s.sessionNumber
+        camera.shoot(orientation:orientation) { image in
+            guard mayPreview, UIApplication.shared.applicationState == .active, session == s.sessionNumber else { cancelTimer(); return }
+            setDraft(image)
+            if sequence && editor.booth && s.draft == nil && editor.frames.count < editor.requiredPhotos { counting = timerSeconds }
+            else { cancelTimer() }
+        }
     }
     private var timerButton: some View {
         RoundAction(symbol:"timer",label:timerSeconds == 0 ? "Hẹn giờ chụp":"Hẹn giờ \(timerSeconds) giây",color:timerSeconds == 0 ? .pageText:.gold) {
@@ -183,9 +237,22 @@ struct CaptureScreen: View {
     }
     private func chooseImage() { camera.stop(); pickerSession = s.sessionNumber; picker = true }
     private func openLibrary(_ item:CameraTool) { camera.stop(); tool = item }
+    private func enableCamera() {
+        guard mayPreview else { return }
+        if camera.blocked, let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) }
+        else { camera.begin() }
+    }
     private func resumeCamera() {
-        guard phase == .active, s.tab == .camera, s.draft == nil, !picker, !videoPresented, tool == nil, !confirmFrame else { return }
+        guard mayPreview, UIApplication.shared.applicationState == .active else { return }
         camera.begin(request:false)
+    }
+    private func updateForeground() {
+        foreground = UIApplication.shared.applicationState == .active
+        if foreground { resumeCamera() }
+        else { suspendCamera() }
+    }
+    private func suspendCamera() {
+        foreground = false; cancelTimer(); camera.stop()
     }
     private func closeLibrary() {
         if let frame = pendingFrame {
@@ -224,7 +291,7 @@ struct CaptureScreen: View {
                             Spacer()
                             Button {
                                 if counting > 0 { cancelTimer() }
-                                else if !camera.active { camera.begin() }
+                                else if !camera.active { enableCamera() }
                                 else if timerSeconds > 0 { sequence = editor.booth; counting = timerSeconds }
                                 else { captureNow() }
                             } label: {
@@ -241,8 +308,8 @@ struct CaptureScreen: View {
                 }.frame(maxWidth:textSize.isAccessibilitySize ? 500 : min(500,max(256,g.size.height-controlsHeight))).padding(.vertical,8).padding(.horizontal,16).frame(maxWidth:.infinity)
             }
         }.onAppear {
-            if s.draft == nil { resumeCamera() }
-            else if editor.original == nil, let img = s.draft { _ = editor.accept(img) }
+            updateForeground()
+            if editor.original == nil, let img = s.draft { _ = editor.accept(img) }
             #if DEBUG && targetEnvironment(simulator)
             prepareSimulator()
             #endif
@@ -254,20 +321,14 @@ struct CaptureScreen: View {
             counting -= 1
             if counting == 0 { captureNow() }
         }
-        .onDisappear { cancelTimer(); camera.stop() }
+        .onDisappear(perform:suspendCamera)
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.willResignActiveNotification)) { _ in suspendCamera() }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didEnterBackgroundNotification)) { _ in suspendCamera() }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)) { _ in updateForeground() }
         .onChange(of:camera.message) { message in if !message.isEmpty { cancelTimer() } }
-        .onChange(of:videoPresented) { active in if active { cancelTimer() } }
-        .onChange(of:phase) { state in
-            if state == .active { resumeCamera() }
-            else { cancelTimer(); if state == .background { camera.stop() } }
-        }
-        .onReceive(camera.$photo) { img in
-            guard let img = img else { return }
-            camera.photo = nil
-            guard phase == .active, s.tab == .camera, !videoPresented else { cancelTimer(); return }
-            setDraft(img)
-            if sequence && editor.booth && s.draft == nil && editor.frames.count < editor.requiredPhotos { counting = timerSeconds }
-            else { cancelTimer() }
+        .onChange(of:mayPreview) { visible in
+            if visible { resumeCamera() }
+            else { cancelTimer(); camera.stop() }
         }
         .sheet(isPresented:$picker,onDismiss:resumeCamera) {
             PhotoPicker { img in
@@ -289,7 +350,7 @@ struct CaptureScreen: View {
         .onChange(of:confirmFrame) { shown in if !shown { pendingFrame = nil; resumeCamera() } }
         .sheet(isPresented:$recipients) { Recipients().notices(s).environmentObject(s) }
         .confirmationDialog("Bỏ ảnh đang chỉnh?",isPresented:$discard,titleVisibility:.visible) {
-            Button("Bỏ ảnh",role:.destructive) { editor.reset(); s.clearDraft(); camera.begin(request:false) }; Button("Giữ lại",role:.cancel) {}
+            Button("Bỏ ảnh",role:.destructive) { editor.reset(); s.clearDraft() }; Button("Giữ lại",role:.cancel) {}
         }
     }
     #if DEBUG && targetEnvironment(simulator)
@@ -397,9 +458,8 @@ struct CaptureScreen: View {
             VStack(spacing:12) {
                 Image(systemName:"camera.fill").font(.system(size:38)).foregroundColor(.gold).accessibilityHidden(true)
                 Text(camera.message.nonempty ?? "Ảnh chỉ được gửi khi bạn chọn người nhận và nhấn gửi.").font(.subheadline).foregroundColor(.muted).multilineTextAlignment(.center)
-                Button(camera.blocked ? "Mở Cài đặt":"Bật camera") {
-                    if camera.blocked, let url = URL(string:UIApplication.openSettingsURLString) { openURL(url) } else { camera.begin() }
-                }.buttonStyle(Press(primary:true)).frame(maxWidth:textSize.isAccessibilitySize ? .infinity : 206)
+                Button(camera.blocked ? "Mở Cài đặt":"Bật camera",action:enableCamera)
+                    .buttonStyle(Press(primary:true)).frame(maxWidth:textSize.isAccessibilitySize ? .infinity : 206)
                 Button("Chọn từ thư viện") { chooseImage() }.font(.subheadline.bold()).frame(minHeight:44)
             }.dynamicTypeSize(...DynamicTypeSize.accessibility1).padding(20)
         }

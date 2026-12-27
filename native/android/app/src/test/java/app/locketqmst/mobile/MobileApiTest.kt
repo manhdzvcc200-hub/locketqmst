@@ -6,10 +6,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MobileApiTest {
+    private val id = "luma_session=" + "a".repeat(64)
+    private val header = "$id; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000"
     private class MemoryJar:Jar {
-        private var value:String?=null
+        private var value:SessionCookie?=null
         override fun current()=value
-        override fun accept(value:String) { this.value=value.substringBefore(';') }
+        override fun save(cookie:SessionCookie) { value=cookie }
         override fun clear() { value=null }
     }
 
@@ -18,9 +20,9 @@ class MobileApiTest {
         val client=MobileApi(MemoryJar()) { path,_,token,_ ->
             calls.add(path)
             when (path) {
-                "bootstrap?history=mine" -> Reply(200, json("authenticated" to true, "csrfToken" to "test",
+                "bootstrap?history=mine" -> Reply(200, json("authenticated" to true,"user" to json("id" to "self"), "csrfToken" to "test",
                     "history" to json("ownerId" to "self", "moments" to org.json.JSONArray(), "hasMore" to false)),
-                    "luma_session=stub; Path=/; HttpOnly; Secure")
+                    header)
                 "message" -> { assertEquals("test",token); Reply(200,json("ok" to true)) }
                 else -> error("Unexpected extra read")
             }
@@ -39,13 +41,13 @@ class MobileApiTest {
         val client=MobileApi(jar) { path,cookie,csrf,body ->
             calls.add(path)
             when(path) {
-                "bootstrap" -> Reply(200,json("authenticated" to true,"csrfToken" to "local-test"),"luma_session=stub; Path=/; HttpOnly; Secure")
+                "bootstrap" -> Reply(200,json("authenticated" to true,"user" to json("id" to "self"),"csrfToken" to "local-test"),header)
                 "system-banner" -> {
                     assertNull(body)
                     Reply(200,json("enabled" to true,"message" to message))
                 }
                 else -> {
-                    assertEquals("luma_session=stub",cookie)
+                    assertEquals(id,cookie)
                     assertEquals("local-test",csrf)
                     assertNotNull(body)
                     Reply(200,json("sent" to true))
@@ -63,7 +65,7 @@ class MobileApiTest {
     @Test fun uncertainPhotoSendIsNotAutomaticallyRepeated() = runBlocking {
         var sends=0
         val client=MobileApi(MemoryJar()) { path,_,_,_ ->
-            if(path=="bootstrap") Reply(200,json("authenticated" to true,"csrfToken" to "local-test"),"luma_session=stub; Path=/; Secure; HttpOnly")
+            if(path=="bootstrap") Reply(200,json("authenticated" to true,"user" to json("id" to "self"),"csrfToken" to "local-test"),header)
             else { sends++; throw IOException("connection closed") }
         }
         client.request("bootstrap")

@@ -18,7 +18,7 @@ import java.net.URL
 import kotlin.math.*
 
 internal data class LoadedFrame(val item:CameraFrame,val bitmap:Bitmap)
-internal class FrameImages {
+internal class FrameImages(private val sessionCookie: () -> String?) {
     private val gate=Semaphore(4)
     private val memory=object:LruCache<String,Bitmap>(10*1024*1024) {
         override fun sizeOf(key:String,value:Bitmap)=value.byteCount
@@ -55,7 +55,7 @@ internal class FrameImages {
         try {
             conn.instanceFollowRedirects=false;conn.useCaches=false
             conn.connectTimeout=12000;conn.readTimeout=18000
-            if(booth) conn.setRequestProperty("Cookie",PlatformJar().current() ?: throw AppError("Hãy đăng nhập lại.",true))
+            if(booth) conn.setRequestProperty("Cookie",sessionCookie() ?: throw AppError("Chưa xác nhận được phiên để tải khung. Hãy thử lại."))
             if(conn.responseCode!=200 || conn.contentType?.startsWith("image/")!=true) throw AppError("Chưa tải được khung. Chạm lại để thử.")
             return conn.inputStream.use { stream ->
                 val output=ByteArrayOutputStream();val buf=ByteArray(16384)

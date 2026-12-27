@@ -1,6 +1,14 @@
-# LocketQMST 2.2 cho Android và iOS
+# LocketQMST 2.3 cho Android và iOS
 
-Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.2.0, số bản dựng 4. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
+Android dùng Kotlin, Jetpack Compose và CameraX. iPhone dùng SwiftUI, AVFoundation và bộ chọn ảnh của iOS. Hai ứng dụng có cùng mã `app.locketqmst.mobile`, phiên bản 2.3.0, số bản dựng 5. Android yêu cầu Android 8.0 trở lên. iOS yêu cầu iOS 15 trở lên.
+
+## Khi mở ứng dụng
+
+Sau khi đăng nhập, ứng dụng giữ phiên trên thiết bị bằng Android Keystore hoặc iOS Keychain. Ứng dụng không lưu mật khẩu. Phiên được gia hạn khi dùng và có thể hết hạn sau 30 ngày không hoạt động hoặc bị máy chủ thu hồi. Khi mất kết nối, chọn **Thử lại**. Đăng xuất sẽ xóa phiên trên máy kể cả khi không có mạng.
+
+Khi đã mở camera thành công và vẫn cấp quyền, lần khởi động sau sẽ vào thẳng Camera sau khi xác nhận tài khoản. Ứng dụng dừng xem trước khi rời màn hình hoặc chuyển sang nền. Bạn phải bấm nút chụp mới tạo ảnh.
+
+Từ bản 2.3.0, ứng dụng kiểm tra tệp nhỏ /downloads/latest.json khi mở và chỉ tải bộ cài nếu bạn chọn **Cập nhật**. Bạn cũng có thể vào **Cài đặt → Kiểm tra cập nhật**. Android kiểm tra chữ ký rồi chuyển sang trình cài hệ thống. Trên iOS, chọn KSign hoặc lưu IPA vào Tệp rồi ký và cài bằng cùng danh tính ứng dụng như bản đang dùng.
 
 ## Dùng thử
 
@@ -52,10 +60,10 @@ swiftc native/ios/LocketQMST/MobileAPI.swift native/ios/Tests/TimelineTests.swif
 node --test test/native-*.test.mjs
 ~~~
 
-Kết quả IPA có tên LocketQMST-2.2.0-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
+Kết quả IPA có tên LocketQMST-2.3.0-unsigned.ipa. Tệp native/ios/check-simulator.sh có thể chạy thủ công với thư mục ảnh đầu ra và thư mục DerivedData. Khi kiểm tra trên thiết bị thật, dùng tài khoản được phép thử. Xác nhận camera, quyền truy cập, đăng nhập và gửi cho người nhận thử trước khi phát hành. Không thử gửi lại khi chưa rõ máy chủ đã nhận ảnh trước đó hay chưa.
 
 ## Tích hợp và bảo trì
 
 Ứng dụng kết nối nguồn HTTPS của dự án tại https://locketqmst.vercel.app. Tài khoản, dữ liệu và các công cụ từ xa phụ thuộc dịch vụ hiện có. Ứng dụng không chứa khóa quản trị Supabase. Những thay đổi Kotlin, Swift, tài nguyên hoặc cách đóng gói cần bản cài mới.
 
-Workflow mobile.yml chạy thủ công. Bước iOS tạo IPA chưa ký. Bước Android kế thừa cấu hình cũ và cần cấu hình SDK 36, Gradle phù hợp, tên tệp 2.2 và bí mật ký trước khi dùng để phân phối. Trong lúc đó hãy dùng lệnh build Android cục bộ với khóa hiện có. Việc build trên nhánh di động không thay đổi trang tải công khai hay tự phát hành lên cửa hàng.
+Workflow mobile.yml chạy thủ công. Bước iOS tạo IPA chưa ký. Bước Android kế thừa cấu hình cũ và cần cấu hình SDK 36, Gradle phù hợp, tên tệp 2.3 và bí mật ký trước khi dùng để phân phối. Trong lúc đó hãy dùng lệnh build Android cục bộ với khóa hiện có. Việc build trên nhánh di động không thay đổi trang tải công khai hay tự phát hành lên cửa hàng.

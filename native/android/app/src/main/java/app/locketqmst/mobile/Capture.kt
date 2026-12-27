@@ -45,12 +45,21 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
 import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlin.math.*
+
+private const val CAMERA_ACTIVATED = "activated"
+private fun cameraPreferences(context: Context) = context.getSharedPreferences("camera", Context.MODE_PRIVATE)
+private fun cameraAllowed(context: Context) =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+internal fun shouldOpenCamera(context: Context): Boolean =
+    cameraPreferences(context).getBoolean(CAMERA_ACTIVATED, false) && cameraAllowed(context)
 
 @Composable internal fun Confirm(title:String,message:String,yes:String,close:()->Unit,confirm:()->Unit) {
     AlertDialog(onDismissRequest=close,title={Head(title)},text={Text(message)},confirmButton={TextButton(onClick=confirm) {Text(yes,color=Pink)}},dismissButton={TextButton(onClick=close) {Text("Quay lại")}})
@@ -135,81 +144,139 @@ import kotlin.math.*
     val ctx=LocalContext.current;val owner=LocalLifecycleOwner.current
     val feedback=LocalHapticFeedback.current;val scope=rememberCoroutineScope()
     val main=remember { ContextCompat.getMainExecutor(ctx) }
-    fun allowed()=ContextCompat.checkSelfPermission(ctx,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED
-    var permitted by remember {mutableStateOf(allowed())};var denied by rememberSaveable {mutableStateOf(false)}
-    var resumed by remember {mutableStateOf(false)};var retry by remember {mutableIntStateOf(0)}
+    var permitted by remember {mutableStateOf(cameraAllowed(ctx))};var denied by rememberSaveable {mutableStateOf(false)}
+    var resumed by remember {mutableStateOf(false)}
+    var cameraSession by remember {mutableIntStateOf(0)}
     var problem by remember {mutableStateOf("")};var front by rememberSaveable {mutableStateOf(false)}
     var ready by remember {mutableStateOf(false)};var swap by remember {mutableStateOf(false)}
     var flashCapable by remember {mutableStateOf(false)};var flash by remember {mutableStateOf(false)}
-    var busy by remember {mutableStateOf(false)};var controller by remember {mutableStateOf<LifecycleCameraController?>(null)}
+    var controller by remember {mutableStateOf<LifecycleCameraController?>(null)}
+    var pending by remember { mutableStateOf<File?>(null) }
+    var loadingSample by remember { mutableStateOf(false) }
+    val busy=pending!=null || loadingSample
     var timer by remember(booth) { mutableIntStateOf(0) }
     var counting by remember { mutableIntStateOf(0) }
     var sequence by remember { mutableStateOf(false) }
     fun stopTimer() { counting=0; sequence=false }
+    fun clearCapture() {
+        ready=false;stopTimer()
+        pending?.delete();pending=null;taking(loadingSample)
+    }
     val permission=rememberLauncherForActivityResult(RequestPermission()) { ok ->permitted=ok;denied=!ok;problem="" }
-    LifecycleResumeEffect(Unit) {
-        resumed=true;permitted=allowed();if(permitted) denied=false
-        onPauseOrDispose {resumed=false;stopTimer()}
+    LifecycleResumeEffect(owner) {
+        resumed=true;permitted=cameraAllowed(ctx);problem="";if(permitted) denied=false
+        onPauseOrDispose {
+            // Pause and resume can occur before Compose draws another frame.
+            resumed=false;cameraSession++;clearCapture();controller?.unbind()
+        }
     }
     fun enable() {
         if(denied) ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+ctx.packageName)))
         else if(!permitted) permission.launch(Manifest.permission.CAMERA)
-        else { problem="";retry++ }
+        else problem=""
     }
     LaunchedEffect(busy,counting) { taking(busy || counting>0) }
     LaunchedEffect(paused,importing,booth) { if(paused || importing || !booth) stopTimer() }
-    if(permitted && resumed && !importing && !paused) {
-        DisposableEffect(owner,retry,front) {
+    val preview=if(permitted && resumed && !importing && !paused && problem.isBlank()) {
+        remember(ctx,owner,front,cameraSession) { PreviewView(ctx).apply {
+            implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+            scaleType=PreviewView.ScaleType.FILL_CENTER
+            layoutParams=ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT)
+            contentDescription="Hình ảnh từ camera"
+        } }
+    } else null
+    if(preview!=null) {
+        DisposableEffect(preview) {
             var attached=true
+            val session=cameraSession
             ready=false;flash=false;flashCapable=false;swap=false
-            val lens=runCatching { LifecycleCameraController(ctx).apply { setEnabledUseCases(CameraController.IMAGE_CAPTURE) } }.getOrNull()
+            val lens=runCatching { LifecycleCameraController(ctx).apply {
+                setEnabledUseCases(CameraController.IMAGE_CAPTURE)
+                imageCaptureMode=ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+            } }.getOrNull()
+            // Binding alone does not mean CameraX has attached a surface and started the sensor.
+            val stream=Observer<PreviewView.StreamState> { state ->
+                if(attached && resumed && cameraSession==session) {
+                    ready=state==PreviewView.StreamState.STREAMING && lens?.cameraInfo!=null
+                    if(ready) {
+                        flashCapable=lens?.cameraInfo?.hasFlashUnit()==true
+                        if(!shouldOpenCamera(ctx)) cameraPreferences(ctx).edit().putBoolean(CAMERA_ACTIVATED,true).apply()
+                    }
+                }
+            }
             if(lens==null) problem="Chưa khởi động được camera."
             else {
                 controller=lens
                 val future=lens.initializationFuture
                 future.addListener({
-                    if(attached) try {
+                    if(attached && resumed && cameraSession==session) try {
                         future.get()
                         val rear=lens.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
                         val selfie=lens.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
                         check(rear || selfie)
                         val useFront=(!rear || front) && selfie
                         lens.cameraSelector=if(useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                        preview.controller=lens
                         lens.bindToLifecycle(owner);swap=rear && selfie
-                        flashCapable=lens.cameraInfo?.hasFlashUnit()==true;ready=true;problem=""
+                        preview.previewStreamState.observe(owner,stream)
                     } catch(_:Exception) {problem="Chưa mở được camera. Hãy thử lại hoặc chọn ảnh có sẵn.";ready=false}
                 },main)
             }
-            onDispose { attached=false;ready=false;lens?.unbind();controller=null }
+            onDispose {
+                attached=false;clearCapture()
+                preview.previewStreamState.removeObserver(stream)
+                preview.controller=null;lens?.unbind();controller=null
+            }
+        }
+        LaunchedEffect(preview,ready) {
+            if(!ready) {
+                delay(12000)
+                if(!ready) problem="Camera chưa sẵn sàng. Hãy thử lại hoặc chọn ảnh có sẵn."
+            }
+        }
+    }
+    LaunchedEffect(pending) {
+        val file=pending ?: return@LaunchedEffect
+        delay(15000)
+        if(pending===file) {
+            pending=null;file.delete();stopTimer()
+            problem="Máy ảnh chưa phản hồi. Hãy mở lại camera."
         }
     }
     fun shoot() {
-        if(busy || importing) return
-        val camera=controller
-        if(!ready || camera==null) {enable();return}
+        if(pending!=null || loadingSample || importing || !resumed || paused || !ready) return
+        val camera=controller ?: return
         val file=runCatching {File.createTempFile("capture-",".jpg",ctx.cacheDir)}.getOrNull()
         if(file==null) {stopTimer();s.notice="Máy không đủ chỗ để lưu ảnh.";return}
-        busy=true;feedback.performHapticFeedback(HapticFeedbackType.LongPress)
-        fun failed() { stopTimer();file.delete();busy=false;s.notice="Chưa chụp được ảnh. Hãy thử lại." }
+        pending=file;feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        fun current()=scope.isActive && resumed && controller===camera && pending===file &&
+            s.tab==Tab.CAMERA && s.panels.isEmpty() && s.draft==null
+        fun failed() {
+            file.delete()
+            if(current()) { stopTimer();pending=null;s.notice="Chưa chụp được ảnh. Hãy thử lại." }
+        }
         try {
             camera.imageCaptureFlashMode=if(flash && flashCapable) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
             val meta=ImageCapture.Metadata().apply {isReversedHorizontal=camera.cameraSelector==CameraSelector.DEFAULT_FRONT_CAMERA}
             val options=ImageCapture.OutputFileOptions.Builder(file).setMetadata(meta).build()
             camera.takePicture(options,main,object:ImageCapture.OnImageSavedCallback {
-                override fun onError(ex:ImageCaptureException) { if(scope.isActive) failed() else file.delete() }
+                override fun onError(ex:ImageCaptureException) { failed() }
                 override fun onImageSaved(result:ImageCapture.OutputFileResults) {
-                    if(!scope.isActive) {file.delete();return}
+                    if(!current()) {file.delete();return}
                     scope.launch {
                         try {
                             val photo=withContext(Dispatchers.IO) {readPhoto {file.inputStream()}}
-                            if(resumed && controller===camera) {
+                            if(current()) {
                                 accept(photo)
                                 if(sequence && s.boothMode && s.draft==null && s.frames.size<s.requiredPhotos) counting=timer
                                 else stopTimer()
-                            } else stopTimer()
+                            }
                         }
                         catch(e:Exception) {if(e !is CancellationException) failed()}
-                        finally {file.delete();busy=false;taking(counting>0)}
+                        finally {
+                            file.delete()
+                            if(pending===file) {pending=null;taking(counting>0)}
+                        }
                     }
                 }
             })
@@ -226,9 +293,9 @@ import kotlin.math.*
         Action(if(flash) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,if(flash) "Tắt đèn flash" else "Bật đèn flash",ready && flashCapable && !busy,if(flash) Honey else PageText) {flash=!flash}
         Text(if(booth) "Tấm "+(s.frames.size+1)+" / "+s.requiredPhotos else "Camera",Modifier.weight(1f),fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,fontSize=18.sp)
         if(s.demo) Action(Icons.Rounded.Collections,"Dùng ảnh mẫu",!busy && !importing && counting==0) {
-            busy=true
+            loadingSample=true
             val id=listOf(R.drawable.highland,R.drawable.afterglow,R.drawable.mooncamp)[s.frames.size%3]
-            scope.launch {try {accept(withContext(Dispatchers.IO) {android.graphics.BitmapFactory.decodeResource(ctx.resources,id)})} finally {busy=false;taking(false)}}
+            scope.launch {try {accept(withContext(Dispatchers.IO) {android.graphics.BitmapFactory.decodeResource(ctx.resources,id)})} finally {loadingSample=false;taking(false)}}
         }
         Action(if(timer==0) Icons.Rounded.TimerOff else Icons.Rounded.Timer,
             if(timer==0) "Hẹn giờ chụp" else "Hẹn giờ $timer giây",!busy && counting==0,if(timer>0) Honey else PageText) {
@@ -236,14 +303,8 @@ import kotlin.math.*
         }
     }
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(32.dp)).background(SurfaceShade),contentAlignment=Alignment.Center) {
-        val lens=controller
-        if(permitted && problem.isBlank() && lens!=null && !importing) {
-            AndroidView(factory={context->PreviewView(context).apply {
-                implementationMode=PreviewView.ImplementationMode.COMPATIBLE
-                scaleType=PreviewView.ScaleType.FILL_CENTER
-                layoutParams=ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT)
-                contentDescription="Hình ảnh từ camera"
-            }},modifier=Modifier.fillMaxSize(),update={it.controller=lens})
+        if(preview!=null) {
+            key(preview) { AndroidView(factory={preview},modifier=Modifier.fillMaxSize()) }
             if(!ready || busy) Progress()
         } else if(importing || (permitted && problem.isBlank())) Progress()
         else Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -261,9 +322,10 @@ import kotlin.math.*
     }
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
         Action(Icons.Rounded.PhotoLibrary,"Chọn ảnh",!busy && !importing && counting==0,click=pick)
-        Box(Modifier.size(82.dp).clip(CircleShape).clickable(enabled=!busy && !importing,role=Role.Button) {
+        Box(Modifier.size(82.dp).clip(CircleShape).clickable(enabled=!busy && !importing && !paused && resumed && (ready || !permitted || problem.isNotEmpty()),role=Role.Button) {
                 if(counting>0) stopTimer()
-                else if(ready && timer>0) { sequence=booth; counting=timer }
+                else if(!ready) enable()
+                else if(timer>0) { sequence=booth; counting=timer }
                 else shoot()
             }.semantics {contentDescription=if(counting>0) "Dừng đếm ngược" else if(ready) "Chụp ảnh" else "Mở camera"}.border(4.dp,Honey,CircleShape).padding(8.dp).background(if(counting>0) Pink else if(ready) Color.White else Muted,CircleShape))
         Action(Icons.Rounded.Cameraswitch,"Đổi camera",ready && swap && !busy && counting==0) {front=!front}
