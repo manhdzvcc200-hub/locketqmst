@@ -27,7 +27,7 @@ private final class MovieFiles {
     let folder: URL
     let source: URL
     init(copying url:URL) throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(TemporaryMedia.videoPrefix + UUID().uuidString,isDirectory:true)
         folder = root
         source = root.appendingPathComponent("source").appendingPathExtension(url.pathExtension)
         try FileManager.default.createDirectory(at:root,withIntermediateDirectories:false)
@@ -59,6 +59,8 @@ private final class MovieFiles {
         }
         try Task.checkCancellation()
         guard export.status == .completed else { throw MobileFailure("Chưa chuyển được video sang MP4. Hãy chọn video khác.") }
+        // The transcoded movie is now independent of our private picker copy.
+        try? FileManager.default.removeItem(at:source)
         let result = AVURLAsset(url:movie)
         let length = try await result.load(.duration).seconds
         guard length.isFinite, length > 0, length <= 30 else { throw MobileFailure("Video sau khi xử lý dài quá 30 giây.") }
@@ -243,6 +245,41 @@ private struct NativeVideoScreen: View {
         } catch {
             problem = (error as? MobileFailure)?.message ?? "Chưa nhận được xác nhận. Kiểm tra Locket trước khi gửi lại."
             if (error as? MobileFailure)?.expired == true { s.handle(error) }
+        }
+    }
+}
+
+
+// Recover interrupted exports on the next app launch. Only this app's
+// explicitly named, private temporary copies are eligible for removal.
+enum TemporaryMedia {
+    static let videoPrefix = "QMST-Video-"
+    static func prune(in root: URL = FileManager.default.temporaryDirectory, now: Date = Date()) {
+        let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
+        guard let entries = try? fm.contentsOfDirectory(at:root,includingPropertiesForKeys:Array(keys)) else { return }
+        for file in entries {
+            let name = file.lastPathComponent
+            let isRecap = name.hasPrefix("QMST-Recap-") && file.pathExtension == "mp4"
+            let prefix = isRecap ? "QMST-Recap-" : videoPrefix
+            let suffix = isRecap ? 4 : 0
+            guard name.hasPrefix(prefix), UUID(uuidString:String(name.dropFirst(prefix.count).dropLast(suffix))) != nil,
+                  let info = try? file.resourceValues(forKeys:keys), info.isSymbolicLink == false,
+                  let modified = info.contentModificationDate, now.timeIntervalSince(modified) > 86_400 else { continue }
+            if isRecap {
+                guard info.isRegularFile == true else { continue }
+            } else {
+                guard info.isDirectory == true,
+                      let files = try? fm.contentsOfDirectory(at:file,includingPropertiesForKeys:Array(keys)),
+                      files.allSatisfy({ item in
+                          guard let attrs = try? item.resourceValues(forKeys:keys), attrs.isRegularFile == true,
+                                attrs.isSymbolicLink == false, let date = attrs.contentModificationDate,
+                                now.timeIntervalSince(date) > 86_400 else { return false }
+                          return ["cover.jpg", "video.mp4"].contains(item.lastPathComponent) ||
+                              item.deletingPathExtension().lastPathComponent == "source"
+                      }) else { continue }
+            }
+            try? fm.removeItem(at:file)
         }
     }
 }

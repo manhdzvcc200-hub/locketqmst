@@ -12,6 +12,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         window.backgroundColor = .qmstPage
         window.makeKeyAndVisible()
         self.window = window
+        DispatchQueue.global(qos:.utility).async { TemporaryMedia.prune() }
         return true
     }
 }

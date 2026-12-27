@@ -72,6 +72,16 @@ struct VideoUpload {
     }
 }
 
+extension URLComponents {
+    mutating func setAPIQuery(_ query: [String: String]) {
+        guard !query.isEmpty else { return }
+        queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        // URLSearchParams on the server reads a literal plus as a space.
+        // Escape it after Foundation encodes the other query characters.
+        percentEncodedQuery = percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+    }
+}
+
 @MainActor final class MobileAPI {
     static let origin = "https://locketqmst.vercel.app"
     private static let home = URL(string: origin + "/")!
@@ -154,7 +164,7 @@ struct VideoUpload {
         let expected = epoch
         guard !endpoint.contains("."), !endpoint.contains(":"), !endpoint.hasPrefix("/"),
               var parts = URLComponents(string: Self.origin + "/api/" + endpoint) else { throw MobileFailure("Đường dẫn không hợp lệ.") }
-        if !query.isEmpty { parts.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        parts.setAPIQuery(query)
         guard let url = parts.url, url.host == Self.home.host else { throw MobileFailure("Đường dẫn không hợp lệ.") }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -300,11 +310,13 @@ struct PageData {
         if first { seenFeedPages.removeAll() }
         seenFeedPages.insert(request)
         nextFeedPage = nil
-        if raw.flag("hasMore") {
-            guard let token = cursor, token.utf8.count <= 4096, !token.clean.isEmpty else { return }
+        if let token = cursor, token.utf8.count <= 4096, !token.clean.isEmpty {
             let next = FeedRequest(source:request.source,cursor:token)
             if !seenFeedPages.contains(next) { nextFeedPage = next }
-        } else if request.source == .latest {
+        }
+        // A missing or repeated sync token ends the latest feed only.
+        // History has an independent first page, even if hasMore was stale.
+        if nextFeedPage == nil && request.source == .latest {
             nextFeedPage = FeedRequest(source:.archive)
         }
     }

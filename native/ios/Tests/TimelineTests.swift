@@ -42,6 +42,11 @@ struct TimelineTests {
         precondition(feed.cursor == "feed-2")
         try bootstrapHistoryTests()
         try archiveTests()
+        var parts = URLComponents(string:"https://example.invalid/api/history")!
+        let marker = "a+b/==%2B &?#Ả"
+        parts.setAPIQuery(FeedRequest(source:.archive,cursor:marker).query)
+        precondition(parts.percentEncodedQuery?.contains("+") == false)
+        precondition(parts.queryItems?.first { $0.name == "cursor" }?.value == marker)
         try videoTests()
         print("Timeline filters, owner bootstrap, archive, swipe boundaries and direct video request checks passed")
     }
@@ -49,6 +54,14 @@ struct TimelineTests {
     static func archiveTests() throws {
         let first: Object = ["id":"1","userId":"friend"]
         let second: Object = ["id":"2","userId":"other"]
+        for token in ["sync", "", "  ", String(repeating:"a", count:4097)] {
+            var stuck = PageData()
+            try stuck.applyFeed(["moments":[first],"hasMore":true,"cursor":"sync"])
+            try stuck.applyFeed(["moments":[first],"hasMore":true,"cursor":token],request:stuck.nextFeedPage!)
+            precondition(stuck.nextFeedPage == FeedRequest(source:.archive))
+            try stuck.applyFeed(["moments":[first,second],"hasMore":false],request:stuck.nextFeedPage!)
+            precondition(stuck.nextFeedPage == nil && stuck.items.map(\.id) == ["1","2"])
+        }
         var page = PageData()
         try page.applyFeed(["moments":[first],"hasMore":true,"cursor":"sync"])
         precondition(page.nextFeedPage == FeedRequest(source:.latest,cursor:"sync"))
