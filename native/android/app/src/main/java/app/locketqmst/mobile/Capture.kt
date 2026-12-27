@@ -163,7 +163,7 @@ internal fun shouldOpenCamera(context: Context): Boolean =
         pending?.delete();pending=null;taking(loadingSample)
     }
     val permission=rememberLauncherForActivityResult(RequestPermission()) { ok ->permitted=ok;denied=!ok;problem="" }
-    LifecycleResumeEffect(owner) {
+    LifecycleResumeEffect(owner, lifecycleOwner = owner) {
         resumed=true;permitted=cameraAllowed(ctx);problem="";if(permitted) denied=false
         onPauseOrDispose {
             // Pause and resume can occur before Compose draws another frame.
