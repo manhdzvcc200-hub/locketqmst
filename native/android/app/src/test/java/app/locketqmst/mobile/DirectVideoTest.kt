@@ -29,7 +29,13 @@ class DirectVideoTest {
                 sent = body
                 start()
             } else {
-                assertEquals(id,body.remove("assetId")); assertTrue(sent.similar(body))
+                assertEquals(id, body.remove("assetId"))
+                assertEquals(sent.keys().asSequence().toSet(), body.keys().asSequence().toSet())
+                assertEquals(sent.getLong("videoBytes"), body.getLong("videoBytes"))
+                assertEquals(sent.getInt("thumbnailBytes"), body.getInt("thumbnailBytes"))
+                assertEquals(sent.getDouble("duration"), body.getDouble("duration"), 0.0)
+                assertEquals(sent.getString("caption"), body.getString("caption"))
+                assertEquals(sent.getJSONArray("recipients").toString(), body.getJSONArray("recipients").toString())
                 json("published" to true, "id" to "result")
             }
         }, upload={url,body->
