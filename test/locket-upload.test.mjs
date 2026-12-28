@@ -112,7 +112,7 @@ test('photo route refreshes a non-expired session and persists rotated credentia
     assert.match(payload.thumbnail_url, /[?&]token=private-download-token$/);
   }
   assert.equal(calls.length, 8);
-  assert.deepEqual(friendTokens, ['private-id-1']);
+  assert.deepEqual(friendTokens, ['private-id-1', 'private-id-2']);
   assert.deepEqual(logs.map(log => [log.operation, log.httpStatus]), [
     ['uploadStart', 200], ['uploadImage', 200], ['uploadStart', 200], ['uploadImage', 200],
   ]);

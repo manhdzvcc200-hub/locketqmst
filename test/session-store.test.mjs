@@ -165,6 +165,26 @@ test('rotation and logout cannot be undone by stale requests', async () => {
   assert.equal(f.rows.size, 0);
 });
 
+test('stored sessions keep only restorable fields and admin summaries omit private session material', async () => {
+  const f = fixture(), store = f.client();
+  const profile = { uid: 'owner', name: 'An', avatarUrl: 'https://example.test/image', birthdate: null };
+  const pendingVideo = { digest: 'd'.repeat(64), expiresAt: f.now() + 3000 };
+  const expected = { localId: 'owner', idToken: 'test-token', refreshToken: 'test-refresh',
+    expiresAt: f.now() + 5000, lifetimeGoldChecked: true, profile, pendingVideo };
+  const next = { ...f.record('b'), auth: { ...expected, password: 'discard', request: { body: 'discard' },
+    profile: { ...profile, username: { diagnostic: 'discard' }, friends: ['discard'] },
+    pendingVideo: { ...pendingVideo, uploadUrl: 'discard' } } };
+  await store.rotate(await store.create(f.record('a')), next);
+  assert.deepEqual(f.calls.at(-1).body.p_record.auth, expected);
+  const restored = await store.open(next.id);
+  assert.deepEqual(restored.record.auth, expected);
+  restored.record.auth.diagnostic = 'discard';
+  await store.finish(restored);
+  assert.deepEqual(f.calls.at(-1).body.p_record.auth, expected);
+  assert.deepEqual(await store.list(), [{ createdAt: next.createdAt, lastActive: next.lastActive,
+    expiresAt: next.expiresAt, auth: { localId: 'owner' } }]);
+});
+
 test('account revocation deletes every matching session, including an in-flight lease', async () => {
   const f = fixture(), store = f.client();
   const handles = [];

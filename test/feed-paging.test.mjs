@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { filterMoments } from '../public/feed-gallery.js';
 
 // Exercise the actual browser paging helpers without account/network access.
 const source = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -20,7 +21,7 @@ test('the first two Feed photos are high priority even with videos and cached ca
   const priorities = [], feedCards = new Map(), released = [];
   const element = tag => ({ tag, dataset: {}, append() {}, prepend() {}, addEventListener() {}, classList: { toggle() {} }, setAttribute() {},
     set src(value) { if (tag === 'img') priorities.push([this.loading, this.decoding, this.fetchPriority]); } });
-  const browser = vm.createContext({ state, feedCards, element, $: () => element('section'), document: { createElement: element },
+  const browser = vm.createContext({ state, feedCards, filterMoments, gallery: { sync() {}, update() {} }, element, $: () => element('section'), document: { createElement: element },
     safeUrl: value => value, dateLabel() {}, streak: { sync() {} }, renderFeedProgress() {}, reconcileFeedNodes() {},
     social: { enhanceMoment() {}, releaseMoment: card => released.push(card) }, dailyFeatures: null, avatar() {}, badges: { decorateName() {} }, momentAuthor: m => ({ id:m.userId }), updateMomentAuthor() {} });
   vm.runInContext(helpers + render, browser);

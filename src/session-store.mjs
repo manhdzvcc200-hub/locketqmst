@@ -1,17 +1,36 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-const FIELDS = ['id', 'csrfToken', 'createdAt', 'lastActive', 'expiresAt', 'auth'];
+const FIELDS = ['id', 'csrfToken', 'createdAt', 'lastActive', 'expiresAt'];
+const AUTH_FIELDS = ['localId', 'idToken', 'refreshToken', 'expiresAt', 'lifetimeGoldChecked'];
+const PROFILE_FIELDS = ['uid', 'id', 'name', 'username', 'avatarUrl', 'firstName', 'lastName', 'birthdate',
+  'displayName', 'avatar', 'profilePictureUrl', 'first_name', 'last_name', 'email'];
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 const unavailable = () => Object.assign(new Error('Chưa truy cập được phiên đăng nhập. Vui lòng thử lại sau.'), {
   status: 503, code: 'SESSION_STORE_UNAVAILABLE',
 });
 
+function scalarFields(source, fields) {
+  return Object.fromEntries(fields.filter(key => Object.hasOwn(source, key) &&
+    (source[key] === null || ['string', 'boolean', 'number'].includes(typeof source[key])))
+    .map(key => [key, source[key]]));
+}
+
 function storedRecord(record) {
-  const value = Object.fromEntries(FIELDS.filter(key => record[key] !== undefined).map(key => [key, record[key]]));
+  if (!record || typeof record !== 'object') throw unavailable();
+  const value = scalarFields(record, FIELDS);
   if (!/^[a-f0-9]{64}$/.test(value.id || '') || !/^[a-f0-9]{64}$/.test(value.csrfToken || '') ||
       !['createdAt', 'lastActive', 'expiresAt'].every(key => Number.isSafeInteger(value[key]))) throw unavailable();
-  // Never serialize in-flight promises, write guards, cached friends, or request bodies.
-  return JSON.parse(JSON.stringify(value));
+  // Keep just the fields the session can restore, even when an adapter adds
+  // diagnostics or request metadata to its response.
+  if (record.auth) {
+    const { auth } = record;
+    if (typeof auth !== 'object' || Array.isArray(auth)) throw unavailable();
+    value.auth = scalarFields(auth, AUTH_FIELDS);
+    if (auth.profile) value.auth.profile = scalarFields(auth.profile, PROFILE_FIELDS);
+    if (auth.pendingVideo) value.auth.pendingVideo = scalarFields(auth.pendingVideo, ['digest', 'expiresAt']);
+    if (!value.auth.localId && !value.auth.profile?.uid) throw unavailable();
+  }
+  return value;
 }
 
 export function createSupabaseSessionStore({ url, serviceRoleKey, fetchImpl = fetch, now = Date.now, pause = sleep } = {}) {
@@ -103,7 +122,11 @@ export function createSupabaseSessionStore({ url, serviceRoleKey, fetchImpl = fe
     async list() {
       const records = await rpc('list', {});
       if (!Array.isArray(records)) throw unavailable();
-      return records.map(storedRecord);
+      // Account summaries never need the session cookie or provider tokens.
+      return records.map(record => {
+        const { auth, createdAt, lastActive, expiresAt } = storedRecord(record);
+        return { createdAt, lastActive, expiresAt, ...(auth ? { auth: { localId: auth.localId || auth.profile.uid } } : {}) };
+      });
     },
     async revoke(accountId) {
       const count = await rpc('revoke', { p_account_id: accountId });

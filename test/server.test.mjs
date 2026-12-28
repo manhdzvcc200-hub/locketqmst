@@ -529,6 +529,27 @@ test('publishing checks selected friends, and never retries an uncertain write',
   assert.equal(writes, 1);
 });
 
+test('publishing consults current friend IDs even immediately after a display refresh', async t => {
+  const reads = [], sent = [];
+  const { request } = await browser(t, adapter({
+    friends: async (_auth, options) => {
+      reads.push(options);
+      const uid = options.includeProfiles === false ? 'current' : 'previous';
+      return { friends: [{ uid, name: 'An' }] };
+    },
+    publishImage: async (_auth, input) => { sent.push(input.recipients); return { id: 'confirmed' }; },
+  }));
+  await request('/api/login', { email: 'owner@example.test', password: 'synthetic' });
+  assert.equal((await request('/api/friends')).data.friends[0].id, 'previous');
+  const image = 'data:image/jpeg;base64,' + (await readFile(new URL('./fixtures/tiny.jpg', import.meta.url))).toString('base64');
+  const publish = recipients => request('/api/publish', { image, caption: '', recipients });
+  assert.equal((await publish(['previous', 'current'])).data.error.code, 'INVALID_RECIPIENTS');
+  assert.deepEqual(sent, []);
+  assert.equal((await publish(['current'])).res.status, 200);
+  assert.deepEqual(sent, [['current']]);
+  assert.deepEqual(reads, [{ knownProfiles: [] }, { includeProfiles: false }, { includeProfiles: false }]);
+});
+
 test('photo publish sends all selected friends once when an account has more than 100 friends', async t => {
   const friends = Array.from({ length: 150 }, (_, index) => ({ uid: `friend-${index}`, name: `Friend ${index}` }));
   const published = [];

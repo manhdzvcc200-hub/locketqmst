@@ -65,7 +65,7 @@ function vietnamDate(value) {
 
 export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true, decodeImage, fetchImpl = fetch, now = Date.now } = {}) {
   const weatherCache = new Map();
-  return async function handle({ req, res, url, record, tier, send, sendBytes, jsonBody, fail, authenticated, adapter, loadFriends }) {
+  return async function handle({ req, res, url, record, tier, send, sendBytes, jsonBody, fail, authenticated, adapter, currentFriendIds }) {
     const path = url.pathname;
     if (!['/api/live-music', '/api/live-weather', '/api/memories', '/api/memory-image', '/api/scheduled-posts'].includes(path) && !/^\/api\/scheduled-posts\/[^/]+\/cancel$/.test(path)) return false;
     if (!record.auth) fail(401, 'AUTH_REQUIRED', 'Đăng nhập Locket để dùng công cụ này.');
@@ -176,7 +176,7 @@ export function createCreativeRoutes({ scheduleStore, schedulingAvailable = true
       const startAt = body.startAt === undefined ? currentTime + 60_000 : Date.parse(body.startAt);
       if (!Number.isFinite(startAt) || startAt <= currentTime || startAt > currentTime + 7 * 86400_000) fail(400, 'INVALID_INPUT', 'Chọn giờ bắt đầu trong vòng 7 ngày tới.');
       if (!Array.isArray(body.recipients) || !body.recipients.length || body.recipients.length > 1000 || body.recipients.some(id => !/^[A-Za-z0-9_-]{1,128}$/.test(id))) fail(400, 'INVALID_INPUT', 'Chọn bạn bè nhận ảnh.');
-      await loadFriends(record); const friends = new Set((record.friends || []).map(friend => friend.id));
+      const friends = await currentFriendIds(record);
       const recipients = [...new Set(body.recipients)];
       if (recipients.some(id => !friends.has(id))) fail(400, 'INVALID_INPUT', 'Người nhận phải là bạn bè Locket hiện tại.');
       if (typeof adapter.uploadImageAsset !== 'function' || typeof adapter.publishImageUrl !== 'function'

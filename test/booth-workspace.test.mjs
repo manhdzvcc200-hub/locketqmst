@@ -90,6 +90,25 @@ test('per-slot uploads keep earlier slots and replace only the chosen image', as
   assert.equal(h.completed(), 2);
 });
 
+test('a Photobooth slot picker discards a result from the previous session before decoding', async () => {
+  let reads = 0;
+  const h = harness({ loadFrame: async file => { reads++; return { file }; } });
+  const picker = h.nodes.get('#booth-slot-input');
+  const choose = () => h.nodes.get('#booth-cells').children[2].children[1].children[0].click();
+  choose();
+  h.state.session = { authenticated: true, csrfToken: 'session-b' };
+  picker.files = [{ name: 'old.jpg' }]; picker.value = 'old.jpg';
+  await picker.listeners.change({ target: picker });
+  assert.equal(picker.value, '');
+  assert.equal(reads, 0);
+  assert.equal(h.state.boothFrames.length, 0);
+  choose();
+  picker.files = [{ name: 'new.jpg' }];
+  await picker.listeners.change({ target: picker });
+  assert.equal(reads, 1);
+  assert.equal(h.state.boothFrames[2].file.name, 'new.jpg');
+});
+
 test('cancelled flash and stale upload cannot commit pixels', async () => {
   let finishFlash;
   const h = harness({ flash: () => new Promise(resolve => { finishFlash = resolve; }) });

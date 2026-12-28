@@ -46,7 +46,8 @@ function harness(handler = async () => ({}), { chat = false, rollcall = false, f
   const card = new Element('article'); card.className = 'moment';
   const media = new Element('div'); media.className = 'moment-media-wrap'; card.append(media);
   app.enhanceMoment(card, { id: 'moment', userId: momentUserId });
-  return { app, card, body, chatRoot, rollcallRoot, session, calls, logins, events, deleted, notices, reveal: (...nodes) => activityObserver.callback(nodes.map(target => ({ target, isIntersecting: true }))) };
+  return { app, card, body, chatRoot, rollcallRoot, session, calls, logins, events, deleted, notices,
+    reveal: (...nodes) => activityObserver.callback(nodes.map(card => ({ target: card.querySelector('.social-viewer-strip') || card, isIntersecting: true }))) };
 }
 
 test('feed quick actions render without writes, keep the existing picker, and require login', async () => {

@@ -137,10 +137,14 @@ test('social route query arguments and response pagination are preserved', async
   assert.deepEqual(observed.rollcall, { year: 2026, week: 50 });
 });
 
-test('messages only go to a verified friend and friend actions invalidate the recipient cache', async t => {
+test('each message checks current friendship without loading display profiles', async t => {
   let friendReads = 0, writes = 0;
   const { request, login } = await browser(t, socialAdapter({
-    friends: async () => { friendReads++; return { friends: friendReads < 2 ? [{ uid: 'friend' }] : [] }; },
+    friends: async (_auth, options) => {
+      assert.deepEqual(options, { includeProfiles: false });
+      friendReads++;
+      return { friends: friendReads <= 2 ? [{ uid: 'friend' }] : [] };
+    },
     sendMessage: async (_session, body) => { writes++; assert.equal(body.receiverId, 'friend'); return { sent: true }; },
   }));
   await login();
@@ -148,10 +152,12 @@ test('messages only go to a verified friend and friend actions invalidate the re
   assert.equal(writes, 0);
   assert.equal((await request('/api/message', { receiverId: 'friend', text: 'Hi' })).status, 200);
   assert.equal(writes, 1);
-  assert.equal(friendReads, 1);
+  assert.equal(friendReads, 2);
+  assert.equal((await request('/api/message', { receiverId: 'friend', text: 'Membership changed elsewhere' })).status, 400);
+  assert.equal(writes, 1);
   assert.equal((await request('/api/friend-action', { userId: 'friend', action: 'remove' })).status, 200);
   assert.equal((await request('/api/message', { receiverId: 'friend', text: 'No longer friends' })).status, 400);
-  assert.equal(friendReads, 2);
+  assert.equal(friendReads, 4);
   assert.equal(writes, 1);
 });
 

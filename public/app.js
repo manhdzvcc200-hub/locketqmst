@@ -1,3 +1,4 @@
+import { filterMoments, mountFeedGallery } from '/feed-gallery.js';
 import { mountAccount } from '/account.js';
 import { mountMembership, mountSystemBanner, sessionMembershipTier } from '/membership.js';
 import { createMembershipAccess } from '/membership-access.js';
@@ -32,6 +33,7 @@ const state = {
   stream: null, facing: 'environment', cameraOpening: false, mode: 'photo', filter: 'none',
   boothFrames: [], boothLayout: 'grid', boothTheme: 'original', boothLabel: '', boothDelay: 3, boothInterval: 3, captureCancelled: false, boothRetakeIndex: null, selectedBoothCell: 0,
   original: null, processing: false, page: 'camera', friendQuery: '', feedScope: 'latest', feedPerson: '', feedQuery: '',
+  feedDays: 0, feedMine: false, feedVideos: false, feedGrid: false,
 };
 const canvas = $('#photo-canvas');
 const video = $('#camera-video');
@@ -41,7 +43,7 @@ const cameraPixelPreview = mountCameraPixelPreview({ video, canvas: cameraPrevie
   getZoom: () => cameraZoom.cropZoom(), getFacing: () => state.facing });
 const captureLight = mountCaptureLight({ video, viewfinder: $('#viewfinder'), countdownNode: $('#capture-countdown'), toggleButton: $('#capture-light-toggle') });
 let videoStudio, videoUploadController, recordingReviewVersion = 0, videoPublishBusy = false;
-let toastTimer, feedController, feedRequestId = 0, friendsRequestId = 0, friendsPromise, feedSearchTimer;
+let toastTimer, feedController, feedRequestId = 0, friendsRequestId = 0, friendsPromise;
 const mobileAuthMedia = window.matchMedia('(max-width:800px)');
 let decorationPreviewFrame, selectedBoothAsset = null, selectedBoothImage = null, boothSelectionRevision = 0;
 let boothPendingFiles = [];
@@ -51,6 +53,7 @@ let mobileAuthGateActive = false;
 let currentStreakSnapshot = null;
 let dailyFeatures, sharing;
 const feedCards = new Map();
+const gallery = mountFeedGallery({ state, renderFeed, scheduleFeedScroll });
 const deletedMomentIds = new Set();
 const loadedFeedPages = new Set();
 const badges = createGoldBadges({ api, getSession: () => state.session, notify, onChange: renderMembership });
@@ -255,14 +258,22 @@ function clearPrivateAccountData() {
   resetRecordedVideo();
   badges.reset();
   state.captureCancelled = true;
-  if (state.original || state.boothFrames?.length || boothPendingFiles.length) {
-    // Local image drafts belong to the account that chose them.
-    resetCameraAfterPublish();
-  } else {
-    stopCamera(); video.hidden = true;
-    $('#viewfinder-empty').hidden = false;
+  imagePickerToken = undefined;
+  $('#booth-slot-input').value = '';
+  // Text and previews can belong to the previous account even before the first shot.
+  resetCameraAfterPublish();
+  for (const preview of [cameraPreviewCanvas, $('#decoration-preview')]) {
+    preview.hidden = true;
+    preview.getContext('2d')?.clearRect(0, 0, preview.width, preview.height);
   }
+  $('#login-email').value = '';
+  $('#login-password').value = '';
+  setPasswordVisible(false);
+  $('#feed-search').value = '';
   feedController?.abort(); feedRequestId++; friendsRequestId++;
+  gallery.reset();
+  state.feedScope = $('#feed-scope').value = 'latest';
+  $('#feed-content').replaceChildren(); $('#feed-summary').textContent = '';
   feedCards.clear(); loadedFeedPages.clear(); deletedMomentIds.clear();
   state.friends = []; state.moments = []; state.publishedMoments = [];
   state.friendsLastLoadedAt = 0; friendsPromise = undefined;
@@ -270,12 +281,17 @@ function clearPrivateAccountData() {
   state.friendsLoaded = false; state.friendsLoading = false; state.feedLoaded = false; state.feedLoading = false;
   state.feedLastLoadedAt = 0;
   state.friendsError = ''; state.friendsWarning = ''; state.feedError = ''; state.cursor = null; state.hasMore = false; state.feedPhase = 'latest';
-  state.friendQuery = ''; state.feedPerson = ''; state.feedQuery = ''; state.selectedRecipients.clear(); state.recipientMode = 'all';
+  state.friendQuery = ''; state.feedPerson = ''; state.feedQuery = ''; state.feedDays = 0; state.feedVideos = state.feedMine = false; state.selectedRecipients.clear(); state.recipientMode = 'all';
   social.reset(); account.reset(); streak.reset(); membership.refresh(); dailyFeatures?.reset(); sharing?.reset();
   $('#friend-stories').replaceChildren(); $('#friend-stories').hidden = true;
   $('#rail-friends-list').replaceChildren(element('p', 'modal-intro', 'Kết nối tài khoản để xem bạn bè Locket.'));
   $('#recipient-list').replaceChildren(); $('#feed-person').replaceChildren(new Option('Tất cả', ''));
   $('#recipients-dialog').close();
+}
+function setPasswordVisible(show) {
+  $('#login-password').type = show ? 'text' : 'password';
+  $('#toggle-password').textContent = show ? 'Ẩn' : 'Hiện';
+  $('#toggle-password').setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
 }
 async function api(path, body, requestOptions = {}) {
   // Only initial component reads may reuse bootstrap. No user actions,
@@ -458,7 +474,11 @@ function navigate(page, updateHash = true) {
     $('#switch-camera').disabled = true;
   }
   if (page !== 'camera') closeDecoration();
-  if (page !== state.page) clips.reset();
+  if (page !== state.page) {
+    gallery.close(false);
+    if (state.page === 'feed') $$('#feed-content video').forEach(player => player.pause());
+    clips.reset();
+  }
   state.page = page; document.body.dataset.page = page;
   // Every top-level page starts at its own beginning.  This matters after
   // opening a friend profile or browsing a long history, then tapping
@@ -499,7 +519,7 @@ for (const [eventName, selector] of [['luma:inbox-count', '[data-messages-count]
 }
 function navigateHome() {
   const sourceChanged = state.feedScope !== 'latest' || !!state.feedPerson;
-  state.feedScope = 'latest'; state.feedPerson = ''; state.feedQuery = '';
+  state.feedScope = 'latest'; state.feedPerson = ''; state.feedQuery = ''; state.feedDays = 0; state.feedVideos = state.feedMine = false;
   $('#feed-scope').value = 'latest'; $('#feed-person').value = ''; $('#feed-search').value = '';
   $('.feed-options').open = false;
   if (sourceChanged) resetFeedPaging();
@@ -927,6 +947,9 @@ function nextFeedPage({ scope, person, phase, hasMore, cursor }, append) {
   if (!person && scope === 'latest' && phase === 'latest') return { phase: 'history', cursor: null };
   return null;
 }
+function feedBrowseActive() {
+  return !!(state.feedQuery || state.feedDays || state.feedVideos || state.feedMine || state.feedGrid);
+}
 // FEED_HELPERS_END
 function canLoadMoreFeed() {
   return state.feedLoaded && (state.feedBuffer.length > 0 || (!state.feedPagingBlocked && (state.hasMore || (!state.feedPerson && state.feedScope === 'latest' && state.feedPhase === 'latest' && state.status.capabilities?.history !== false))));
@@ -935,7 +958,7 @@ function renderFeedProgress() {
   const more = $('#load-more');
   const progress = $('#feed-load-status');
   const connected = state.session.authenticated;
-  more.hidden = !connected || (!state.feedError && (!canLoadMoreFeed() || !!state.feedQuery));
+  more.hidden = !connected || (!state.feedError && !canLoadMoreFeed());
   more.disabled = state.feedLoading;
   more.textContent = state.feedPagingBlocked ? 'Làm mới thư viện' : state.feedError ? 'Thử lại' : 'Tải thêm ảnh cũ';
   $('#feed-content').setAttribute('aria-busy', String(!!state.feedLoading));
@@ -943,7 +966,7 @@ function renderFeedProgress() {
   progress.textContent = !connected ? '' : state.feedLoading ? 'Đang lấy khoảnh khắc từ Locket…'
     : state.feedError ? state.feedError
     : !state.feedLoaded ? ''
-    : state.feedQuery ? 'Tìm kiếm trong các ảnh đã tải.'
+    : feedBrowseActive() ? (canLoadMoreFeed() ? 'Chỉ tìm trong các khoảnh khắc đã tải.' : 'Đã xem hết khoảnh khắc có sẵn.')
     : canLoadMoreFeed() ? 'Cuộn xuống để xem thêm khoảnh khắc.'
     : state.feedPhase === 'history' ? (state.feedPerson ? 'Đã xem hết ảnh của người này mà Locket cho phép truy cập.' : 'Đã xem hết ảnh mà Locket trả về.')
     : 'Đây là các khoảnh khắc mới nhất. Lịch sử chưa sẵn sàng trên máy chủ này.';
@@ -1020,7 +1043,7 @@ function renderFeed() {
   const target = $('#feed-content');
   const guest = !state.session.authenticated;
   $('#page-feed').classList.toggle('guest-home', guest);
-  $('.feed-options').hidden = true;
+  gallery.sync(guest);
   $('#refresh-feed').hidden = guest;
   $('#feed-summary').textContent = '';
   renderFeedProgress();
@@ -1028,11 +1051,9 @@ function renderFeed() {
   // Search only hides cards, so keep drafts and listeners until a row leaves the feed.
   const retained = new Set([...state.moments, ...state.feedBuffer].map(feedMomentKey));
   for (const key of feedCards.keys()) if (!retained.has(key)) discardFeedCard(key);
+  if (!state.moments.length) gallery.close(false);
   if (state.feedError && !state.moments.length) return emptyState(target, { title: 'Khoảnh khắc chưa đến.', text: state.feedError, iconName: 'image', action: 'Thử lại', onAction: () => loadFeed(state.feedPagingBlocked || !state.feedLoaded, state.feedLoaded && !state.feedPagingBlocked) });
-  if (!state.moments.length) return emptyState(target, { title: state.feedPerson ? 'Chưa có ảnh của người này.' : 'Một album còn để ngỏ.', text: canLoadMoreFeed() ? 'Cuộn xuống để tìm tiếp các khoảnh khắc cũ hơn.' : state.feedPerson ? 'Locket chưa trả về ảnh được chia sẻ bởi người này trong lịch sử bạn có quyền xem.' : 'Máy chủ Locket chưa trả về khoảnh khắc. Hãy bắt đầu bằng một tấm ảnh hôm nay.', iconName: 'image', action: 'Về camera', onAction: () => navigate('camera') });
-  const query = state.feedQuery.toLocaleLowerCase('vi');
-  const visible = state.moments.filter(moment => (!state.feedPerson || moment.userId === state.feedPerson) && (!query || `${moment.caption} ${moment.userName}`.toLocaleLowerCase('vi').includes(query)));
-  $('#feed-summary').textContent = `${visible.length} khoảnh khắc${state.feedQuery ? ` khớp lời nhắn trong ${state.moments.length} ảnh đã mở` : ' đang hiển thị'}`;
+  if (!state.moments.length) return emptyState(target, { title: state.feedPerson ? 'Chưa có ảnh của người này.' : 'Một album còn để ngỏ.', text: canLoadMoreFeed() ? 'Chọn “Tải thêm ảnh cũ” để tìm tiếp.' : state.feedPerson ? 'Locket chưa trả về ảnh được chia sẻ bởi người này trong lịch sử bạn có quyền xem.' : 'Máy chủ Locket chưa trả về khoảnh khắc. Hãy bắt đầu bằng một tấm ảnh hôm nay.', iconName: 'image', action: 'Về camera', onAction: () => navigate('camera') });
   let imageIndex = 0;
   // Index once per render so newly fetched profiles are visible immediately.
   const friendsById = new Map();
@@ -1040,6 +1061,10 @@ function renderFeed() {
     const id = friend.id || friend.uid || friend.userId;
     if (!friendsById.has(id)) friendsById.set(id, friend);
   }
+  const visible = filterMoments(state, moment => momentAuthor(moment, friendsById), new Date(), safeUrl);
+  $('#feed-summary').textContent = feedBrowseActive()
+    ? [visible.length, state.moments.length].join(' / ') + ' khoảnh khắc đã tải'
+    : visible.length + ' khoảnh khắc';
   const nodes = visible.map(moment => {
     const key = feedMomentKey(moment);
     const cached = feedCards.get(key);
@@ -1088,9 +1113,14 @@ function renderFeed() {
     if (moment.caption) body.append(element('p', 'moment-caption', moment.caption));
     mediaWrap.append(body); card.append(mediaWrap); social.enhanceMoment(card, moment); dailyFeatures?.enhanceMoment(card, moment); feedCards.set(key, card); return card;
   });
-  if (!visible.length) nodes.push(element('p', 'data-warning', 'Không có khoảnh khắc khớp bộ lọc trong các trang đã tải.'));
+  if (!visible.length) {
+    gallery.close(false);
+    return emptyState(target, { title: 'Không có kết quả', iconName: 'find',
+      text: canLoadMoreFeed() ? 'Thử đổi bộ lọc hoặc tải thêm ảnh cũ.' : 'Thử tìm tên, lời nhắn hoặc khoảng ngày khác.' });
+  }
   if (state.feedError) nodes.unshift(element('p', 'data-warning', state.feedError));
   reconcileFeedNodes(target, nodes);
+  gallery.update(nodes.filter(node => node.momentContent));
 }
 // MOMENT_DELETE_SYNC_BEGIN
 function removeOwnMoment(momentId) {
@@ -1137,7 +1167,7 @@ async function loadFeed(force = false, append = false) {
   let pending = append ? state.feedBuffer : [];
   // The first history page can overlap the latest feed. Continue past duplicate
   // pages within this batch, while limiting both visible rows and network work.
-  const maxPages = append ? 4 : 1;
+  const maxPages = append && !feedBrowseActive() ? 4 : 1;
   try {
     for (let pages = 0; page && pages < maxPages; pages++) {
       const pageKey = `${person}|${page.phase}|${page.cursor || 'first'}`;
@@ -1178,7 +1208,8 @@ async function loadFeed(force = false, append = false) {
       state.hasMore = !!data.hasMore && !!state.cursor;
       state.feedLoaded = true; state.feedLastLoadedAt = Date.now();
       state.feedError = state.feedPagingBlocked ? 'Locket chưa trả về mốc ảnh tiếp theo hợp lệ. Bấm làm mới để thử lại.' : '';
-      if (state.feedPagingBlocked || state.moments.length - existing.length >= FEED_PAGE_SIZE) break;
+      if (state.feedPagingBlocked || feedBrowseActive() || state.page !== 'feed' || document.visibilityState === 'hidden'
+        || state.moments.length - existing.length >= FEED_PAGE_SIZE) break;
       page = nextFeedPage({ scope, person, phase: state.feedPhase, hasMore: state.hasMore, cursor: state.cursor }, true);
     }
   } catch (error) {
@@ -1208,7 +1239,7 @@ function scheduleFeedScroll() {
   feedScrollFrame = window.requestAnimationFrame(() => {
     feedScrollFrame = undefined;
     if (state.page !== 'feed' || !state.session.authenticated || document.visibilityState === 'hidden'
-      || state.feedLoading || state.feedError || state.feedPagingBlocked || state.feedQuery
+      || state.feedLoading || state.feedError || state.feedPagingBlocked || feedBrowseActive()
       || !canLoadMoreFeed()) return;
     const end = $('#feed-sentinel').getBoundingClientRect();
     if (end.top <= window.innerHeight + 600) loadFeed(false, true);
@@ -1984,7 +2015,7 @@ $$('dialog').forEach(dialog => dialog.addEventListener('click', event => { if (e
 window.addEventListener('hashchange', () => navigate(location.hash.slice(1), false));
 document.addEventListener('visibilitychange', refreshSessionOnResume);
 window.addEventListener('pageshow', refreshSessionOnResume);
-$('#toggle-password').addEventListener('click', () => { const input = $('#login-password'); const show = input.type === 'password'; input.type = show ? 'text' : 'password'; $('#toggle-password').textContent = show ? 'Ẩn' : 'Hiện'; $('#toggle-password').setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'); });
+$('#toggle-password').addEventListener('click', () => setPasswordVisible($('#login-password').type === 'password'));
 $('#retry-login-connection').addEventListener('click', retryLoginConnection);
 $('#login-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -2052,10 +2083,15 @@ function syncMediaPicker() {
 }
 $('#choose-image').addEventListener('click', openImagePicker);
 $('#choose-image-empty').addEventListener('click', openImagePicker);
+// The system picker can outlive the session that opened it, including in Photobooth.
+let imagePickerToken;
+$('#image-input').addEventListener('click', () => { imagePickerToken = state.session.csrfToken; });
 $('#image-input').addEventListener('change', async event => {
   const input = event.target;
+  const token = imagePickerToken;
+  imagePickerToken = undefined;
   try {
-    if (!requireAuthenticatedCapture()) return;
+    if (!requireAuthenticatedCapture() || !token || token !== state.session.csrfToken) return;
     const files = [...(input.files || [])]; if (!files.length) return;
     const isVideo = file => file.type?.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(file.name || '');
     if (state.mode === 'booth') {
@@ -2325,7 +2361,6 @@ function renderProfileSettings() {
 }
 $('#feed-scope').addEventListener('change',event=>{ state.feedScope=event.target.value;loadFeed(true); });
 $('#feed-person').addEventListener('change',event=>selectFeedPerson(event.target.value));
-$('#feed-search').addEventListener('input',event=>{state.feedQuery=event.target.value;clearTimeout(feedSearchTimer);feedSearchTimer=setTimeout(renderFeed,120);});
 $('#export-moments').addEventListener('click',()=>{
   if (!state.session.authenticated || !state.moments.length) return notify('Tải khoảnh khắc trước khi xuất.',true);
   const data={format:'luma-moments-v1',exportedAt:new Date().toISOString(),scope:state.feedScope,completeHistory:false,hasMore:state.hasMore,moments:state.moments};

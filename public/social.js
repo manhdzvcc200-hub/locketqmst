@@ -694,6 +694,8 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
   }
   const activityObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
     for (const entry of entries) if (entry.isIntersecting) {
+      // A gallery can expose many photos at once. Load activity only for visible list rows.
+      if (entry.target.closest?.('#feed-content.is-gallery')) continue;
       const moment = activityTargets.get(entry.target); activityObserver.unobserve(entry.target); activityTargets.delete(entry.target);
       if (moment) void loadActivity(moment);
     }
@@ -736,7 +738,8 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
       if (!ownsMoment(moment)) strip.remove(); else renderStrip({ data: null, error: '' });
     }, activityState(moment), renderStrip);
     strip.addEventListener('click', () => openActivity(moment, strip));
-    if (activityObserver) { activityTargets.set(card, moment); activityObserver.observe(card); } else void loadActivity(moment);
+    // The strip disappears in grid view and becomes observable again on return to the list.
+    if (activityObserver) { activityTargets.set(strip, moment); activityObserver.observe(strip); } else void loadActivity(moment);
     return strip;
   }
   const activityDialog = el('dialog', 'social-activity-dialog'); activityDialog.id = 'social-activity-dialog';
@@ -1055,7 +1058,8 @@ export function mountSocial({ api, getSession, getFriends, openLogin, navigate, 
   }
   // A moment can appear in both Feed and Rollcall. Retire only the evicted card.
   function releaseMoment(card) {
-    if (activityTargets.delete(card)) activityObserver?.unobserve(card);
+    const strip = card.querySelector('.social-viewer-strip');
+    if (activityTargets.delete(strip)) activityObserver?.unobserve(strip);
     momentMenuTargets.delete(card);
     const entry = momentControls.get(card);
     if (!entry) return;

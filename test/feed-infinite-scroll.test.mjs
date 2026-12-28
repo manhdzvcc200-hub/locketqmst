@@ -21,7 +21,8 @@ function harness({ observer = true, api } = {}) {
     session: { authenticated: true, csrfToken: 'account-a' }, page: 'feed', moments: [], feedBuffer: [],
     feedLoaded: false, feedLoading: false, feedError: '', cursor: null, hasMore: false,
     feedPhase: 'latest', feedScope: 'latest', feedPerson: '', feedPagingBlocked: false,
-    feedQuery: '', status: { capabilities: { history: true } },
+    feedQuery: '', feedGrid: false, feedVideos: false, feedMine: false, feedDays: 0,
+    status: { capabilities: { history: true } },
   };
   const sentinel = new Sentinel();
   const nodes = new Map();
@@ -104,14 +105,16 @@ test('scroll events coalesce into one frame and busy requests cannot overlap', a
   assert.equal(h.requests.length, 2);
 });
 
-test('error, exhausted history, hidden document, other page, guest, and active query stop automatic loading', async () => {
+const browseModes = { feedGrid: true, feedQuery: 'private search', feedVideos: true, feedMine: true, feedDays: 7 };
+
+test('error, exhausted history, hidden document, other page, guest, gallery and filters stop automatic loading', async () => {
   const blockers = [
     ['error', state => { state.feedError = 'offline'; }],
     ['end', state => { state.hasMore = false; state.cursor = null; state.feedPhase = 'history'; state.status.capabilities.history = false; }],
     ['hidden document', (_state, h) => { h.document.visibilityState = 'hidden'; }],
     ['other page', state => { state.page = 'friends'; }],
     ['guest', state => { state.session.authenticated = false; }],
-    ['active query', state => { state.feedQuery = 'search'; }],
+    ...Object.entries(browseModes).map(([key, value]) => [key, state => { state[key] = value; }]),
     ['blocked cursor', state => { state.feedPagingBlocked = true; }],
   ];
   for (const [label, block] of blockers) {
@@ -120,6 +123,51 @@ test('error, exhausted history, hidden document, other page, guest, and active q
     block(h.state, h);
     h.nearEnd(); await h.flushFrame();
     assert.equal(h.requests.length, 1, `${label} must suppress a new automatic request.`);
+  }
+});
+
+test('manual loading in gallery or filters reads one page per click, even with duplicates or a short page', async () => {
+  for (const [key, value] of Object.entries(browseModes)) {
+    const h = harness({ api: async (_path, _body, _options, call) => {
+      if (call === 1) return { moments: moments('latest'), hasMore: false };
+      if (call === 2) return { moments: moments('latest'), cursor: 'older-1', hasMore: true };
+      return { moments: moments('older', 1), cursor: 'older-2', hasMore: true };
+    } });
+    await h.feed.loadFeed();
+    h.state[key] = value;
+    h.nearEnd(); await h.flushFrame();
+    await h.feed.loadFeed(false, true);
+    assert.equal(h.requests.length, 2, key);
+    assert.equal(h.requests[1].path, '/api/history?limit=18');
+    assert.equal(h.requests[1].body, undefined);
+    assert.equal(h.state.moments.length, 18);
+    await h.feed.loadFeed(false, true);
+    await h.flushFrame();
+    assert.equal(h.requests.length, 3, key);
+    assert.equal(h.requests[2].path, '/api/history?limit=18&cursor=older-1');
+    assert.equal(h.state.moments.length, 19);
+    assert.equal(h.state.cursor, 'older-2');
+  }
+});
+
+test('leaving, hiding or filtering the feed while a page is in flight stops the automatic batch', async () => {
+  for (const [key, value] of Object.entries({ ...browseModes, page: 'friends', visibilityState: 'hidden' })) {
+    let finish;
+    const h = harness({ api: async (_path, _body, _options, call) => {
+      if (call === 1) return initialPage;
+      if (call === 2) return new Promise(resolve => { finish = resolve; });
+      return { moments: [], hasMore: false };
+    } });
+    await h.feed.loadFeed();
+    h.nearEnd(); await h.flushFrame();
+    if (key === 'visibilityState') h.document.visibilityState = value;
+    else h.state[key] = value;
+    finish({ moments: moments('older', 1), cursor: 'older-2', hasMore: true });
+    await new Promise(resolve => setImmediate(resolve));
+    await h.flushFrame();
+    assert.equal(h.requests.length, 2, key);
+    assert.equal(h.state.cursor, 'older-2');
+    assert.equal(h.state.moments.length, 19);
   }
 });
 

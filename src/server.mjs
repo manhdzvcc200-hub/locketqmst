@@ -18,6 +18,9 @@ import { createMediaStorage } from './media-storage.mjs';
 
 const PUBLIC = new URL('../public/', import.meta.url);
 const MAX_BODY = 1_500_000;
+// Allow even JSON-escaped credentials and 4,000 supplementary characters in chat.
+const MAX_LOGIN_BODY = 32 * 1024;
+const MAX_SOCIAL_BODY = 64 * 1024;
 const MAX_VIDEO_REQUEST = 4 * 1024 * 1024;
 const MAX_IMAGE = 799_999;
 const SESSION_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -571,11 +574,12 @@ export function createApp({ adapter = new LocketVideoAdapter({
     }
     return adminServicePromise;
   }
-  async function getSession(req, res, { deferGuest = false } = {}) {
+  async function getSession(req, res, { deferGuest = false, renew = true } = {}) {
     cleanup();
     const id = /(?:^|;\s*)luma_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
     const handle = id && (sessionStore ? await sessionStore.open(id) : sessions.has(id) && { record: sessions.get(id) });
     if (handle) {
+      if (!renew) return handle;
       const { record } = handle;
       const ttl = record.auth ? SESSION_TTL : GUEST_TTL;
       record.lastActive = now();
@@ -624,6 +628,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
           record.auth = { ...record.auth, ...auth };
         } catch (error) {
           if (Number(error.status) === 401 || /INVALID.*TOKEN|TOKEN_EXPIRED|USER_DISABLED|ACCOUNT_DISABLED/.test(error.code || '')) {
+            friendProfiles.delete(record.id);
+            delete record.friends;
             delete record.auth;
           }
           throw error;
@@ -660,7 +666,6 @@ export function createApp({ adapter = new LocketVideoAdapter({
         avatar: friend.avatar || previous?.avatar || '',
       };
     });
-    record.friendsAt = now();
     if (sessionStore && owner) {
       const people = record.friends.filter(p => realName(p.name) || p.username || p.avatar).slice(0, 500)
         .map(({ id, name, username, avatar }) => ({ id, name, username, avatar }));
@@ -673,6 +678,12 @@ export function createApp({ adapter = new LocketVideoAdapter({
     return { friends: record.friends, ...(result.warning ? { warning: text(result.warning, 500) } : {}),
       ...(result.warnings?.length || missing ? { warning: 'Một số tên và ảnh đại diện chưa tải được từ Locket.' } : {}),
       ...(retryable ? { retryProfiles: true } : {}) };
+  }
+  // Display profiles can be cached. Decisions about the audience use a fresh,
+  // ID-only lookup without fetching each friend's profile.
+  async function currentFriendIds(record) {
+    const { friends } = await loadFriends(record, { includeProfiles: false });
+    return new Set(friends.map(friend => friend.id).filter(Boolean));
   }
   async function socialCall(record, method, payload, write = false) {
     if (typeof adapter[method] !== 'function') fail(501, 'NOT_IMPLEMENTED', 'Tính năng này chưa có trong bộ kết nối.');
@@ -691,8 +702,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
       if (record.publishing || record.socialWrite) throw new Error('Account busy');
       record.publishing = true;
       try {
-        await refresh(record); await loadFriends(record);
-        const friends = new Set(record.friends.map(friend => friend.id));
+        await refresh(record);
+        const friends = await currentFriendIds(record);
         if (job.recipients.some(id => !friends.has(id))) throw new Error('Recipients changed');
         markAttempted();
         const result = await authenticated(record, auth => adapter.publishImageUrl(auth, { storagePath: job.storagePath, downloadUrl: job.downloadUrl,
@@ -932,7 +943,11 @@ export function createApp({ adapter = new LocketVideoAdapter({
               expiresAt: record.expiresAt,
             }))),
           revokeSession: async accountId => {
-            if (sessionStore) return sessionStore.revoke(accountId);
+            if (sessionStore) {
+              const count = await sessionStore.revoke(accountId);
+              for (const [id, cached] of friendProfiles) if (cached.owner === accountId) friendProfiles.delete(id);
+              return count;
+            }
             let revoked = 0;
             for (const [sessionId, record] of sessions) {
               if (record.auth?.localId === accountId || record.auth?.profile?.uid === accountId) {
@@ -960,7 +975,8 @@ export function createApp({ adapter = new LocketVideoAdapter({
       if (!['GET', 'POST'].includes(req.method)) fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
       const deferGuest = req.method === 'GET' && url.pathname === '/api/bootstrap'
         && req.headers['x-qmst-guest'] === 'defer';
-      activeSession = await getSession(req, res, { deferGuest });
+      const loggingOut = req.method === 'POST' && url.pathname === '/api/logout';
+      activeSession = await getSession(req, res, { deferGuest, renew: !loggingOut });
       const record = activeSession?.record ?? {};
       let currentMember;
       if (record.auth && url.pathname !== '/api/logout') {
@@ -1049,8 +1065,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
             }
           };
           if (publishing) requirePending();
-          const { friends } = await loadFriends(record, { includeProfiles: false });
-          const allowed = new Set(friends.map(friend => friend.id));
+          const allowed = await currentFriendIds(record);
           if (body.recipients.some(id => !allowed.has(id))) fail(400, 'INVALID_RECIPIENTS', 'Người nhận phải có trong danh sách bạn bè Locket của bạn.');
           if (!publishing) {
             const { videoBytes, thumbnailBytes, duration } = body;
@@ -1078,13 +1093,9 @@ export function createApp({ adapter = new LocketVideoAdapter({
         // Transient, per-instance counts. Never persist a visitor log in Supabase.
         const uid = authenticatedUid(record);
         if (!uid) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập Locket.');
-        const friends = async () => {
-          if (!record.friendsAt || now() - record.friendsAt > 60_000) await loadFriends(record);
-          return new Set((record.friends || []).map(friend => friend.id));
-        };
         if (req.method === 'POST') {
           const { userId } = await jsonBody(req, 1024);
-          if (userId === uid || !(await friends()).has(userId)) fail(400, 'INVALID_INPUT', 'Chỉ ghi nhận lượt xem hồ sơ bạn bè.');
+          if (userId === uid || !(await currentFriendIds(record)).has(userId)) fail(400, 'INVALID_INPUT', 'Chỉ ghi nhận lượt xem hồ sơ bạn bè.');
           const viewers = profileVisits.get(userId) || new Map();
           viewers.delete(uid);
           viewers.set(uid, now());
@@ -1096,7 +1107,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         }
         if (req.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.');
         const visits = [...(profileVisits.get(uid) || [])].filter(([,at]) => now() - at < 86400000);
-        const ids = visits.length ? await friends() : new Set();
+        const ids = visits.length ? await currentFriendIds(record) : new Set();
         const recent = visits.filter(([id]) => ids.has(id)).reverse();
         return await send(200, { count: recent.length, viewers: verifiedTierFor(currentMember) === 'gold'
           ? recent.map(([id,at]) => ({ id, viewedAt: new Date(at).toISOString() })) : [] });
@@ -1114,7 +1125,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         encryptDownloadUrl: value => mediaStorage.encryptDownloadUrl(value),
         decryptDownloadUrl: value => mediaStorage.decryptDownloadUrl(value),
       } : null;
-      const featureContext = { req, res, url, record, member: currentMember, tier: verifiedTierFor(currentMember), now, send, sendBytes, jsonBody, fail, authenticated, adapter, loadFriends, mediaStorage: featureMediaStorage, fetchImpl };
+      const featureContext = { req, res, url, record, member: currentMember, tier: verifiedTierFor(currentMember), now, send, sendBytes, jsonBody, fail, authenticated, adapter, loadFriends, currentFriendIds, mediaStorage: featureMediaStorage, fetchImpl };
       if (await engagementRoutes(featureContext) || await creativeRoutes(featureContext)) return;
       if (['/api/gold', '/api/gold/redeem'].includes(url.pathname)) {
         if (!record.auth) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập tài khoản Locket.');
@@ -1163,7 +1174,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
         return await send(200, updated.find(row => row.user_id === userId) || { user_id: userId, show_gold_badge: false, tier: 'free', tier_expires_at: null });
       }
       if (req.method === 'POST' && url.pathname === '/api/login') {
-        const body = await jsonBody(req);
+        const body = await jsonBody(req, MAX_LOGIN_BODY);
         const connection = await connectionState();
         if (connection.state === 'blocked') {
           delete body.password;
@@ -1213,14 +1224,23 @@ export function createApp({ adapter = new LocketVideoAdapter({
           sessions.delete(record.id);
           sessions.set(next.id, next);
         }
+        friendProfiles.delete(record.id);
         setCookie(res, next.id, SESSION_TTL);
         return await send(200, { ...view(next, loginMember), ...(warning ? { warning } : {}) });
       }
-      if (req.method === 'POST' && url.pathname === '/api/logout') {
+      if (loggingOut) {
         friendProfiles.delete(record.id);
         if (sessionStore) {
-          await sessionStore.remove(activeSession);
+          // If deletion is unavailable, release the same lease with an expired,
+          // anonymous record. Never renew a session during a logout attempt.
           sessionSettled = true;
+          try { await sessionStore.remove(activeSession); }
+          catch {
+            delete record.auth;
+            record.csrfToken = nonce();
+            record.expiresAt = 0;
+            await sessionStore.finish(activeSession);
+          }
         } else sessions.delete(record.id);
         setCookie(res, '', 0);
         return await send(200, { authenticated: false });
@@ -1294,17 +1314,19 @@ export function createApp({ adapter = new LocketVideoAdapter({
       }
       const writes = { '/api/friend-action': 'friendAction', '/api/message': 'sendMessage', '/api/reaction': 'reactToMoment' };
       if (req.method === 'POST' && writes[url.pathname]) {
-        const body = await jsonBody(req);
+        const body = await jsonBody(req, MAX_SOCIAL_BODY);
         if (url.pathname === '/api/reaction' && record.auth && verifiedTierFor(currentMember) === 'free' && !['❤️','❤'].includes(body.reaction)) {
           fail(403, 'GOLD_REQUIRED', 'Tài khoản Free có thể thả tim. Các cảm xúc khác dành cho Gold.');
         }
         if (url.pathname === '/api/message') {
           if (!record.auth) fail(401, 'AUTH_REQUIRED', 'Bạn cần đăng nhập Locket.');
-          if (!record.friendsAt || now() - record.friendsAt > 5 * 60_000) await loadFriends(record);
-          if (!record.friends.some(person => person.id === body.receiverId)) fail(400, 'INVALID_INPUT', 'Người nhận phải có trong danh sách bạn bè Locket của bạn.');
+          if (!(await currentFriendIds(record)).has(body.receiverId)) fail(400, 'INVALID_INPUT', 'Người nhận phải có trong danh sách bạn bè Locket của bạn.');
         }
         const result = await socialCall(record, writes[url.pathname], body, true);
-        if (url.pathname === '/api/friend-action') record.friendsAt = 0;
+        if (url.pathname === '/api/friend-action') {
+          delete record.friends;
+          friendProfiles.delete(record.id);
+        }
         return await send(200, result);
       }
       if (req.method === 'GET' && url.pathname === '/api/feed') {
@@ -1348,8 +1370,7 @@ export function createApp({ adapter = new LocketVideoAdapter({
           // Refresh before every media publish, even when the cached ID token has not expired.
           // finishSession persists both the new ID token and any rotated refresh token.
           await refresh(record);
-          if (!record.friendsAt || now() - record.friendsAt > 5 * 60_000) await loadFriends(record);
-          const allowed = new Set(record.friends.map(p => p.id));
+          const allowed = await currentFriendIds(record);
           const recipients = [...new Set(body.recipients)];
           if (recipients.some(id => !allowed.has(id))) fail(400, 'INVALID_RECIPIENTS', 'Người nhận phải có trong danh sách bạn bè Locket của bạn.');
           // Never automatically retry a write: an interrupted response may have committed.

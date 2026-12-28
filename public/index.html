@@ -44,12 +44,15 @@
   <link rel="stylesheet" href="/camera-zoom.css">
   <link rel="stylesheet" href="/duo-streak.css">
   <link rel="stylesheet" href="/clip-studio.css">
+  <link rel="stylesheet" href="/feed-gallery.css">
   <link rel="stylesheet" href="/scrollbars.css">
   <link rel="manifest" href="/manifest.webmanifest?v=2">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.6 4-.3-1.4a1 1 0 0 1 1-1h3.4a1 1 0 0 1 1 1L14.5 4l2.3 1.4 1.6-.6a1 1 0 0 1 1.2.4l1.7 3a1 1 0 0 1-.2 1.3l-1.2 1v3l1.2 1a1 1 0 0 1 .2 1.3l-1.7 3a1 1 0 0 1-1.2.4l-1.6-.6-2.3 1.4.2 1.4a1 1 0 0 1-1 1h-3.4a1 1 0 0 1-1-1l.3-1.4-2.4-1.4-1.6.6a1 1 0 0 1-1.2-.4l-1.7-3a1 1 0 0 1 .2-1.3l1.2-1v-3l-1.2-1a1 1 0 0 1-.2-1.3l1.7-3a1 1 0 0 1 1.2-.4l1.6.6Z"/><circle cx="12" cy="12" r="3.4"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M8 5 6.5 8H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2.5L16 5Z"/><circle cx="12" cy="14" r="4"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
@@ -260,7 +263,26 @@
         <div class="studio-footer"><svg class="icon"><use href="#i-lock"/></svg><span>Ảnh và video ở trên máy cho đến khi bạn gửi.</span><span class="footer-flower" aria-hidden="true">✳</span></div>
       </section>
 
-      <section id="page-feed" class="page" aria-labelledby="feed-heading" hidden><div class="page-heading"><div><p class="eyebrow">KẾT NỐI VỚI BẠN BÈ</p><h1 id="feed-heading">Trang chủ</h1><p class="page-intro">Những khoảnh khắc từ Locket của bạn.</p></div><button class="round-button" id="refresh-feed" aria-label="Tải lại khoảnh khắc"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-stories" class="friend-stories" aria-label="Bạn bè Locket"></div><details class="feed-options"><summary><svg class="icon"><use href="#i-grid"/></svg>Thư viện &amp; bộ lọc<svg class="icon"><use href="#i-chevron"/></svg></summary><div class="feed-tools panel-tools"><label>Thư viện<select id="feed-scope"><option value="latest">Dòng thời gian</option><option value="history">Lịch sử</option></select></label><label>Người đăng<select id="feed-person"><option value="">Tất cả</option></select></label><label class="grow">Tìm lời nhắn<input id="feed-search" type="search" placeholder="Trong các ảnh đã tải…"></label><button id="export-moments" class="button secondary" type="button">Xuất dữ liệu đã tải</button></div></details><p id="feed-summary" class="data-warning" role="status"></p><div id="feed-content" class="feed-grid"></div><div class="feed-pagination"><button id="load-more" class="button secondary load-more" hidden>Tải thêm ảnh cũ</button><p id="feed-load-status" class="feed-load-status" role="status"></p><div id="feed-sentinel" aria-hidden="true"></div></div></section>
+      <section id="page-feed" class="page" aria-labelledby="feed-heading" hidden><div class="page-heading"><div><p class="eyebrow">KẾT NỐI VỚI BẠN BÈ</p><h1 id="feed-heading">Trang chủ</h1><p class="page-intro">Những khoảnh khắc từ Locket của bạn.</p></div><button class="round-button" id="refresh-feed" aria-label="Tải lại khoảnh khắc"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-stories" class="friend-stories" aria-label="Bạn bè Locket"></div>
+        <div id="feed-browse" hidden>
+          <div class="feed-toolbar">
+            <label class="feed-find"><svg class="icon" aria-hidden="true"><use href="#i-find"/></svg><input id="feed-search" type="search" aria-label="Tìm theo tên hoặc lời nhắn" aria-keyshortcuts="/" placeholder="Tên hoặc lời nhắn" enterkeyhint="search" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+            <div class="feed-layout" role="group" aria-label="Cách xem khoảnh khắc">
+              <button type="button" data-layout="list" aria-pressed="true" aria-label="Xem dạng danh sách" title="Danh sách"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg></button>
+              <button type="button" data-layout="grid" aria-pressed="false" aria-label="Xem dạng lưới" title="Lưới ảnh"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></button>
+            </div>
+          </div>
+          <div class="feed-chips" role="group" aria-label="Lọc khoảnh khắc đã tải">
+            <button type="button" data-filter="mine" aria-pressed="false">Của mình</button>
+            <button type="button" data-filter="today" aria-pressed="false">Hôm nay</button>
+            <button type="button" data-filter="week" aria-pressed="false">7 ngày</button>
+            <button type="button" data-filter="video" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-film"/></svg>Video</button>
+          </div>
+          <div class="feed-count"><p id="feed-summary" role="status" aria-live="polite"></p><button type="button" id="feed-reset" hidden>Xóa bộ lọc</button></div>
+          <details class="feed-options" hidden><summary>Nguồn ảnh</summary><div class="feed-tools panel-tools"><label>Thư viện<select id="feed-scope"><option value="latest">Dòng thời gian</option><option value="history">Lịch sử</option></select></label><label>Người đăng<select id="feed-person"><option value="">Tất cả</option></select></label><button id="export-moments" class="button secondary" type="button">Xuất dữ liệu đã tải</button></div></details>
+        </div>
+        <template id="feed-video-icon"><svg class="icon" aria-hidden="true"><use href="#i-film"/></svg></template>
+        <div id="feed-content" class="feed-grid"></div><div class="feed-pagination"><button id="load-more" class="button secondary load-more" hidden>Tải thêm ảnh cũ</button><p id="feed-load-status" class="feed-load-status" role="status"></p><div id="feed-sentinel" aria-hidden="true"></div></div></section>
 
       <section id="page-friends" class="page" aria-labelledby="friends-heading" hidden><div id="friends-directory"><button id="mobile-logout" class="text-button mobile-logout" hidden><svg class="icon"><use href="#i-logout"/></svg>Đăng xuất khỏi LocketQMST</button><div class="page-heading"><div><p class="eyebrow">VÒNG TRÒN CỦA BẠN</p><h1 id="friends-heading">Bạn bè</h1><p class="page-intro">Tìm bạn, nhận lời mời và kết nối.</p></div><button class="round-button" id="refresh-friends" aria-label="Tải lại bạn bè"><svg class="icon"><use href="#i-rotate"/></svg></button></div><div id="friend-tools"></div><h2 class="friends-list-heading">Danh sách bạn bè</h2><div id="friends-content" class="friends-grid"></div></div><div id="friend-profile-root" hidden></div></section>
       <section id="page-streak" class="page" aria-labelledby="streak-heading" hidden><div class="page-heading"><div><p class="eyebrow">CHUỖI NGÀY</p><h1 id="streak-heading">Chuỗi</h1><p class="page-intro">Chuỗi ngày và lịch khoảnh khắc của bạn.</p></div></div><div id="duo-streak-root" hidden></div><div id="streak-root"></div></section>
@@ -299,6 +321,14 @@
     <header class="creative-sheet-header"><div class="sheet-preview-wrap"><canvas id="decoration-preview" width="192" height="192" aria-label="Xem trước ảnh đang chỉnh" hidden></canvas><svg class="icon sheet-preview-empty" aria-hidden="true"><use href="#i-image"/></svg></div><div class="sheet-heading"><p id="decoration-title">Caption của bạn</p><span id="decoration-summary">Chọn trước, chụp sau cũng được.</span></div><button id="close-decoration" class="icon-button" aria-label="Đóng chỉnh ảnh"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
     <div class="sheet-editor-scroll"><div id="studio-editor"></div><section id="booth-picker-panel" hidden><div class="booth-picker-heading"><h3>Khung Photobooth</h3><button id="clear-booth-frame" type="button">Không khung</button></div><div id="booth-frame-picker"></div></section></div>
     <footer class="creative-sheet-footer"><button id="reset-decoration" class="sheet-reset">Đặt lại</button><button id="done-decoration" class="button primary">Xong<svg class="icon" aria-hidden="true"><use href="#i-check"/></svg></button></footer>
+  </dialog>
+  <dialog id="feed-viewer" aria-label="Xem khoảnh khắc">
+    <div class="feed-viewer-body">
+      <header><strong class="feed-viewer-name" data-viewer-copy></strong><span class="feed-viewer-index" role="status" data-viewer-copy></span><button type="button" aria-label="Đóng ảnh" autofocus data-close-viewer><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+      <div class="feed-stage"></div>
+      <p class="feed-viewer-caption" data-viewer-copy></p>
+      <footer><button type="button" data-step="-1" aria-label="Ảnh trước"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button><button type="button" data-open-list>Xem bài đăng</button><button type="button" data-step="1" aria-label="Ảnh sau"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button></footer>
+    </div>
   </dialog>
   <dialog id="login-dialog" class="modal"><form id="login-form"><button type="button" class="modal-close icon-button" data-close-dialog aria-label="Đóng đăng nhập"><svg class="icon"><use href="#i-close"/></svg></button><span class="modal-brand brand-mark"><img src="/brand-logo-192.png" alt=""></span><p class="eyebrow">CHÀO MỪNG BẠN TRỞ LẠI</p><h2>LocketQMST</h2><p class="modal-intro">Đăng nhập để chia sẻ khoảnh khắc cùng bạn bè.</p><p id="login-availability" class="login-availability" role="status" hidden></p><button type="button" id="retry-login-connection" class="button secondary wide" hidden>Thử kết nối lại</button><label for="login-email">Email hoặc số điện thoại Locket</label><input id="login-email" type="text" autocomplete="username" required placeholder="Email hoặc +84…" maxlength="320" aria-describedby="login-identifier-hint"><p id="login-identifier-hint" class="login-identifier-hint">Số Việt Nam dùng dạng 0xxxxxxxxx hoặc +84xxxxxxxxx. Dùng mật khẩu của tài khoản Locket.</p><label for="login-password">Mật khẩu</label><div class="password-field"><input id="login-password" type="password" autocomplete="current-password" required placeholder="Mật khẩu tài khoản"><button type="button" id="toggle-password" aria-label="Hiện mật khẩu">Hiện</button></div><p id="login-error" class="form-error" role="alert"></p><button type="submit" id="submit-login" class="button primary wide">Đăng nhập<svg class="icon"><use href="#i-arrow"/></svg></button><p class="login-note"><svg class="icon"><use href="#i-lock"/></svg>LocketQMST giữ phiên đăng nhập an toàn và không lưu mật khẩu.</p><p class="modal-footnote">Dữ liệu được lấy từ tài khoản Locket gốc. LocketQMST là ứng dụng độc lập.</p></form></dialog>
 

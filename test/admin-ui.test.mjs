@@ -67,7 +67,13 @@ test('the service worker never intercepts or caches admin documents and API resp
 });
 
 test('public HTML uses a short TTL while private routes and downloads keep separate cache rules', () => {
-  const rule = deployment.headers.find(item => item.source === '/((?!api|admin|sw\\.js|downloads).*)');
+  const rule = deployment.headers.find(item => item.source.startsWith('/((?!'));
+  assert.ok(rule);
+  const publicPath = new RegExp('^' + rule.source + '$');
+  for (const path of ['/', '/index.html', '/camera']) assert.ok(publicPath.test(path), path);
+  for (const path of ['/api/session', '/admin', '/sw.js', '/downloads/latest.json', '/download.html']) {
+    assert.equal(publicPath.test(path), false, path);
+  }
   assert.deepEqual(rule?.headers, [{ key: 'Cache-Control', value: 'public, max-age=120' }]);
   const iconRule = deployment.headers.find(item => item.source.includes('favicon'));
   const frameRule = deployment.headers.find(item => item.source.includes('regular-'));

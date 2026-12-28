@@ -8,34 +8,38 @@ const camera = source.slice(source.indexOf('let cameraRequestVersion = 0;'), sou
 const photo = source.slice(source.indexOf('function showPhoto('), source.indexOf('function wait('));
 const picker = source.slice(source.indexOf('function openImagePicker()'), source.indexOf("$('#switch-camera').addEventListener"));
 const clear = source.slice(source.indexOf('function clearPrivateAccountData()'), source.indexOf('async function api('));
-assert.ok(camera && photo && picker && clear);
+const reset = source.slice(source.indexOf('function resetCameraAfterPublish()'), source.indexOf('function navigate('));
+assert.ok(camera && photo && picker && clear && reset);
 
 function harness({ authenticated = false, getUserMedia, enumerateDevices, importError = false } = {}) {
   const nodes = new Map(), notices = [];
   const calls = { login: 0, camera: 0, imports: 0, videos: 0, draftsCleared: 0 };
   const node = selector => {
     if (!nodes.has(selector)) nodes.set(selector, { hidden: false, disabled: false, value: '', clicks: 0, listeners: {},
-      click() { this.clicks++; }, setAttribute(key, value) { this[key] = value; }, addEventListener(type, listener) { this.listeners[type] = listener; },
-      close() {}, replaceChildren() {}, classList: { toggle() {} } });
+      click() { this.clicks++; this.listeners.click?.(); }, setAttribute(key, value) { this[key] = value; }, addEventListener(type, listener) { this.listeners[type] = listener; },
+      width: 120, height: 80, getContext() { return { clearRect: (...args) => { this.cleared = args; } }; },
+      close() {}, replaceChildren(...children) { this.children = children; }, classList: { toggle() {} } });
     return nodes.get(selector);
   };
-  const state = { session: { authenticated }, stream: null, processing: false, original: null, mode: 'photo',
+  const state = { session: { authenticated, csrfToken: 'first-session' }, stream: null, processing: false, original: null, mode: 'photo',
     page: 'camera', facing: 'environment', cameraOpening: false, boothRetakeIndex: null, selectedRecipients: new Set(), friends: [], moments: [] };
-  const video = { hidden: true, srcObject: null, style: {}, play: async () => {}, classList: { toggle() {} } };
+  const video = { hidden: true, srcObject: null, style: {}, play: async () => {}, classList: { toggle() {}, remove() {} } };
   const reviewSources = [];
-  const context = vm.createContext({ state, video, canvas: {}, clips: { reset() {} }, resetRecordedVideo() {}, document: { body: { dataset: {} } },
-    resetCameraAfterPublish() { calls.draftsCleared++; },
+  const context = vm.createContext({ state, video, canvas: {}, gallery: { reset() {} }, clips: { reset() {} }, resetRecordedVideo() {}, document: { body: { dataset: {} } },
+    cameraPreviewCanvas: node('#camera-preview-canvas'), $$: () => [], clearTimeout, boothLabelPreviewTimer: undefined,
+    boothSelectionRevision: 0, boothPicker: null, renderBoothReview() {}, renderBoothThemes() {},
     navigator: { mediaDevices: { enumerateDevices, async getUserMedia(...args) { calls.camera++; return getUserMedia(...args); } } },
     captureLight: { clearCountdown() {} }, cameraZoom: { detach() {}, attach: async () => {}, refresh() {} },
     cameraPixelPreview: { start() {}, stop() {} },
     $: node, studioMessage: text => notices.push(text), openLogin: () => { calls.login++; },
-    studio: { clearSource() {}, setSource(image) { reviewSources.push(image); }, setPreset() {} }, closeDecoration() {}, applyFilter() {}, updatePublish() {},
+    studio: { clearSource() { calls.draftsCleared++; }, setSource(image) { reviewSources.push(image); }, setPreset() {}, setText() {} }, closeDecoration() {}, applyFilter() {}, updatePublish() {},
     boothShotCount: () => 4, importVideo: async () => { calls.videos++; }, importImage: async () => { calls.imports++; if (importError) throw new Error('invalid image'); }, importBoothPhotos: async () => { calls.imports++; if (importError) throw new Error('invalid image'); },
     updateBoothThemeStatus() {}, badges: { reset() {} }, streak: { reset() {} }, social: { reset() {} }, account: { reset() {} },
     membership: { refresh() {} }, dailyFeatures: { reset() {} }, sharing: { reset() {} },
     feedCards: new Map(), loadedFeedPages: new Set(), deletedMomentIds: new Set(), element: () => ({}), Option: class {},
   });
   vm.runInContext(`let feedController, feedRequestId = 0, friendsRequestId = 0, boothPendingFiles = [];\n${camera}\n${photo}\n${picker}\n${clear}\nthis.actions = { startCamera, toggleCamera, stopCamera, showPhoto, clearPrivateAccountData };`, context);
+  vm.runInContext(reset, context);
   return { context, state, video, canvas: context.canvas, nodes, node, calls, notices, reviewSources, ...context.actions };
 }
 
@@ -61,6 +65,45 @@ test('file selection arriving after logout never imports an image', () => {
   assert.equal(h.calls.login, 1);
 });
 
+test('picker results belong only to the session that opened them', async () => {
+  for (const mode of ['photo', 'booth']) {
+    const h = harness({ authenticated: true }); h.state.mode = mode;
+    const input = h.node('#image-input');
+    h.node('#choose-image').click();
+    h.state.session = { authenticated: true, csrfToken: 'second-session' };
+    input.files = [{ name: 'first.jpg' }]; input.value = 'first.jpg';
+    await input.listeners.change({ target: input });
+    assert.equal(h.calls.imports, 0);
+    assert.equal(input.value, '');
+    h.node('#choose-image').click();
+    input.files = [{ name: 'second.jpg' }];
+    await input.listeners.change({ target: input });
+    assert.equal(h.calls.imports, 1);
+  }
+});
+
+test('account cleanup clears private fields and hidden canvases even before the first shot', () => {
+  for (const authenticated of [false, true]) {
+    const h = harness({ authenticated: true });
+    const fields = ['#caption', '#booth-label', '#login-email', '#login-password', '#feed-search', '#image-input', '#booth-slot-input'];
+    for (const id of fields) h.node(id).value = 'old';
+    h.node('#login-password').type = 'text';
+    h.node('#feed-content').children = [{}];
+    h.state.session = { authenticated, csrfToken: 'second-session' };
+    h.clearPrivateAccountData();
+    for (const id of fields) assert.equal(h.node(id).value, '', id);
+    assert.equal(h.node('#login-password').type, 'password');
+    assert.equal(h.node('#toggle-password')['aria-label'], 'Hiện mật khẩu');
+    assert.equal(h.node('#feed-content').children.length, 0);
+    for (const id of ['#camera-preview-canvas', '#decoration-preview']) {
+      assert.equal(h.node(id).hidden, true);
+      assert.deepEqual(h.node(id).cleared, [0, 0, 120, 80]);
+    }
+    assert.equal(h.state.session.csrfToken, 'second-session');
+    assert.equal(h.state.session.authenticated, authenticated);
+  }
+});
+
 test('Android gallery input accepts any image without forced capture and the same file can be selected twice', async () => {
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   const inputTag = html.match(/<input[^>]+id="image-input"[^>]*>/)?.[0];
@@ -68,6 +111,7 @@ test('Android gallery input accepts any image without forced capture and the sam
   const h = harness({ authenticated: true });
   const input = { files: [new Blob(['android image'], { type: '' })], value: 'content://same-image' };
   for (let i = 0; i < 2; i++) {
+    h.node('#choose-image').click();
     input.value = 'content://same-image';
     await h.node('#image-input').listeners.change({ target: input });
     assert.equal(input.value, '');
@@ -82,6 +126,7 @@ test('the library opens video in photo mode and keeps Photobooth image-only', as
   assert.equal(picker.accept, 'image/*,video/*');
   assert.equal(picker.multiple, false);
   for (const file of [{ type: 'video/mp4' }, { name: 'Camera.MOV', type: '' }]) {
+    h.node('#choose-image').click();
     const target = { files: [file], value: 'clip' };
     await picker.listeners.change({ target });
     assert.equal(target.value, '');
@@ -99,6 +144,7 @@ test('the library opens video in photo mode and keeps Photobooth image-only', as
 test('picker resets even when photo or Photobooth processing fails', async () => {
   for (const mode of ['photo', 'booth']) {
     const h = harness({ authenticated: true, importError: true }); h.state.mode = mode;
+    h.node('#choose-image').click();
     const input = { files: [{}], value: 'same-image' };
     await assert.rejects(h.node('#image-input').listeners.change({ target: input }), /invalid image/);
     assert.equal(input.value, '');

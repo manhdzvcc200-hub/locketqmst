@@ -4,6 +4,12 @@ LocketQMST là ứng dụng web Node.js kết nối trực tiếp với tài kho
 
 **Gold vĩnh viễn** được cấp tự động cho mọi tài khoản Locket đăng nhập thành công và không bị khóa khi máy chủ đã kết nối với dữ liệu thành viên trên Supabase. Gold chỉ có hiệu lực trong LocketQMST. Thuê bao và quyền truy cập dữ liệu trong ứng dụng Locket gốc vẫn do Locket quyết định.
 
+## Tìm khoảnh khắc
+
+Trên Trang chủ, tìm theo tên hoặc lời nhắn, kể cả khi gõ không dấu. Nhấn phím `/` để vào ô tìm kiếm. Chọn **Của mình**, **Video**, **Hôm nay** hoặc **7 ngày** để thu hẹp kết quả. Ngày tính theo thiết bị, gồm cả hôm nay.
+
+Trong lưới ba cột, mở một ảnh rồi vuốt hoặc dùng phím mũi tên để chuyển giữa các kết quả. Nhấn **Esc** để quay lại lưới hoặc **Xem bài đăng** để trả lời. Tìm kiếm chạy trên máy với những khoảnh khắc đã tải. Khi lọc hoặc mở lưới, chọn **Tải thêm ảnh cũ** để xem tiếp từng trang.
+
 ## Chạy
 
 Yêu cầu Node.js 22 trở lên, không cần cài thư viện runtime.

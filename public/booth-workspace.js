@@ -140,7 +140,7 @@ export function mountBoothWorkspace({
     const review = $('#booth-review'), target = $('#booth-cells');
     if (!review || !target) return;
     review.hidden = state.mode !== 'booth';
-    if (state.mode !== 'booth') { if (slots.length) target.replaceChildren(); slots = []; sync(); return; }
+    if (state.mode !== 'booth') { selectedUpload = null; if (slots.length) target.replaceChildren(); slots = []; sync(); return; }
     target.classList.toggle('is-strip', state.boothLayout === 'strip');
     const currentFrames = frames();
     if (slots.length !== currentFrames.length) {
@@ -239,7 +239,7 @@ export function mountBoothWorkspace({
   }
   function chooseSlot(index) {
     if (state.processing || state.cameraOpening || !requireAuthenticated()) return;
-    selectedUpload = index; const input = $('#booth-slot-input');
+    selectedUpload = { index, ...session() }; const input = $('#booth-slot-input');
     if (input) { input.value = ''; input.click(); }
   }
   function commit(index, frame) {
@@ -300,7 +300,7 @@ export function mountBoothWorkspace({
       if (sameSession(current)) { state.processing = false; setProcessing(false); if (cancel) cancel.hidden = true; render(); }
     }
   }
-  async function upload(file, index = selectedUpload) {
+  async function upload(file, index) {
     if (!file || !Number.isInteger(index) || index < 0 || index >= getShotCount() || state.processing || !requireAuthenticated()) return;
     if (file.size > 25 * 1024 * 1024) { message('Chọn ảnh nhỏ hơn 25 MB để chỉnh sửa mượt hơn.', true); return; }
     const current = session(); state.processing = true; setProcessing(true); sync();
@@ -343,7 +343,11 @@ export function mountBoothWorkspace({
     const input = $('#image-input'); if (input) { input.multiple = true; input.click(); }
   });
   $('#booth-slot-input')?.addEventListener('change', async event => {
-    try { await upload(event.target.files?.[0]); } finally { event.target.value = ''; selectedUpload = null; }
+    const selection = selectedUpload;
+    selectedUpload = null;
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (selection && active(selection)) await upload(file, selection.index);
   });
   $('#booth-layout-select')?.addEventListener('change', event => { if (!state.processing) setLayout(event.target.value); });
   $$('[data-booth-preset]').forEach(node => node.addEventListener('click', () => { if (!state.processing) { setPreset(node.dataset.boothPreset); sync(); } }));

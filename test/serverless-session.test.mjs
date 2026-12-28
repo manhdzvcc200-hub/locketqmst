@@ -295,6 +295,52 @@ test('a browser can initialize, log in, read after a cold start and log out acro
   assert.equal((await request(cold, '/api/profile', signedIn)).status, 401, 'another instance cannot retain a logged-out session');
 });
 
+test('logout can retire a session through the existing lease when deletion is unavailable', async t => {
+  const h = await harness(t);
+  const signedIn = await login(h.app(), await request(h.app(), '/api/session'));
+  h.store.fail = 'remove';
+  const result = await request(h.app(), '/api/logout', { ...signedIn, body: {} });
+  assert.equal(result.status, 200);
+  assert.match(result.headers['set-cookie'], /Max-Age=0; Secure/);
+  const [retired] = await h.store.list();
+  assert.equal(retired.auth, undefined);
+  assert.equal(retired.expiresAt, 0);
+  assert.notEqual(retired.csrfToken, signedIn.csrf);
+  assert.equal((await request(h.app(), '/api/session', signedIn)).data.authenticated, false);
+});
+
+test('logout never extends an existing session or reports success when both writes fail', async t => {
+  const h = await harness(t);
+  const signedIn = await login(h.app(), await request(h.app(), '/api/session'));
+  const [before] = await h.store.list();
+  h.advance(60_000);
+  h.store.remove = async () => { throw unavailable(); };
+  h.store.fail = 'finish';
+  const result = await request(h.app(), '/api/logout', { ...signedIn, body: {} });
+  assert.equal(result.status, 503);
+  assert.equal(result.data.error.code, 'SESSION_STORE_UNAVAILABLE');
+  assert.equal(result.headers['set-cookie'], undefined);
+  assert.deepEqual(await h.store.list(), [before]);
+});
+
+test('small JSON endpoints retain their supported Unicode limits without accepting media-sized requests', async t => {
+  let messages = 0;
+  const h = await harness(t, {
+    async friends() { return { friends: [{ uid: 'friend' }] }; },
+    async sendMessage(_auth, body) { messages++; return { sent: true, length: [...body.text].length }; },
+  });
+  const first = await request(h.app(), '/api/session');
+  const rejected = await request(h.app(), '/api/login', { ...first, body: { ...loginBody, extra: 'x'.repeat(32768) } });
+  assert.equal(rejected.status, 413);
+  assert.equal(h.calls.login, 0);
+  const signedIn = await request(h.app(), '/api/login', { ...first, body: { ...loginBody, password: 'ắ'.repeat(4096) } });
+  assert.equal(signedIn.status, 200);
+  const chat = text => request(h.app(), '/api/message', { ...signedIn, body: { receiverId: 'friend', text } });
+  assert.deepEqual((await chat('🌷'.repeat(4000))).data, { sent: true, length: 4000 });
+  assert.equal((await chat('x'.repeat(65536))).status, 413);
+  assert.equal(messages, 1);
+});
+
 test('shared storage preserves CSRF enforcement before calling the login provider', async t => {
   const h = await harness(t);
   const first = await request(h.app(), '/api/session');
