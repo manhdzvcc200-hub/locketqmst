@@ -255,6 +255,18 @@ private struct NativeVideoScreen: View {
 enum TemporaryMedia {
     static let videoPrefix = "QMST-Video-"
     static func prune(in root: URL = FileManager.default.temporaryDirectory, now: Date = Date()) {
+        prune(in:root,before:now.addingTimeInterval(-86_400))
+    }
+
+    // Clear cached image responses before the next account can sign in. Active
+    // exports and shares created this launch still own their normal cleanup.
+    @discardableResult static func clearSession(launchedAt:Date, in root:URL = FileManager.default.temporaryDirectory,
+                                                cache:URLCache = .shared) -> Task<Void,Never> {
+        cache.removeAllCachedResponses()
+        return Task.detached(priority:.utility) { prune(in:root,before:launchedAt) }
+    }
+
+    private static func prune(in root:URL, before cutoff:Date) {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
         guard let entries = try? fm.contentsOfDirectory(at:root,includingPropertiesForKeys:Array(keys)) else { return }
@@ -265,7 +277,7 @@ enum TemporaryMedia {
             let suffix = isRecap ? 4 : 0
             guard name.hasPrefix(prefix), UUID(uuidString:String(name.dropFirst(prefix.count).dropLast(suffix))) != nil,
                   let info = try? file.resourceValues(forKeys:keys), info.isSymbolicLink == false,
-                  let modified = info.contentModificationDate, now.timeIntervalSince(modified) > 86_400 else { continue }
+                  let modified = info.contentModificationDate, modified < cutoff else { continue }
             if isRecap {
                 guard info.isRegularFile == true else { continue }
             } else {
@@ -274,7 +286,7 @@ enum TemporaryMedia {
                       files.allSatisfy({ item in
                           guard let attrs = try? item.resourceValues(forKeys:keys), attrs.isRegularFile == true,
                                 attrs.isSymbolicLink == false, let date = attrs.contentModificationDate,
-                                now.timeIntervalSince(date) > 86_400 else { return false }
+                                date < cutoff else { return false }
                           return ["cover.jpg", "video.mp4"].contains(item.lastPathComponent) ||
                               item.deletingPathExtension().lastPathComponent == "source"
                       }) else { continue }

@@ -1,5 +1,6 @@
 package app.locketqmst.mobile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -46,7 +47,7 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil.compose.*
-import coil.imageLoader
+import coil.ImageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import java.io.File
@@ -90,22 +91,27 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
         Text(person.initials,color=Color.White,fontWeight=FontWeight.Bold,fontSize=(side.value*.34f/LocalDensity.current.fontScale).sp)
         val ctx=LocalContext.current
         if(person.localAvatar!=0) Image(painterResource(person.localAvatar),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        else https(person.avatar)?.let { url -> AsyncImage(remember(url) { imageRequest(ctx,url,240) },null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
+        else https(person.avatar)?.let { url -> AsyncImage(remember(url) { imageRequest(ctx,url,240) },null,LocalSessionImages.current.loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop) }
     }
 }
-@Composable internal fun Photo(s:MobileState,m:Moment,modifier:Modifier=Modifier) {
+@Composable internal fun Photo(s:MobileState,m:Moment,modifier:Modifier=Modifier,thumbnail:Boolean=false) {
     var attempt by remember(m.id) { mutableIntStateOf(0) }
     val context = LocalContext.current
     val source:Any?=s.localPhotos[m.id] ?: m.art.takeIf { it!=0 } ?: https(m.image)
     Box(modifier.background(SurfaceShade),contentAlignment=Alignment.Center) {
         if(source!=null) key(attempt) {
             val req=remember(source) { imageRequest(context,source) }
-            val image=rememberAsyncImagePainter(req,contentScale=ContentScale.Crop)
-            Image(image,m.caption.ifBlank { "Ảnh của "+m.author.name },Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+            val image=rememberAsyncImagePainter(req,LocalSessionImages.current.loader,contentScale=ContentScale.Crop)
+            Image(image,if(thumbnail) null else m.caption.ifBlank { "Ảnh của "+m.author.name },Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
             if(image.state is AsyncImagePainter.State.Error) Action(Icons.Rounded.Refresh,"Tải lại ảnh") { attempt++ }
             else if(image.state is AsyncImagePainter.State.Loading) Progress()
         } else Icon(Icons.Rounded.Image,"Ảnh chưa sẵn sàng",tint=Muted)
-        if(https(m.video)!=null) Box(Modifier.size(52.dp).background(Color.Black.copy(.58f),CircleShape),contentAlignment=Alignment.Center) {Icon(Icons.Rounded.PlayArrow,"Video",Modifier.size(32.dp),tint=Color.White)}
+        if(https(m.video)!=null) {
+            val badge = if(thumbnail) Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp) else Modifier.size(52.dp)
+            Box(badge.background(Color.Black.copy(.58f),CircleShape),contentAlignment=Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow,"Video",Modifier.size(if(thumbnail) 18.dp else 32.dp),tint=Color.White)
+            }
+        }
     }
 }
 @Composable internal fun Timeline(s:MobileState) {
@@ -114,19 +120,35 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val first = if (s.banner.isBlank()) 2 else 3
-    val viewer = (s.panels.lastOrNull() as? Panel.ViewPhoto)?.takeIf { it.source == key }
-    LaunchedEffect(key, page.loaded, page.items.size, first) {
-        if (!page.loaded || !s.hasMore(key)) return@LaunchedEffect
+    val browse = s.browse
+    val visible = visibleMoments(s, page.items)
+    // Search and gallery viewers use a fixed list. A null source keeps Viewer
+    // from switching back to the full timeline or silently fetching another page.
+    val source = key.takeIf { browse.autoPage }
+    val viewer = (s.panels.firstOrNull() as? Panel.ViewPhoto)?.takeIf { it.source == key || it.photos === visible }
+    BackHandler(enabled = browse.filter != null && s.tab == Tab.HOME && s.panels.isEmpty()) {
+        s.browse = browse.copy(filter = null)
+        list.requestScrollToItem(0)
+    }
+    LaunchedEffect(key, page.loaded, page.items.size, first, browse.autoPage) {
+        if (!browse.autoPage || !page.loaded || !s.hasMore(key)) return@LaunchedEffect
         val threshold = first + (page.items.size - 3).coerceAtLeast(0)
         if (page.items.isNotEmpty()) snapshotFlow {
             (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= threshold
         }.first { it }
-        if (s.tab == Tab.HOME && s.errors[key] == null) s.refresh(key, true)
+        if (s.tab == Tab.HOME && s.browse.autoPage && s.errors[key] == null) s.refresh(key, true)
     }
-    LaunchedEffect(viewer?.selected) {
-        if (viewer != null && viewer.selected != viewer.moment.id) {
-            val index = page.items.indexOfFirst { it.id == viewer.selected }
-            if (index >= 0) list.scrollToItem(first + index)
+    LaunchedEffect(viewer, visible, first) {
+        if (viewer == null) return@LaunchedEffect
+        var previous = viewer.moment.id
+        snapshotFlow { viewer.selected }.collect { selected ->
+            if (previous == selected) return@collect
+            previous = selected
+            val index = visible.indexOfFirst { it.id == selected }
+            if (index < 0) return@collect
+            val row = first + if (browse.grid) index / 3 else index
+            if (browse.grid && list.layoutInfo.visibleItemsInfo.any { it.index == row }) return@collect
+            list.scrollToItem(row)
         }
     }
     Screen(s,Tab.HOME,list) {
@@ -150,27 +172,19 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
             }
         }
         if(s.banner.isNotBlank()) item("announcement") { NoticeCard(s.banner) }
-        item("segments") {
-            Row(Modifier.fillMaxWidth().background(SurfaceShade,RoundedCornerShape(15.dp)).padding(4.dp)) {
-                listOf("Mới nhất","Của mình").forEachIndexed { n,t ->
-                    val active=(n==1)==s.mine
-                    val bg by animateColorAsState(if(active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,label="Bảng ảnh")
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(bg).clickable {s.mine=n==1}
-                        .semantics {selected=active; role=Role.Tab}.heightIn(min=40.dp),contentAlignment=Alignment.Center) {
-                        Text(t,fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,fontSize=14.sp,color=if(active) PageText else Muted)
-                    }
-                }
-            }
-        }
-        if(page.loaded && page.items.isEmpty() && !s.hasMore(key) && key !in s.loading && s.errors[key]==null) item {
+        item("segments") { TimelineTools(s, visible.size, page.items.size) }
+        if (page.loaded && visible.isEmpty() && page.items.isNotEmpty() && browse.filter?.active == true) item {
+            Empty(Icons.Rounded.SearchOff, "Không có kết quả", "Thử tên, lời nhắn khác hoặc xóa bộ lọc để xem lại các ảnh đã tải.")
+        } else if(page.loaded && page.items.isEmpty() && !s.hasMore(key) && key !in s.loading && s.errors[key]==null) item {
             Empty(Icons.Rounded.PhotoLibrary,"Chưa có khoảnh khắc","Thử chụp một tấm để mở đầu ngày mới nhé.")
             Primary("Mở camera") {s.switch(Tab.CAMERA)}
         }
-        itemsIndexed(page.items,key={ _,m -> "photo-"+m.id }) { index,m ->
-            MomentRow(s,m,photos=page.items,source=key) { step ->
+        if (browse.grid) grid(s, visible)
+        else itemsIndexed(visible,key={ _,m -> "photo-"+m.id }) { index,m ->
+            MomentRow(s,m,photos=visible,source=source) { step ->
                 val target = index + step
-                if (target in page.items.indices) scope.launch { list.animateScrollToItem(first + target) }
-                else if (target == page.items.size && s.hasMore(key)) s.refresh(key,true)
+                if (target in visible.indices) scope.launch { list.animateScrollToItem(first + target) }
+                else if (target == visible.size && source != null && s.hasMore(key)) s.refresh(key,true)
             }
         }
         item {
@@ -231,9 +245,15 @@ internal fun imageRequest(context:Context,source:Any,side:Int=1080)=ImageRequest
 }
 
 internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
-    items(images.chunked(3)) { row ->
+    items(images.chunked(3), key = { "grid-" + it.first().id }) { row ->
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            for(m in row) Photo(s,m,Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(17.dp)).clickable(role=Role.Button) { s.push(Panel.ViewPhoto(m,images)) })
+            for (m in row) key(m.id) {
+                val name = if (s.user?.id == m.author.id) "Bạn" else s.person(m.author.id, m.author).name
+                val label = listOf(name, m.caption, relative(m.date)).filter { it.isNotBlank() }.joinToString(", ")
+                Photo(s,m,Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(17.dp))
+                    .semantics { contentDescription = label }
+                    .clickable(role=Role.Button,onClickLabel="Xem toàn màn hình") { s.push(Panel.ViewPhoto(m,images)) },thumbnail=true)
+            }
             repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -242,6 +262,7 @@ internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
 @Composable internal fun Viewer(s:MobileState, route:Panel.ViewPhoto) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val loader = LocalSessionImages.current.loader
     val source = route.source
     val live = when(source) { "feed" -> s.feed.items; "history" -> s.history.items; else -> route.photos }
     val photos = remember(live,route) { live.takeIf { rows -> rows.any { it.id == route.moment.id } } ?: route.photos }
@@ -269,7 +290,7 @@ internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
             if(https(m.video)==null) Action(Icons.Rounded.Share,"Chia sẻ ảnh",enabled=!sharing) {
                 sharing=true; val local=s.localPhotos[m.id]
                 scope.launch {
-                    try { sharePhoto(context,m,local) }
+                    try { sharePhoto(context,m,local,loader) }
                     catch(e:Exception) { if(e !is CancellationException) s.notice="Chưa tải được ảnh để chia sẻ." }
                     finally {sharing=false}
                 }
@@ -341,10 +362,10 @@ internal fun LazyListScope.grid(s:MobileState,images:List<Moment>) {
     DisposableEffect(view) { onDispose {view.stopPlayback()} }
     if(failed) Hint("Video chưa phát được.",warning=true) else AndroidView(factory={view},modifier=Modifier.fillMaxSize())
 }
-private suspend fun sharePhoto(ctx:Context,m:Moment,local:Bitmap?) {
+private suspend fun sharePhoto(ctx:Context,m:Moment,local:Bitmap?,loader:ImageLoader) {
     val bitmap=withContext(Dispatchers.IO) {
         local ?: if(m.art!=0) BitmapFactory.decodeResource(ctx.resources,m.art) else {
-            val result=ctx.imageLoader.execute(imageRequest(ctx,https(m.image) ?: error("empty")).newBuilder().allowHardware(false).build())
+            val result=loader.execute(imageRequest(ctx,https(m.image) ?: error("empty")).newBuilder().allowHardware(false).build())
             result.drawable?.toBitmap() ?: error("decode")
         }
     }

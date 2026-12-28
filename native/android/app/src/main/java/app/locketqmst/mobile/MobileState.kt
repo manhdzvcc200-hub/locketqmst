@@ -68,6 +68,7 @@ internal class MobileState(application: Application) : AndroidViewModel(applicat
     val errors = mutableStateMapOf<String,String>()
     val demoChat = mutableStateMapOf<String,List<ChatLine>>()
     var mine by mutableStateOf(false)
+    var browse by mutableStateOf(TimelineBrowse())
     var catalog=CameraCatalog(); private set
     var frameImages=FrameImages(api::frameCookie); private set
     private var captionFlag by mutableStateOf(false)
@@ -131,7 +132,7 @@ internal class MobileState(application: Application) : AndroidViewModel(applicat
         friends = emptyList(); invites = emptyList(); threads = emptyList()
         shields=null; profileAccess=ProfileAccess(); visits=null; showBadge=false; demoPins=emptyList()
         streak = 0; partialStreak = false; gold = false; banner = ""; liked = emptySet(); loading = emptySet(); complete = emptySet(); errors.clear()
-        clearVideo(); clearDraft(); localPhotos.clear(); demoChat.clear(); mine = false; writing = false
+        clearVideo(); clearDraft(); localPhotos.clear(); demoChat.clear(); mine = false; browse = TimelineBrowse(); writing = false
     }
     fun handle(error: Throwable, endpoint: String? = null) {
         if (error is CancellationException) return

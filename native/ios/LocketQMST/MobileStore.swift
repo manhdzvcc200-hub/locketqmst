@@ -20,9 +20,12 @@ import UIKit
     @Published var feed = PageData()
     @Published var history = PageData()
     @Published var timelineFilter: TimelineFilter = .latest
+    @Published var momentSearch = MomentSearch()
     @Published private var viewerFeature = false
     var canReadViewers: Bool { viewerFeature && profileAccess.valid() && !isDemo && !signingOut }
     var timeline: PageData { timelineFilter == .mine ? history : feed }
+    var visibleTimeline: PageData { momentSearch.results(in:timeline,owner:user,friends:friends) }
+    var canPrefetchMoments: Bool { momentSearch.allowsPrefetch && hasMoreMoments }
     var hasMoreMoments: Bool { timelineFilter == .mine ? history.cursor != nil : feed.nextFeedPage != nil }
     @Published var streak = 0
     @Published var shields:Int?
@@ -96,12 +99,13 @@ import UIKit
     @Published var chat: ChatRoute?
     @Published var writing = false
     @Published var sessionNumber = 0
+    private let launchedAt = Date()
     private let api = MobileAPI()
     init() {
         // Some background reads intentionally ignore their network errors. A
         // confirmed revocation must still remove the account and all private UI.
         api.onExpired = { [weak self] message in
-            self?.reset()
+            self?.endSession()
             self?.launching = false
             self?.loginMessage = message
         }
@@ -133,9 +137,14 @@ import UIKit
     func clearDraft() {
         draft = nil; draftCaption = ""; draftPreset = nil; usedFrame = false; draftPeople = []; draftDate = nil; scheduleId = UUID().uuidString
     }
+    private func endSession() {
+        reset()
+        TemporaryMedia.clearSession(launchedAt:launchedAt)
+    }
     private func reset() {
         sessionNumber += 1; cameraCache.removeAll(); frameImages.removeAllObjects(); cameraFlags=(false,false); api.invalidate(); user = nil; isDemo = false; tab = .home
         feed = PageData(); history = PageData(); timelineFilter = .latest; viewerFeature = false
+        momentSearch = MomentSearch()
         historyRequestedDuringBootstrap = false
         shields = nil; profileAccess = ProfileAccess(); showBadge = false; profileVisits = nil; savedPins = []
         streak = 0; gold = false; banner = ""
@@ -149,6 +158,12 @@ import UIKit
         if let value = ProcessInfo.processInfo.environment["QMST_SCREEN"] {
             if value == "welcome" { launching = false; return }
             if value == "login" { launching = false; showLogin = true; return }
+            if value == "gallery" || value == "search" {
+                demo()
+                momentSearch = MomentSearch(expanded:value == "search",grid:true,query:value == "search" ? "bien" : "",period:.week)
+                if value == "gallery" { momentSearch.clear() }
+                return
+            }
             if ["notice","notice-sheet","banner"].contains(value) {
                 demo()
                 if value == "notice-sheet" { extra = .activity }
@@ -249,7 +264,7 @@ import UIKit
                 errors.removeValue(forKey:"feed")
             }
             if !feed.loaded { await load("feed") }
-            if feed.items.isEmpty && feed.nextFeedPage != nil { await load("feed",more:true) }
+            if momentSearch.allowsPrefetch && feed.items.isEmpty && feed.nextFeedPage != nil { await load("feed",more:true) }
         } catch {
             if sessionNumber != tick || revision != historyRevision { return }
             handle(error)
@@ -272,10 +287,10 @@ import UIKit
     }
     func signOut() async {
         guard !writing, !signingOut else { return }
-        if isDemo { reset(); return }
+        if isDemo { endSession(); return }
         signingOut = true
         let revoke = api.clear()
-        reset(); launching = false; signingOut = false
+        endSession(); launching = false; signingOut = false
         let tick = sessionNumber
         let confirmed = await revoke()
         if !confirmed, sessionNumber == tick, user == nil, !showLogin, !signingIn {
@@ -355,17 +370,17 @@ import UIKit
     }
     func prefetchMoments(near id: String) async {
         let key = timelineFilter.rawValue
-        guard tab == .home, hasMoreMoments, errors[key] == nil,
+        guard tab == .home, canPrefetchMoments, errors[key] == nil,
               timeline.items.suffix(3).contains(where: { $0.id == id }) else { return }
         await load(key,more:true)
     }
     func adjacentMoment(to id: String, step: Int) async -> Moment? {
-        if let next = timeline.neighbor(of:id,step:step) { return next }
-        guard step == 1, timeline.items.last?.id == id, hasMoreMoments else { return nil }
+        if let next = visibleTimeline.neighbor(of:id,step:step) { return next }
+        guard step == 1, timeline.items.last?.id == id, canPrefetchMoments else { return nil }
         let scope = timelineFilter, tick = sessionNumber
         await load(scope.rawValue,more:true)
         guard tick == sessionNumber, scope == timelineFilter, tab == .home else { return nil }
-        return timeline.neighbor(of:id,step:step)
+        return visibleTimeline.neighbor(of:id,step:step)
     }
     func refreshBanner() async {
         guard !isDemo, user != nil, !loading.contains("banner") else { return }
@@ -554,6 +569,12 @@ extension MobileStore {
         let forward = await adjacentMoment(to:"sun",step:1)
         let back = await adjacentMoment(to:"walk",step:-1)
         precondition(forward?.userId == "minh" && back?.userId == "an")
+        momentSearch = MomentSearch(expanded:true,grid:true,query:"bien",period:.week)
+        let filteredNext = await adjacentMoment(to:"sun",step:1)
+        let filteredEnd = await adjacentMoment(to:"sea",step:1)
+        precondition(visibleTimeline.items.map(\.id) == ["sun","sea"] && filteredNext?.id == "sea" && filteredEnd == nil)
+        precondition(feed.items.count == 5 && !momentSearch.allowsPrefetch)
+        momentSearch = MomentSearch()
         let favoriteKey = "qmst-test-" + UUID().uuidString
         let target = library.first { $0.booth }!
         let saved = FrameFavorites.toggle(target,key:favoriteKey)
@@ -615,7 +636,9 @@ extension MobileStore {
             precondition(!album.visible(.date,pins:savedPins,day:album.days.first).isEmpty)
             let friend = feed.items.first(where:{$0.userId == "an"})!
             await react(friend);await react(friend);precondition(hearts.count == 1)
+            momentSearch = MomentSearch(expanded:true,grid:true,query:"private")
             await signOut();precondition(user == nil && faces.isEmpty && hearts.isEmpty && !isDemo && history.items.isEmpty && demoMessages.isEmpty && savedPins.isEmpty && profileVisits == nil)
+            precondition(momentSearch.allowsPrefetch && momentSearch.query.isEmpty)
             try "Friend swipe, favorite save and removal, Recap MP4, 401 caption presets (128 basic), 2–6 cell PTB, retakes, frame overlays, Story (12 layouts), photo export, profile pins, date filters, visits, profile pagination, recipients, demo publish, reaction and logout passed.".write(to:FileManager.default.temporaryDirectory.appendingPathComponent("qmst-results.txt"),atomically:true,encoding:.utf8)
         } catch {preconditionFailure("Local simulator check failed: " + error.localizedDescription)}
     }

@@ -466,6 +466,55 @@ enum TimelineFilter: String {
     }
 }
 
+// These controls belong only to the open account's in-memory timeline. Neither
+// the search text nor the presentation mode is part of a server request.
+struct MomentSearch {
+    enum Period { case all, today, week }
+    var expanded = false
+    var grid = false
+    var query = ""
+    var period: Period = .all
+    var videosOnly = false
+    var active: Bool { period != .all || videosOnly || !query.clean.isEmpty }
+    var allowsPrefetch: Bool { !grid && !expanded && !active }
+
+    mutating func clear(close: Bool = false) {
+        self = MomentSearch(expanded:expanded && !close,grid:grid)
+    }
+
+    private static func fold(_ value: String) -> String {
+        value.folding(options:[.caseInsensitive,.diacriticInsensitive],locale:Locale(identifier:"en_US_POSIX"))
+            .replacingOccurrences(of:"đ",with:"d")
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator:" ")
+    }
+
+    func results(in page: PageData, owner: Person?, friends: [Person],
+                 now: Date = Date(), calendar: Calendar = .current) -> PageData {
+        guard active else { return page }
+        let phrase = Self.fold(query)
+        let authors = Dictionary(friends.map { ($0.id, $0.name) },uniquingKeysWith:{ first, _ in first })
+        let today = calendar.startOfDay(for:now)
+        let start = calendar.date(byAdding:.day,value:period == .week ? -6 : 0,to:today)
+        let end = calendar.date(byAdding:.day,value:1,to:today)
+        let iso = ISO8601DateFormatter(), fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
+        let matches = page.items.filter { photo in
+            if videosOnly && photo.video.https == nil { return false }
+            if period != .all {
+                guard let start = start, let end = end,
+                      let date = fractional.date(from:photo.date) ?? iso.date(from:photo.date),
+                      date >= start && date < end else { return false }
+            }
+            if phrase.isEmpty || Self.fold(photo.caption).contains(phrase) { return true }
+            if let owner = owner, owner.id == photo.userId {
+                return "ban".contains(phrase) || Self.fold(owner.name).contains(phrase)
+            }
+            return Self.fold(authors[photo.userId] ?? photo.author.name).contains(phrase)
+        }
+        return PageData(items:matches,loaded:page.loaded)
+    }
+}
+
 // The latest endpoint supplies a sync token. Only a history cursor can
 // continue into older photos, and the home archive must not filter by owner.
 struct FeedRequest: Hashable {

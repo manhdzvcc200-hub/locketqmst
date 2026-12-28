@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import coil.ImageLoader
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -45,7 +46,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AppAppearance(window) { MobileRoot(state) } }
+        setContent {
+            val images = remember(state.session, state.user?.id) {
+                SessionImages { ImageLoader.Builder(application).diskCache(null).build() }
+            }
+            CompositionLocalProvider(LocalSessionImages provides images) {
+                AppAppearance(window) { MobileRoot(state) }
+            }
+        }
     }
 
 }

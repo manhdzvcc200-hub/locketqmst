@@ -42,13 +42,63 @@ struct TimelineTests {
         precondition(feed.cursor == "feed-2")
         try bootstrapHistoryTests()
         try archiveTests()
+        try momentSearchTests()
         var parts = URLComponents(string:"https://example.invalid/api/history")!
         let marker = "a+b/==%2B &?#Ả"
         parts.setAPIQuery(FeedRequest(source:.archive,cursor:marker).query)
         precondition(parts.percentEncodedQuery?.contains("+") == false)
         precondition(parts.queryItems?.first { $0.name == "cursor" }?.value == marker)
         try videoTests()
-        print("Timeline filters, owner bootstrap, archive, swipe boundaries and direct video request checks passed")
+        print("Timeline filters, local Vietnamese search, calendar boundaries, owner bootstrap, archive, swipe boundaries and direct video request checks passed")
+    }
+
+    static func momentSearchTests() throws {
+        let owner = Person(["id":"me","name":"Lê Ánh"])
+        let friends = [Person(["id":"f","name":"Đặng  Uyên"]),Person(["id":"f","name":"Later duplicate"])]
+        let rows: [Object] = [
+            ["id":"a","userId":"f","userName":"Outdated","caption":"Đường về nhà","createdAt":"2026-01-02T17:00:00.000Z","videoUrl":"https://example.invalid/movie.mp4"],
+            ["id":"b","userId":"me","caption":"Đêm","createdAt":"2026-01-02T16:59:59.999Z"],
+            ["id":"c","userId":"other","userName":"Hồng Mai","caption":"Đường xa","createdAt":"2025-12-28T00:00:00+07:00"],
+            ["id":"d","userId":"me","caption":"Trước tuần này","createdAt":"2025-12-27T16:59:59Z"],
+            ["id":"e","userId":"other","userName":"Hà","caption":"Ngày mai","createdAt":"2026-01-03T17:00:00Z"],
+            ["id":"f","userId":"other","userName":"Hà","caption":"Không có ngày","createdAt":"invalid","videoUrl":"http://example.invalid/broken.mp4"]
+        ]
+        var page = PageData()
+        try page.applyFeed(["moments":rows,"hasMore":true,"cursor":"next"])
+        let now = ISO8601DateFormatter().date(from:"2026-01-03T02:00:00Z")!
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = TimeZone(identifier:"Asia/Ho_Chi_Minh")!
+        var search = MomentSearch()
+        func results() -> PageData { search.results(in:page,owner:owner,friends:friends,now:now,calendar:calendar) }
+        func ids() -> [String] { results().items.map(\.id) }
+        precondition(search.allowsPrefetch && results().items == page.items)
+        search.expanded = true
+        precondition(!search.allowsPrefetch && !search.active)
+        search.query = "  DANG   uyen  "; precondition(ids() == ["a"])
+        search.query = "outdated"; precondition(ids().isEmpty)
+        search.query = "hong mai"; precondition(ids() == ["c"])
+        search.query = "Bạn"; precondition(ids() == ["b","d"])
+        search.query = "le anh"; precondition(ids() == ["b","d"])
+        search.query = "ĐƯỜNG".decomposedStringWithCanonicalMapping
+        precondition(ids() == ["a","c"] && results().nextFeedPage == nil)
+        precondition(results().neighbor(of:"a",step:1)?.id == "c" && results().neighbor(of:"c",step:1) == nil)
+        search.query = "duong"; search.period = .week; search.videosOnly = true
+        precondition(ids() == ["a"])
+        search.query = ""; search.videosOnly = false; precondition(ids() == ["a","b","c"])
+        search.period = .today; precondition(ids() == ["a"])
+        search.grid = true; search.clear()
+        precondition(search.grid && search.expanded && !search.active && ids().count == rows.count)
+        search.videosOnly = true; precondition(ids() == ["a"])
+        search.clear(close:true); precondition(!search.expanded && !search.allowsPrefetch)
+        search.grid = false; precondition(search.allowsPrefetch && results().cursor == "next")
+        precondition(page.items.count == rows.count && page.nextFeedPage?.query == ["limit":"18","cursor":"next"])
+
+        // The day after the daylight saving transition starts only 23 hours later.
+        calendar.timeZone = TimeZone(identifier:"America/New_York")!
+        let spring = ISO8601DateFormatter().date(from:"2026-03-08T12:00:00Z")!
+        let tomorrow = Moment(["id":"m","createdAt":"2026-03-09T04:30:00Z"])
+        search.period = .today
+        precondition(search.results(in:PageData(items:[tomorrow]),owner:nil,friends:[],now:spring,calendar:calendar).items.isEmpty)
     }
 
     static func archiveTests() throws {

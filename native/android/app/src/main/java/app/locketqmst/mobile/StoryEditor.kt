@@ -26,7 +26,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import coil.compose.AsyncImage
-import coil.imageLoader
+import coil.ImageLoader
 import coil.size.Precision
 import coil.size.Scale
 import kotlinx.coroutines.*
@@ -52,11 +52,11 @@ internal fun toggleStory(ids:List<String>, id:String):List<String> = when {
     else -> ids
 }
 
-private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = withContext(Dispatchers.IO) {
+private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto,loader:ImageLoader):Bitmap = withContext(Dispatchers.IO) {
     if (photo.source is Bitmap) return@withContext photo.source
     val request=imageRequest(ctx,photo.source,1440).newBuilder().scale(Scale.FIT)
         .precision(Precision.EXACT).allowHardware(false).crossfade(false).build()
-    val result=ctx.imageLoader.execute(request)
+    val result=loader.execute(request)
     ensureActive()
     (result.drawable as? BitmapDrawable)?.bitmap ?: error("Không mở được ảnh này.")
 }
@@ -68,6 +68,7 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
         (!recap || s.demo || s.profileAccess.valid())
     if (!active()) { LaunchedEffect(Unit) { close() }; return }
     val ctx=LocalContext.current
+    val loader=LocalSessionImages.current.loader
     val scope=rememberCoroutineScope()
     val photos=storyPhotos(owner,s.history.items,s.demo,s.localPhotos)
     var ids by remember { mutableStateOf<List<String>?>(null) }
@@ -95,7 +96,7 @@ private suspend fun decodeStoryPhoto(ctx:Context,photo:StoryPhoto):Bitmap = with
         frames.keys.toList().filterNot { it in picked }.forEach { frames.remove(it) }
         try {
             for (photo in picked) if(photo !in frames) {
-                val bitmap=decodeStoryPhoto(ctx.applicationContext,photo)
+                val bitmap=decodeStoryPhoto(ctx.applicationContext,photo,loader)
                 ensureActive()
                 if (!active()) return@LaunchedEffect
                 frames[photo]=bitmap
@@ -242,7 +243,7 @@ private val StoryTheme.swatch:Color get()=when(this) {
             selected=index>=0; contentDescription=photo.label + if(index>=0) ", ảnh số "+(index+1) else ""
         }) {
         if (bitmap!=null) Image(bitmap.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
-        else if (index<0) AsyncImage(remember(photo) { imageRequest(ctx,photo.source,216) },null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        else if (index<0) AsyncImage(remember(photo) { imageRequest(ctx,photo.source,216) },null,LocalSessionImages.current.loader,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
         if(index>=0) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(23.dp).background(Sun,CircleShape),contentAlignment=Alignment.Center) {
             Text((index+1).toString(),color=Ink,fontWeight=FontWeight.Bold,fontSize=13.sp)
         }

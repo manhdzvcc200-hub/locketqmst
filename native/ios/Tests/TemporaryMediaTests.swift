@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct TemporaryMediaTests {
-    static func main() throws {
+    static func main() async throws {
         let fm = FileManager.default, now = Date()
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
         try fm.createDirectory(at:root,withIntermediateDirectories:false)
@@ -32,6 +32,28 @@ struct TemporaryMediaTests {
         for _ in 0..<2 { TemporaryMedia.prune(in:root,now:now) }
         precondition(stale.allSatisfy { !fm.fileExists(atPath:$0.path) })
         precondition((keep+[alias]).allSatisfy { fm.fileExists(atPath:$0.path) })
-        print("iOS cache checks passed, 4 expired items removed and 7 protected items preserved")
+
+        // A normal launch leaves recent files alone. Logout also removes
+        // interrupted copies from earlier launches, but never a live export.
+        let launchedAt = now.addingTimeInterval(-60)
+        let prior = try [sample(recap(),stale:false),directory("source.mov")]
+        for url in prior {
+            try fm.setAttributes([.modificationDate:launchedAt.addingTimeInterval(-60)],ofItemAtPath:url.path)
+        }
+        let active = try [sample(recap(),stale:false),directory("cover.jpg",fresh:true)]
+        TemporaryMedia.prune(in:root,now:now)
+        precondition(prior.allSatisfy { fm.fileExists(atPath:$0.path) })
+        let cache = URLCache(memoryCapacity:262144,diskCapacity:0,diskPath:nil)
+        let url = URL(string:"https://example.invalid/image.jpg")!
+        let request = URLRequest(url:url)
+        let response = HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:nil)!
+        cache.storeCachedResponse(CachedURLResponse(response:response,data:Data([1])),for:request)
+        precondition(cache.cachedResponse(for:request) != nil)
+        let cleanup = TemporaryMedia.clearSession(launchedAt:launchedAt,in:root,cache:cache)
+        precondition(cache.cachedResponse(for:request) == nil)
+        await cleanup.value
+        precondition(prior.allSatisfy { !fm.fileExists(atPath:$0.path) })
+        precondition((keep + active + [alias]).allSatisfy { fm.fileExists(atPath:$0.path) })
+        print("iOS startup and logout cleanup passed, including image cache and active share protection")
     }
 }
