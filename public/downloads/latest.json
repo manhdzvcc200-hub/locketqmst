@@ -1,12 +1,12 @@
 {
-  "version": "2.3.1",
-  "build": 6,
+  "version": "2.4.0",
+  "build": 7,
   "android": {
-    "bytes": 15338564,
-    "sha256": "764e72da4e16e3beb130afa99c845a5c4d7e2492f3f1c11fec0ff67f731bc482"
+    "bytes": 15371336,
+    "sha256": "7a220ddfee86188fcc6fa26764c74443d4bd116c391ea4361fb9e967e5131e93"
   },
   "ios": {
-    "bytes": 4548248,
-    "sha256": "12367a095eb9ee0a8ef744328347e05cd79f9f6ad6d8ddfc4825d2cc5f28fc1f"
+    "bytes": 4586815,
+    "sha256": "3bec389522be3ad39ca65f1f7fdc3b31d803086910624361ea1a1a3c00f6884f"
   }
 }
